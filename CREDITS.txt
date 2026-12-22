@@ -1,0 +1,6 @@
+Sounds
+  cats: "Meow of a pleading cat" and "GettingOutImpatient", Heismark, public domain; "Meow of a Siamese cat", freemaster2, CC0 (all Wikimedia Commons)
+  gulls: XC707075 European Herring Gull, Sonotheque ADVL, CC0 (xeno-canto / Wikimedia Commons)
+  waves, wind, footsteps, drips: synthesised for this page
+Code
+  three.js r170, MIT licence (data/three-LICENSE.txt)

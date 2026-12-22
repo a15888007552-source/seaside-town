@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d2433">
+<title>走到海边</title>
+<meta property="og:title" content="走到海边">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://a15888007552-source.github.io/seaside-town/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://a15888007552-source.github.io/seaside-town/cover.jpg">
+<link rel="icon" href="icon.png">
+<style>
+html,body{margin:0;height:100%;background:#1d2433;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s ease;outline:none}
+#c.on{opacity:1}
+#bg{position:fixed;inset:-40px;background:url(poster.jpg) center/cover;filter:blur(16px) saturate(.9) brightness(.82);transition:opacity 1.6s ease}
+button{all:unset;box-sizing:border-box;cursor:pointer;color:#fff;display:grid;place-items:center}
+button:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:50%}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#go{position:fixed;left:50%;bottom:max(9vh,44px);width:88px;height:88px;margin-left:-44px;border-radius:50%;transition:opacity .7s,transform .7s,background .25s}
+#go::before{content:"";position:absolute;inset:8px;border-radius:50%;background:rgba(24,30,46,.42);transition:background .25s}
+#go:hover::before{background:rgba(24,30,46,.62)}
+#go svg{position:absolute;left:29px;top:29px;width:30px;height:30px;opacity:0;transition:opacity .5s}
+#go.ok svg{opacity:1}
+#go #ring{left:0;top:0;transform:rotate(-90deg);width:88px!important;height:88px!important;opacity:1!important}
+#ring circle{stroke-width:1.5;stroke-dasharray:245;stroke-dashoffset:245;transition:stroke-dashoffset .35s}
+.gone{opacity:0!important;pointer-events:none!important;transform:scale(.9)}
+#keys{position:fixed;left:50%;bottom:max(7vh,36px);transform:translateX(-50%);display:flex;gap:44px;align-items:flex-end;color:#fff;opacity:0;transition:opacity .9s;pointer-events:none;filter:drop-shadow(0 1px 5px rgba(20,26,42,.55))}
+#keys.on{opacity:.92}
+#bar{position:fixed;right:max(18px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));display:flex;gap:6px;opacity:0;transition:opacity .5s;pointer-events:none}
+#bar.on{opacity:.8;pointer-events:auto}
+#bar button{width:44px;height:44px;filter:drop-shadow(0 1px 4px rgba(20,26,42,.6))}
+#bar svg{width:22px;height:22px}
+#mute.off .w{opacity:0}#mute:not(.off) .x{opacity:0}
+#dot{position:fixed;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fff;opacity:0;transition:opacity .3s;pointer-events:none}
+#dot.on{opacity:.85}
+#stick{position:fixed;width:112px;height:112px;margin:-56px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);opacity:0;transition:opacity .25s;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.55)}
+#stick.on{opacity:1}
+#oops{position:fixed;inset:0;display:none;place-items:center;color:#dfe6f3;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif;text-align:center;padding:24px}
+@media (prefers-reduced-motion:reduce){#c,#go,#keys,#bar{transition:none}}
+</style>
+</head>
+<body>
+<div id="bg"></div><canvas id="c" tabindex="0"></canvas>
+<button id="go" aria-label="开始"><svg id="ring" viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="39"/></svg><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 26V5M6.5 13 15 4.5 23.5 13"/></svg></button>
+<div id="keys" aria-hidden="true">
+<svg id="kbd" width="132" height="86" viewBox="0 0 132 86"><g stroke-width="1.4"><rect x="46" y="1" width="40" height="40" rx="7"/><rect x="1" y="45" width="40" height="40" rx="7"/><rect x="46" y="45" width="40" height="40" rx="7"/><rect x="91" y="45" width="40" height="40" rx="7"/></g><path d="M66 28V14m-6 6 6-6 6 6M28 65H14m6-6-6 6 6 6M66 58v14m-6-6 6 6 6-6M104 65h14m-6-6 6 6-6 6"/></svg>
+<svg id="mou" width="96" height="86" viewBox="0 0 96 86"><rect x="30" y="14" width="36" height="58" rx="18" stroke-width="1.4"/><path d="M48 25v9M18 43H4m5-5-5 5 5 5M78 43h14m-5-5 5 5-5 5"/></svg>
+<svg id="thumb" width="190" height="86" viewBox="0 0 190 86" style="display:none"><circle cx="46" cy="43" r="32" stroke-width="1.4"/><circle cx="46" cy="33" r="12" fill="currentColor" stroke="none"/><circle cx="144" cy="43" r="12" fill="currentColor" stroke="none"/><path d="M122 43h-14m5-5-5 5 5 5M166 43h14m-5-5 5 5-5 5"/></svg>
+</div>
+<div id="bar"><button id="mute" aria-label="声音"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="x" d="m16 9.500 5 5m0-5-5 5"/></svg></button><button id="full" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+<div id="dot"></div><div id="stick"><i></i></div><div id="oops"></div>
+<script src="data/three.js?c0f0d277"></script>
+<script src="data/files.js?5ad91aa3"></script>
+<script src="glsl.js?92221999"></script>
+<script src="app.js?f00b96be"></script>
+</body>
+</html>

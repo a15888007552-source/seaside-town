@@ -1,6 +1,6 @@
 Sounds
   cats: "Meow of a pleading cat" and "GettingOutImpatient", Heismark, public domain; "Meow of a Siamese cat", freemaster2, CC0 (all Wikimedia Commons)
   gulls: XC707075 European Herring Gull, Sonotheque ADVL, CC0 (xeno-canto / Wikimedia Commons)
-  waves, wind, footsteps, drips, brook, train, crossing bell, chime, wind bells: synthesised for this page
+  waves, wind, footsteps, drips, brook, train, crossing bell, chime, wind bells, music box, church bell, fire, snow: synthesised for this page; the music box plays "Silent Night" (F. X. Gruber, 1818) and "O Tannenbaum" (traditional)
 Code
   three.js r170, MIT licence (data/three-LICENSE.txt)

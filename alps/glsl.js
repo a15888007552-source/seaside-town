@@ -140,7 +140,7 @@ SEA.glsl.frag = `
 flat in float vSz;
 #endif
 in vec3 vP, vN, vL; in vec2 vU; in float vV, vS, vO; layout(location = 0) out vec4 O;
-uniform sampler2D uMap, uMap2, uRefl; uniform vec3 uCol, uC1, uC2, uC2T, uTint; uniform vec4 uP, uQ; uniform vec2 uRes; uniform float uReflOn, uEm;
+uniform sampler2D uMap, uMap2, uRefl; uniform mat4 uReflP; uniform vec3 uCol, uC1, uC2, uC2T, uTint; uniform vec4 uP, uQ; uniform vec2 uRes; uniform float uReflOn, uEm;
 #ifdef PAL
 flat in vec4 vA1, vA2, vA3; flat in vec3 vGr;
 // the feel of a surface close up, as a height; q in metres, a the long way of the piece, k: 2 wood 3 plaster 4 paint 5 metal 6 cloth
@@ -293,8 +293,8 @@ void main() {
     vec3 col = lit(P, N, V, c, rough, f0, metal, L, sh) + glit; if (snow_) col += c * max(-dot(N, -SUN) + .25, 0.) * 0. + c * SUNC / 3.14159 * sh * .10;
   #endif
   #ifdef ROAD
-    if (mir_) { vec2 ruv = gl_FragCoord.xy / uRes + (N.xy - Ng.xy) * vec2(.10, .25) * (1. - dm * .4); float nv = max(dot(N, V), 0.), F = .04 + .96 * pow(1. - nv, 5.); float rr = max(.62 - .36 * dm - .7 * pu, 0.);
-      vec3 rf = textureLod(uRefl, ruv, rr * 7.).rgb; col += rf * F * mix(.05 + .12 * dm, 1., sat(pu * 1.5)) * (1. - rr * .7); }
+    if (mir_) { vec4 rc = uReflP * vec4(P, 1.); vec2 ruv = rc.xy / rc.w * .5 + .5 + (N.xy - Ng.xy) * vec2(.10, .25) * (1. - dm * .4); float nv = max(dot(N, V), 0.), F = .04 + .96 * pow(1. - nv, 5.); float rr = max(.62 - .36 * dm - .7 * pu, 0.);
+      vec3 rf = textureLod(uRefl, ruv, rr * 7.).rgb; col += rf * F * mix(.05 + .12 * dm, 1., sat(pu * 1.5)) * (1. - rr * .7) * (uReflOn * 2. - 1.); }
   #endif
   #ifdef BEACH
     { float nv = max(dot(Ng, V), 0.); col += sky(reflect(-V, Ng), 3.) * (.02 + .5 * pow(1. - nv, 5.)) * wet * .8; }
@@ -321,14 +321,14 @@ SEA.glsl.depth = `out vec4 O; void main() { O = vec4(1.); }`;
 // ---------------------------------------------------------------- sea
 SEA.glsl.seaV = `out vec3 vP; uniform float uSeaZ; void main() { vP = vec3(position.xy, uSeaZ); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;
 SEA.glsl.seaF = `
-in vec3 vP; layout(location = 0) out vec4 O; uniform sampler2D uRefl; uniform vec2 uRes; uniform float uReflOn;
+in vec3 vP; layout(location = 0) out vec4 O; uniform sampler2D uRefl; uniform mat4 uReflP; uniform vec2 uRes; uniform float uReflOn;
 vec3 F(vec3 p, int o, float r, float w) { float a = 1., t = 0.; vec3 s = vec3(0.); float f = 1.; for (int i = 0; i < o; i++) { float k = 1. - sm(w * f, .25, .8); if (k > 0.) { vec4 n = textureLod(uN, p / 24., 0.); s += a * k * vec3(n.x, n.yz * f); } t += a; a *= r; f *= 2.03; p = p * 2.03 + 7.3; } return vec3(.5, 0., 0.) + s / t * .5; }
 vec3 F2(vec2 s, vec3 t, int o, float r, vec2 px) { vec3 n = F(vec3(vP.xy * s + vec2(0., t.y), t.x), o, r, max(px.x * s.x, px.y * s.y)); n.yz *= s; return n; }
 void main() { vec3 P = vP, V = normalize(uEye - P); float t = uT, dist = length(uEye - P); vec2 px = max(vec2(length(vec2(dFdx(P.x), dFdy(P.x))), length(vec2(dFdx(P.y), dFdy(P.y)))), 1e-4);
   float br = sm(F2(vec2(.010, .034), vec3(t * .012, t * .01, 0.), 3, .5, px).x, .44, .60); // breath of wind here and there, glass between
   vec3 a = F2(vec2(1.3, 2.4), vec3(t * .55, t * .30, 0.), 4, .55, px), b = F2(vec2(.17, .42), vec3(t * .20, t * .09, 0.), 4, .55, px); vec2 g = a.yz * mix(.006, .030, br) + b.yz * mix(.035, .080, br); vec3 N = normalize(vec3(-g, 1.));
   float q = P.x > 3. && P.x < 114. ? P.y - 45.9 : min(P.y - 44., 30.), nv = max(dot(N, V), .02), fres = .022 + .978 * pow(1. - nv, 5.), sh = 1.; vec3 R = reflect(-V, N); R.z = abs(R.z) + .001; vec3 rf = sky(normalize(R), 1.5 + 2.5 * br + 2. * sat(px.y * .3));
-  if (uReflOn > .5) { vec2 u = gl_FragCoord.xy / uRes + vec2(N.x * .35, N.y * .9) * (.35 + .65 * exp(-dist / 60.)); vec3 m = vec3(0.); float w = 0., st = (.0016 + .006 * br) ; for (int i = -2; i < 3; i++) { float k = exp(-.35 * float(i * i)); m += k * textureLod(uRefl, u + vec2(0., float(i) * st), .4 + br).rgb; w += k; } vec2 e = abs(u - .5); rf = mix(m / w, rf, sm(max(e.x, e.y), .47, .5)); }
+  if (uReflOn > .5) { vec4 rc = uReflP * vec4(vP, 1.); vec2 u = rc.xy / rc.w * .5 + .5 + vec2(N.x * .35, N.y * .9) * (.35 + .65 * exp(-dist / 60.)); vec3 m = vec3(0.); float w = 0., st = (.0016 + .006 * br) ; for (int i = -2; i < 3; i++) { float k = exp(-.35 * float(i * i)); m += k * textureLod(uRefl, u + vec2(0., float(i) * st), .4 + br).rgb; w += k; } vec2 e = abs(u - .5); rf = mix(m / w, rf, sm(max(e.x, e.y), .47, .5)); }
   vec3 dp = mix(vec3(.030, .075, .080), vec3(.006, .024, .034), sm(q, 0., 14.)), E = AMB * .9 + max(dot(N, -SUN), 0.) * SUNC / 3.14159 + lampat(P) * .5, c = dp * E * (1. - fres) + rf * fres * .94;
   float n1 = fbm(vec3(P.xy * .21, 4.), 4, .55), w = 1.1 + 5.2 * sm(n1, .38, .72); w *= 1. - .92 * max(sm(4.2 - abs(P.x - 58.), 0., 1.5), max(sm(P.x, 72., 75.) * sm(103. - P.x, 0., 3.), sm(6. - abs(P.x - 12.), 0., 1.5))); if (P.x < 3. || P.x > 114.) w *= 2.2; float ed = w - q; // plates of ice along the wall, broken at the rim
   if (ed > -.6 && dist < 160.) { vec2 k2 = P.xy * .9 + .5 * vec2(noise3(vec3(P.xy * .8, 1.)), noise3(vec3(P.xy * .8, 5.))), i2 = floor(k2); float d1 = 9., d2 = 9.; vec3 id = vec3(0.); for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 o = vec2(float(i), float(j)); vec3 h = h3(i2 + o); vec2 v = o + .5 + (h.xy - .5) * .9 - fract(k2); float e = dot(v, v); if (e < d1) { d2 = d1; d1 = e; id = h; } else d2 = min(d2, e); }
@@ -416,10 +416,24 @@ vec3 enc(vec3 c) { c = max(c, 0.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. 
 vec3 disp(vec3 c) { return clamp(enc(neutral(c)), 0., 1.); }`;
 SEA.glsl.bright = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx; layout(location = 0) out vec4 O; void main() { vec3 s = vec3(0.); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { vec3 x = disp(texture(uMap, vU + (vec2(i, j) - 1.5) * uPx).rgb); s += x * sat((lum(x) - .62) / .38); } O = vec4(s / 16., 1.); }`;
 SEA.glsl.blur = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx; uniform float uSg; layout(location = 0) out vec4 O; void main() { vec3 s = vec3(0.); float w = 0.; for (int i = -12; i <= 12; i++) { float g = exp(-.5 * float(i * i) / (uSg * uSg)); s += g * texture(uMap, vU + float(i) * uPx).rgb; w += g; } O = vec4(s / w, 1.); }`;
-SEA.glsl.final = `in vec2 vU; uniform sampler2D uMap, uB1, uB2; uniform float uFade, uAspect, uBl; layout(location = 0) out vec4 O;
-void main() { vec3 x = disp(texture(uMap, vU).rgb), g = texture(uB1, vU).rgb * .55 + texture(uB2, vU).rgb * .45; x = 1. - (1. - x) * (1. - min(g * vec3(.50, .39, .30) * uBl, vec3(1.)));
+SEA.glsl.final = `in vec2 vU; uniform sampler2D uMap, uB1, uB2; uniform float uFade, uAspect, uBl; uniform vec3 uDash; layout(location = 0) out vec4 O; // uDash: how far in, own speed, age of the ring
+vec3 rush() { vec2 c = vU - .5, q = c * vec2(uAspect, 1.); float r = length(q) + 1e-4, s = uDash.z, w = exp(-pow((r - s * 1.5) * 8., 2.)) * (1. - s); vec2 u = vU - c / r * w * .045; // the picture parts into its colours towards the rim, more the faster one runs
+  float a = (.13 * uDash.y + w * .05) * sm(r, .16, .9), j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); vec3 o = vec3(0.), k = vec3(0.);
+  for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.; vec3 h = max(1. - abs(t - vec3(.92, .5, .08)) * vec3(2.1), 0.) + .02; o += h * disp(texture(uMap, u - c * a * (t - .25)).rgb); k += h; } return o / k + w * vec3(.10, .26, .32); }
+void main() { vec3 x = uDash.y > .002 || uDash.z < 1. ? rush() : disp(texture(uMap, vU).rgb), g = texture(uB1, vU).rgb * .55 + texture(uB2, vU).rgb * .45; x = 1. - (1. - x) * (1. - min(g * vec3(.50, .39, .30) * uBl, vec3(1.)));
   float L = lum(x); x += pow(sat(1. - L / .45), 1.5) * vec3(.040, .030, .062); x = L + (x - L) * .94; vec2 q = vU * 2. - 1.; x *= 1. - .10 * sat(q.x * q.x * .7 + q.y * q.y * .6 - .35);
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5; O = vec4(clamp(x * uFade + n / 255., 0., 1.), 1.); }`;
+SEA.glsl.ghostV = `uniform vec4 uGa[26], uGb[26]; out vec2 vQ; flat out vec3 vR; flat out vec4 vB; // uGa: place on the ground, strength.  uGb: heading, step, colour
+void main() { vec4 a = uGa[gl_InstanceID]; vB = uGb[gl_InstanceID]; vec3 F = a.xyz - uEye; F.z = 0.; float d = length(F); F /= d + 1e-4; vR = vec3(F.y, -F.x, 0.); vB.w = a.w * sm(d, 1.6, 5.5); vQ = vec2(position.x * 1.05, position.y * 1.05 + .92);
+  vec3 P = a.xyz + vR * vQ.x + vec3(0., 0., vQ.y); gl_Position = vB.w > .003 ? projectionMatrix * viewMatrix * vec4(P, 1.) : vec4(2., 2., 2., 1.); }`;
+SEA.glsl.ghostF = `in vec2 vQ; flat in vec3 vR; flat in vec4 vB; layout(location = 0) out vec4 O; // a runner caught in mid step, seen from wherever one stands
+vec3 fw, rt; vec2 pj(vec3 p) { return vec2(dot(fw * p.x + rt * p.y, vR), p.z); }
+float cap(vec3 a, vec3 b, float r, float s) { vec2 A = pj(a), B = pj(b), e = B - A, p = vQ - A; float h = sat(dot(p, e) / (dot(e, e) + 1e-5)); return length(p - e * h) - mix(r, s, h); }
+float un(float a, float b) { float h = sat(.5 + .5 * (b - a) / .03); return mix(b, a, h) - .03 * h * (1. - h); }
+void main() { fw = vec3(-sin(vB.x), cos(vB.x), 0.); rt = vec3(cos(vB.x), sin(vB.x), 0.); float up = .035 * abs(cos(vB.y)); vec3 H = vec3(0., 0., .93 + up), C = vec3(.17, 0., 1.38 + up); float d = cap(H, C, .098, .138); d = un(d, cap(C + vec3(.03, 0., .10), C + vec3(.07, 0., .19), .046, .046)); d = un(d, cap(C + vec3(.09, 0., .27), C + vec3(.12, 0., .34), .074, .086));
+  for (int i = 0; i < 2; i++) { float s = i == 0 ? 1. : -1., p = vB.y + (i == 0 ? 0. : 3.14159), a = .18 + .82 * sin(p), k = a - .25 - 1.15 * sat(.35 + .75 * cos(p)); vec3 h = H + vec3(0., s * .095, -.02), n = h + .45 * vec3(sin(a), 0., -cos(a)), f = n + .44 * vec3(sin(k), 0., -cos(k)); d = un(d, cap(h, n, .080, .050)); d = un(d, cap(n, f, .050, .028)); d = un(d, cap(f, f + .15 * vec3(cos(k), 0., sin(k)), .034, .022));
+    float b = -.15 - .85 * sin(p), c = b + 1.45; vec3 o = C + vec3(0., s * .19, .03), l = o + .29 * vec3(sin(b), s * .22, -cos(b)), g = l + .27 * vec3(sin(c), -s * .20, -cos(c)); d = un(d, cap(o, l, .048, .034)); d = un(d, cap(l, g, .033, .026)); }
+  float a = sm(-d, -.012, .012), rim = exp(-abs(d) * 120.), halo = exp(-max(d, 0.) * 30.) * .16, up_ = sm(vQ.y, .0, .9); vec3 h = .5 + .5 * cos(6.2832 * (vB.z + vec3(0., .33, .67))); h = mix(vec3(lum(h)), h, 1.35); vec3 c = max(h, 0.) * (.55 + 1.5 * rim) + rim * .30; float A = (a * (.20 + .22 * up_) + rim * .42 + halo * .5) * vB.w; if (A < .004) discard; O = vec4(c * (.35 + .75 * max(uCardL.g, .25)), min(A, .95)); }`;
 SEA.glsl.smokeV = `in vec3 at; in vec4 rnd; uniform vec4 uSm; out vec2 vQ; out vec4 vC; out vec3 vS; // uSm: rise m, spread, strength, speed.  slow puffs, lit from the sun side
 void main() { float k = fract(uT * uSm.w * (.92 + .16 * rnd.y) + rnd.x), h = uSm.x * pow(k, .8); vec3 P = at + vec3(.0, .0, h) + vec3(.62, .28, 0.) * h * k * .75 + vec3(sin(rnd.z * 40. + k * 5.), cos(rnd.w * 40. + k * 4.), 0.) * .07 * uSm.y * (1. + 4. * k); float r = uSm.y * (.30 + 1.15 * k) * (.8 + .4 * rnd.w);
   vec3 F = normalize(P - uEye), R = normalize(cross(F, vec3(0., 0., 1.))), V_ = cross(R, F); float a = rnd.y * 6.283 + uT * .12 * (rnd.z - .5); vec2 q = position.xy; vQ = q; vS = vec3(dot(-SUN, R), dot(-SUN, V_), rnd.x * 19. + rnd.z * 7.); P += (R * q.x + V_ * q.y) * r; float d = length(P - uEye);

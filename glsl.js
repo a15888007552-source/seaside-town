@@ -418,16 +418,20 @@ vec4 petals(vec2 p, float dens) { // rgb colour, a cover
 
 // ---------------------------------------------------------------- cats: poses in a texture, fur as shells
 SEA.glsl.catV = `
-in vec4 ms; in float fu; uniform highp sampler2DArray uCP, uCN, uCC; uniform mat4 uGr; uniform vec4 uCF, uCW, uSh; uniform vec3 uPv, uPw; uniform float uCo;
+in vec4 ms; in float fu; uniform highp sampler2DArray uCP, uCN, uCC; uniform mat4 uGr; uniform vec4 uCF, uCW, uSh, uPu; uniform vec3 uPv, uPw; uniform float uCo;
 out vec3 vP, vN, vR, vC, vF; out vec4 vM; out float vK, vU;
 void main() { // uCF frames a, b, blend, c   uCW weight of c, head yaw, head pitch, breath   uSh shells, fur length, scale, tail
   ivec2 u = ivec2(gl_VertexID & 127, gl_VertexID >> 7); vec4 r = texelFetch(uCP, ivec3(u, STAND), 0); vR = r.xyz;
   vec3 p = mix(mix(texelFetch(uCP, ivec3(u, int(uCF.x)), 0).xyz, texelFetch(uCP, ivec3(u, int(uCF.y)), 0).xyz, uCF.z), texelFetch(uCP, ivec3(u, int(uCF.w)), 0).xyz, uCW.x);
   vec3 n = normalize(mix(mix(texelFetch(uCN, ivec3(u, int(uCF.x)), 0).xyz, texelFetch(uCN, ivec3(u, int(uCF.y)), 0).xyz, uCF.z), texelFetch(uCN, ivec3(u, int(uCF.w)), 0).xyz, uCW.x) + 1e-5);
   float nk = r.w, tl = sat((-.20 - r.y) / .264); p.x += pow(tl, 1.6) * uSh.w * (1. - uCW.x); p.z += tl * tl * uSh.w * .3 * (1. - uCW.x);
+  if (uPu.x + uPu.y > .001) { // uPu: hair on end, back arched, tail up, shiver.  two cats that do not like each other
+    float ear = sm(r.z, .272, .312) * nk; p += vec3(sign(r.x) * .012, -.026, -.020) * ear * uPu.x; float b = uPu.z * 1.30 * sm(tl, 0., .34), c = cos(b), s = sin(b), l = tl * .27, dz = p.z - (.2 - .10 * sm(tl, 0., .85));
+    if (tl > 0.) { p.yz = mix(p.yz, vec2(-.2 - l * c + dz * s, .2 + l * s + dz * c), uPu.z); n.yz = n.y * vec2(c, -s) + n.z * vec2(s, c); }
+    float hump = exp(-pow((r.y + .035) / .125, 2.)); p.z += uPu.y * (.020 + .072 * hump) * sm(r.z, .05, .17) * (1. - .7 * nk); p.x += uPu.w * sm(r.z, .02, .2); p += n * uPu.x * (.0065 * sm(r.z, .06, .15) + .013 * sm(tl, 0., .25) * (1. - .5 * tl)) * (1. - .75 * nk); }
   vec3 pv = mix(uPv, uPw, uCW.x); { float a = uCW.y * nk, b = uCW.z * nk, c = cos(a), s = sin(a); vec3 q = p - pv; float cb = cos(b), sb = sin(b); q.yz = mat2(cb, sb, -sb, cb) * q.yz; n.yz = mat2(cb, sb, -sb, cb) * n.yz; q.xy = mat2(c, s, -s, c) * q.xy; n.xy = mat2(c, s, -s, c) * n.xy; p = pv + q; }
   p += n * uCW.w * .0022 * (1. - nk) * (1. - tl);
-  vK = float(gl_InstanceID) / max(uSh.x, 1.); vec3 fl = r.z < .115 && r.y > -.2 ? vec3(0., -.25, -1.) : vec3(0., -1., -.3); fl = normalize(fl - n * dot(fl, n) + 1e-4); vF = fl; float h = uSh.y * fu * (.45 + .55 * sm(r.z, .02, .10)) * mix(1., .62, nk); p += (n * vK * .8 + fl * vK * vK * .9) * h;
+  vK = float(gl_InstanceID) / max(uSh.x, 1.); vec3 fl = r.z < .115 && r.y > -.2 ? vec3(0., -.25, -1.) : vec3(0., -1., -.3); fl = normalize(fl - n * dot(fl, n) + 1e-4); vF = fl; float h = uSh.y * fu * (.45 + .55 * sm(r.z, .02, .10)) * mix(1., .62, nk) * (1. + uPu.x * (1.15 + 1.0 * tl) * (1. - .6 * nk)); p += (n * vK * (.8 + .5 * uPu.x) + fl * vK * vK * .9 * (1. - .7 * uPu.x)) * h;
   vC = texelFetch(uCC, ivec3(u, int(uCo)), 0).rgb; vC *= vC; vM = ms; vU = fu; vec4 w = uGr * vec4(p, 1.); vP = w.xyz; vN = mat3(uGr) * n; vF = mat3(uGr) * fl; gl_Position = projectionMatrix * viewMatrix * w; }`;
 SEA.glsl.catF = `
 in vec3 vP, vN, vR, vC, vF; in vec4 vM; in float vK, vU; layout(location = 0) out vec4 O; uniform vec3 uIris, uAmb; uniform vec4 uSh; uniform float uLid;

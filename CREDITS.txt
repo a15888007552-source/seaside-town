@@ -1,5 +1,6 @@
 Sounds
   cats: "Meow of a pleading cat" and "GettingOutImpatient", Heismark, public domain; "Meow of a Siamese cat", freemaster2, CC0 (all Wikimedia Commons)
+  two toms meeting: "Tomcats conflict", Drummyfish, CC0; "Domestic catfight", Panini!, CC0; "Cat hissing", Zabuhailo, CC0; "Black and white cat growl and hiss" and "Black and white cat growl and hiss 2", Abujoy, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), cut, cleaned and partly repeated (all Wikimedia Commons)
   gulls: XC707075 European Herring Gull, Sonotheque ADVL, CC0 (xeno-canto / Wikimedia Commons)
   waves, wind, footsteps, drips, brook, train, crossing bell, chime, wind bells, music box, church bell, fire, snow: synthesised for this page; the music box plays "Silent Night" (F. X. Gruber, 1818) and "O Tannenbaum" (traditional)
 Code

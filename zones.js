@@ -41,6 +41,8 @@ Object.assign(SEA, { HILLP: hp, ZONE, POST, zone, H: { PZ, SEAZ, ZR, PATHZ, STZ,
 })();
 // cats with a body.  coat 0 calico 1 orange tabby 2 tuxedo 3 grey tabby
 SEA.CATSPOT = [
+  { coat: 3, iris: 'gold', den: 1, path: [[1.5, 8.2], [1.3, 12.5], [1.6, 17.0], [1.4, 11.0]], snd: 'catB', rest: .15, tom: ['wuA', 'wuAl', 'wuAh', 'nigoA', 'grrA', 'hissA'] },
+  { coat: 2, iris: 'green', den: 1, s: 1.06, path: [[1.5, 26.5], [1.3, 21.5], [1.6, 15.5], [1.4, 21.0]], snd: 'catC', rest: .15, tom: ['wuB', 'wuBl', 'wuBh', 'nigoB', 'grrB', 'hissB'] },
   { coat: 1, iris: 'gold', path: [[24.5, 3], [25.8, 11], [24.3, 19], [25.9, 27], [24.6, 35], [25.6, 40], [24.2, 30], [25.7, 21], [24.4, 12], [25.6, -2]], snd: 'catB', rest: .4 },
   { coat: 3, iris: 'green', path: [[10.5, -11.4], [16.5, -12.4], [30.5, -11.5], [34.5, -12.5], [25, -12.2], [15, -11.3], [8.5, -12.3]], snd: 'catA', rest: .5, stay: 'loaf' },
   { coat: 0, iris: 'amber', s: .66, path: [[25.2, 1.4], [25.4, 9.6], [24.9, 17.6], [25.3, 25.6], [25.1, 33.6], [25.2, 38.6], [24.8, 28.6], [25.2, 19.6], [24.9, 10.6], [25.2, -3.2]], snd: 'catC', rest: .3 },

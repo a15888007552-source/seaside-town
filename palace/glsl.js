@@ -139,7 +139,7 @@ void main() {
     #ifdef PAL
     if (dot(vGr, vGr) > 0.) vGr = normalize(M * vGr);
     #endif
-    p = w + m3; n = M * (n / vec3(dot(m0, m0), dot(m1, m1), dot(m2, m2))); op = max(op, .44); dl = max(dl, vec3(.13)); bool sp_ = uEx.x < .42 && uEx.y > .75 && uEx.y < 1.3 && uEx.z < .5, pn_ = uEx.x > .9 && uEx.x < 1.1 && uEx.y < .35 && uEx.z > .8 && uEx.z < 1.2; if (sp_ || pn_) { op = max(op, .95); dl = max(dl, vec3(.70) * (.72 + .28 * n.z)); } { float of = .35 + .65 * op; vL = dl * il.rgb * uDayL * vec3(.66, .635, .90) + iln.rgb * uLampL * of + op * iln.a * uSkyL; vL = mix(vL, lum(vL) * vec3(1.02, 1., .97), .85 * uW.x); vO = mix(op * iln.a, sat(lum(dl * il.rgb) / .36), uW.x); }
+    p = w + m3; n = M * (n / vec3(dot(m0, m0), dot(m1, m1), dot(m2, m2))); op = max(op, .44); dl = max(dl, vec3(.13)); bool sp_ = uEx.x < .42 && uEx.y > .75 && uEx.y < 1.3 && uEx.z < .5, pn_ = uEx.x > .9 && uEx.x < 1.4 && uEx.y < .35 && uEx.z > .8 && uEx.z < 1.2; if (sp_ || pn_) { vec3 t_ = vec3(.70) * (.72 + .28 * n.z); float k_ = pn_ ? .52 : 1.; op = mix(op, max(op, .95), k_); dl = mix(dl, max(dl, t_), k_); } { float of = .35 + .65 * op; vL = dl * il.rgb * uDayL * vec3(.66, .635, .90) + iln.rgb * uLampL * of + op * iln.a * uSkyL; vL = mix(vL, lum(vL) * vec3(1.02, 1., .97), .85 * uW.x); vO = mix(op * iln.a, sat(lum(dl * il.rgb) / .36), uW.x); }
     #ifdef HANG
     { float a = (sin(uT * 1.1 + m3.x * .7 + m3.y * .4) + .5 * sin(uT * 2.3 + m3.x * 1.9)) * .055; p.x += a * (m3.z - p.z); p.y += .6 * a * (m3.z - p.z) * sin(m3.y); }
     #endif

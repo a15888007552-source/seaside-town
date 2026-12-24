@@ -1,6 +1,6 @@
 SEA.glsl = {};
 SEA.glsl.common = `
-precision highp float; precision highp int; precision highp sampler3D; precision highp sampler2DShadow;
+precision highp float; precision highp int; precision highp sampler3D; precision highp sampler2DShadow; precision highp sampler2DArray;
 uniform float uT; uniform vec3 uEye; uniform sampler3D uN; uniform sampler2D uSky; uniform float uExt;
 const vec3 SUN = vec3(.44604, .74233, -.5);
 uniform vec3 SUNC, HAZE, AMB;            // light of the hour, mixed on the page's side
@@ -13,7 +13,10 @@ vec4 nz(vec3 p) { return texture(uN, p / 24.); }              // x: value about 
 float noise3(vec3 p) { return .5 + .5 * textureLod(uN, p / 24., 0.).x; }
 float fbm(vec3 p, int o, float r) { float a = 1., s = 0., t = 0.; for (int i = 0; i < o; i++) { s += a * textureLod(uN, p / 24., 0.).x; t += a; a *= r; p = p * 2.03 + 7.3; } return .5 + s / t * .5; }
 vec2 skyuv(vec3 d) { float t = atan(d.x, d.y), h = (6500. * d.z / max(length(d.xy), 1e-3) + 40.) / 5590.; return vec2((t + .035) / 1.5707963 + .5 - .00055 * uT, .004 + .990 * sat(h)); }
-vec3 sky(vec3 d, float lod) { vec2 u = skyuv(d); vec3 c = vec3(0.); if (uW.x > 0.) c += uW.x * hsv(textureLod(uSky, u, lod).rgb, 1.05, 1.); if (uW.y > 0.) c += uW.y * textureLod(uSkyB, u, lod).rgb; if (uW.z > 0.) c += uW.z * textureLod(uSkyC, u, lod).rgb; return c; }
+uniform sampler2D uCoast; uniform vec4 uShr; // half width, lowest and highest angle (rad), there or not   sheet, from the top: day, dusk, night
+vec4 coast(vec3 d, float lod) { float t = atan(d.x, d.y); if (uShr.w <= 0. || abs(t) >= uShr.x) return vec4(0.); float q = (atan(d.z, length(d.xy)) - uShr.y) / (uShr.z - uShr.y); if (q >= 1. || q <= 0.) return vec4(0.); float e = .002 * exp2(lod); vec2 u = vec2(t / uShr.x * .5 + .5, clamp(q, e, 1. - e) / 3.); vec4 o = vec4(0.);
+  if (uW.x > 0.) o += uW.x * textureLod(uCoast, u + vec2(0., 2. / 3.), lod); if (uW.y > 0.) o += uW.y * textureLod(uCoast, u + vec2(0., 1. / 3.), lod); if (uW.z > 0.) o += uW.z * textureLod(uCoast, u, lod); o.a *= uShr.w * (1. - sm(abs(t), uShr.x - .12, uShr.x)); return o; }
+vec3 sky(vec3 d, float lod) { vec4 co = coast(d, clamp(lod - .7, 0., 5.)); if (co.a > .995) return co.rgb; vec2 u = skyuv(d); vec3 c = vec3(0.); if (uW.x > 0.) c += uW.x * hsv(textureLod(uSky, u, lod).rgb, 1.05, 1.); if (uW.y > 0.) c += uW.y * textureLod(uSkyB, u, lod).rgb; if (uW.z > 0.) c += uW.z * textureLod(uSkyC, u, lod).rgb; if (lod < .01 && uShr.w > 0. && d.z < .001) c *= mix(vec3(1.), uW.x * vec3(.24, .40, .85) + uW.y * vec3(.55, .60, 1.15) + uW.z * vec3(1.1), 1. - sm(d.z, -.0014, .0008)); return mix(c, co.rgb, co.a); }
 vec3 fog(vec3 c, float d, float k) { return mix(HAZE, c, exp(-d / k)); }
 uniform sampler2D uMiss; uniform float uMissK, uTunO; uniform vec3 uFill;
 float miss(vec2 p) { if (uMissK <= 0.) return 0.; vec2 u = (p - vec2(-64., -100.)) / vec2(192., 224.); return any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.))) ? 0. : textureLod(uMiss, u, 0.).r; }
@@ -115,6 +118,10 @@ void main() {
   { float a = sin(uT * 2.4 + dot(floor(p * 7.), vec3(1.7, 2.3, 3.1))) * .005 * vU.y; p += vec3(a, a, 0.); }
   #endif
   vL += uFill; vP = p; vN = n; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+  #ifdef UNLIT
+    if (uShr.w > .5) gl_Position = vec4(2., 2., 2., 1.); // the old paper islands make way for the far shore
+  #endif
+
 }`;
 SEA.glsl.frag = `
 #ifdef SPRAY
@@ -132,6 +139,16 @@ float feel(vec3 q, vec3 a, vec3 n, int k, float fw) {
   if (k == 6) { vec3 t = normalize(cross(n, a) + 1e-4); float u = dot(q, a) * 1300., v = dot(q, t) * 1300., f = 1. - sm(fw * 1300., .5, 2.2); return f > 0. ? .5 + .5 * f * (sin(u) * sin(v)) : .5; }
   return .7 * noise3(q * 13.) + .3 * noise3(q * 60.); }
 #endif
+#ifdef PAL
+// what one sees through a pane: a small room, drawn where the look would meet its walls
+vec3 room(vec3 P, vec3 n, vec3 V, float dist) { n = normalize(vec3(n.xy, 0.)); vec3 t = vec3(-n.y, n.x, 0.); float dn = max(dot(V, n), .10), x = dot(P, t), dx = -dot(V, t) / dn, dz = clamp(-V.z / dn, -1.2, 1.2), W = 2.7, i = floor(x / W); vec3 h = h3(vec2(i, floor(dot(P, n) * .7) + 40.)); float D = 1.7 + h.x * .9, s = D, sd = 0., aw = clamp(dist * .0016, .004, .2);
+  float s1 = abs(dx) < 1e-3 ? 1e3 : ((i + step(0., dx)) * W - x) / dx; if (s1 < s) { s = s1; sd = 1.; } vec2 q = vec2(sd > .5 ? s : x + dx * s, P.z + dz * s);
+  vec3 w = mix(vec3(.84, .36, .12), vec3(.74, .37, .16), h.y) * (.80 + .20 * noise3(vec3(q * 3., 3.))); float px = abs(fract(q.x / .91) - .5) * .91; w *= 1. - .62 * (1. - sm(px, .045, .045 + aw)); float bz = abs(fract(q.y / 1.85 + h.z) - .5) * 1.85; w *= 1. - .55 * (1. - sm(bz, .055, .055 + aw)); // posts and rails on clay walls
+  float ro = q.y / .74 + h.z * 5., rw = floor(ro), ry = (ro - rw) * .74, on1 = step(.45, h3(vec2(rw, i) + 11.).x) * step(sd, .5); w *= 1. - .55 * on1 * (1. - sm(abs(ry - .02), .016, .016 + aw)); // boards along the back wall, and what stands on them
+  float gx = q.x / .19 + rw * .37, gi = floor(gx); vec3 r = h3(vec2(gi, rw) + 90.); float in_ = (1. - sm(abs(fract(gx) - .5) * .19 - (.035 + .05 * r.y), 0., aw)) * (1. - sm(ry - (.10 + .26 * r.z * r.z), 0., aw)) * step(.03, ry) * step(.38, r.x) * on1;
+  w = mix(w, mix(vec3(.13, .075, .045), mix(vec3(.46, .20, .10), vec3(.22, .26, .20), r.z), .5 * r.y), in_ * .8); float lx = (sd > .5 ? (i + step(0., dx)) * W : q.x) - (i + .5) * W, ld = s - D * .55; w *= .42 + 1.05 * exp(-(lx * lx + ld * ld) * .75);
+  float cu = fract(x / W) * W, e = min(cu, W - cu), cw = .16 + .42 * h.z, k = 1. - sm(e + dx * .05, cw, cw + aw), f = sin((x + dx * .05) * 58. + 2.5 * sin(x * 9.)); return mix(w, vec3(.90, .52, .25) * (.60 + .24 * f), k * .92); }
+#endif
 #ifdef GROUP
 in vec3 vQ;
 #endif
@@ -140,6 +157,23 @@ vec3 bumpy(vec3 N, vec3 P, float h, float hx, float hy, float k, bool ff) {
   vec3 dx = dFdx(P), dy = dFdy(P), r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); det *= ff ? 1. : -1.;
   vec3 g = sign(det) * ((hx - h) * r1 + (hy - h) * r2); return normalize(abs(det) * N - k * g);
 }
+#if defined(PAL) || defined(TEXD) || defined(ROAD) || defined(COBB) || defined(SNOWG)
+// scanned skins, one a layer: 0 old wood 1 plaster 2 worn paint 3 weathered metal 4 linen 5 coarse stone 6 snow 7 fired clay;  r g slope, b roughness, a tone, all about .5
+uniform sampler2DArray uScan; uniform float uScanOn;
+const float SZ[8] = float[8](.55, 1.5, .9, 1.6, .27, 1.3, 2., .8);
+const vec4 SA[8] = vec4[8](vec4(.95, .62, .30, .30), vec4(.80, .55, .35, .55), vec4(.34, .60, .80, .45), vec4(.40, .75, .85, .60), vec4(.75, .55, .20, .15), vec4(.95, .62, .40, .60), vec4(.7, .2, .1, .2), vec4(.62, .75, .55, .55)); // slope, tone, roughness, tone of the wide pass
+vec4 scan(int k, vec2 m, vec2 mx, vec2 my, float s) { s = 1. / (SZ[k] * s); return textureGrad(uScan, vec3(m * s, float(k)), mx * s, my * s); }
+void skin(int k, vec2 m, vec2 mx, vec2 my, float seed, float k_, vec3 P, vec3 Ng, inout vec3 N, inout vec3 c, inout float rough) { // m: metres on the surface, y the long way
+  float id = floor(seed * 255. + .5); if (k == 0) { m.y *= .40; mx.y *= .40; my.y *= .40; } m += vec2(fract(id * .618), fract(id * .414)) * 5.; vec4 a = scan(k, m, mx, my, 1.), b = scan(k, m + 1.7, mx, my, k == 0 ? 2.7 : 4.3), S = SA[k];
+  vec2 sl = ((a.xy - .5) * 2. + (b.xy - .5) * (k == 0 ? .25 : 1.1)) * S.x * k_; N = bumpy(N, P, 0., -dot(sl, mx), -dot(sl, my), 1., true);
+  float t = (a.a - .5) * 2. * S.y + (b.a - .5) * 2. * S.w, gr = sat((.60 - OPEN) * 1.25 + (.5 - b.a) * 1.6 + (.5 - a.a) * .5); c *= max(1. + t * k_, .12);
+  if (k != 4) c = mix(c, c * vec3(.50, .45, .40), gr * .62 * k_);                      // what the rain does not reach stays dirty
+  float du = sm(Ng.z, .35, .9) * (k == 2 || k == 3 || k == 0 ? .22 : .08) * k_ * sat(.4 + b.b); c = mix(c, vec3(.30, .265, .225), du); // dust on whatever faces up
+  rough = clamp(rough + ((a.b - .5) * S.z + (b.b - .5) * S.z * .8 + gr * .22 + du * .8) * k_, .10, 1.); }
+void lay(vec3 q, vec3 a, vec3 n, out vec2 m, out mat2 d, vec3 qx, vec3 qy) { // flat frames only, so that round things do not smear
+  if (dot(a, a) < .1) a = abs(n.z) < .8 ? vec3(0., 0., 1.) : vec3(0., 1., 0.); vec3 e = normalize(cross(a, abs(a.z) < .8 ? vec3(0., 0., 1.) : vec3(1., 0., 0.))), f = cross(e, a); float na = abs(dot(n, a)), ne = abs(dot(n, e)), nf = abs(dot(n, f));
+  vec3 u = nf > ne ? e : f, v = a; if (na > max(ne, nf)) { u = e; v = f; } m = vec2(dot(q, u), dot(q, v)); d = mat2(dot(qx, u), dot(qx, v), dot(qy, u), dot(qy, v)); }
+#endif
 void main() {
     #ifdef SPRAY
   float sv_ = vV; vec3 sn_ = vec3(0.);
@@ -162,23 +196,34 @@ void main() {
       for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 o_ = vec2(float(i), float(j)); vec3 h_ = h3(i_ + o_); vec2 v_ = i_ + o_ + .5 + (h_.xy - .5) * .8 - w_; float q_ = dot(v_, v_) * (1. + .7 * h_.z); if (q_ < b_) { b_ = q_; t_ = v_; r_ = h_.z; } }
       c = mix(c, mix(vec3(.026, .046, .020), mix(vec3(.082, .112, .036), vec3(.120, .128, .040), r_), sat(1. - b_ * 1.5) * (.55 + .6 * e_)), wood_); N = normalize(N - vec3(t_, 0.) * 1.1 * wood_); }
     N = bumpy(N, P, h0, h1, h2, uP.w * exp(-dist / 26.), ff);
+    #ifdef SK
+    if (uScanOn > 0. && dist < 60. && P.x > -95.) skin(SK, vU * 2., dx * 2., dy * 2., vV, uScanOn * (1. - sm(dist, 35., 60.)), P, Ng, N, c, rough);
+    #endif
   #endif
   #ifdef PLAIN
     float v = 1. + uQ.z * (vV - .5); if (uQ.w > 0.) v += (fbm(P * uQ.x, 4, .5) - .5) * uQ.w * 1.3; c = uCol * max(v, 0.);
   #endif
   #ifdef PAL
-    { rough = vA1.a; f0 = vA2.x; metal = vA2.y; float v = 1. + vA2.z * (vV - .5);
+    { float pap_ = 1.; rough = vA1.a; f0 = vA2.x; metal = vA2.y; float v = 1. + vA2.z * (vV - .5);
     #ifdef GROUP
     vec3 Pn = vQ;
     #else
     vec3 Pn = P;
     #endif
     if (vA2.w > 0. && dist < 70.) v += (fbm(Pn * vA3.x, 4, .5) - .5) * vA2.w * 1.3 * (1. - sm(dist, 45., 70.)); c = vA1.rgb * max(v, 0.); if (abs(vA3.w - 1.) < .5 && Ng.z > .35) c = mix(c, turf(P, dist), sm(Ng.z, .35, .6));
-    { vec3 ddx = dFdx(P), ddy = dFdy(P), qx = dFdx(Pn), qy = dFdy(Pn); int kd = int(vA3.w + .5); if (kd > 1 && dist < 13. && dot(vGr, vGr) > 0.) { // close enough to touch
+    { vec3 ddx = dFdx(P), ddy = dFdy(P), qx = dFdx(Pn), qy = dFdy(Pn); int kd = abs(vA3.z - 1.) < .5 ? 0 : int(vA3.w + .5); if (uScanOn > 0. && dist < 60. && (kd > 1 || abs(vA3.z - 1.) < .5)) { int kk = kd == 2 ? 0 : kd == 3 ? (vA1.b > vA1.r * 1.25 ? 7 : lum(vA1.rgb) < .16 ? 5 : 1) : kd == 5 ? 3 : kd == 6 ? 4 : kd == 0 ? 4 : 2; vec2 m_; mat2 d_; lay(Pn, vGr, Ng, m_, d_, qx, qy); float w_ = uScanOn * (1. - sm(dist, 35., 60.));
+      if (kd > 1) skin(kk, m_, d_[0], d_[1], vV, w_, P, Ng, N, c, rough); else { vec4 s_ = scan(4, m_, d_[0], d_[1], 1.6), t_ = scan(1, m_ + vV * 9., d_[0], d_[1], .8); pap_ = mix(1., (.55 + .9 * t_.a) * (.75 + .5 * s_.a), w_); } }
+    else if (kd > 1 && dist < 13. && dot(vGr, vGr) > 0.) { // close enough to touch
       float w = 1. - sm(dist, 5., 13.), fw = max(length(qx), length(qy)), h0 = feel(Pn, vGr, Ng, kd, fw), hx = feel(Pn + qx, vGr, Ng, kd, fw), hy = feel(Pn + qy, vGr, Ng, kd, fw), dp = kd == 2 ? .0016 : kd == 3 ? .0022 : kd == 4 ? .0007 : kd == 5 ? .0009 : .0005;
       vec3 r1 = cross(ddy, N), r2 = cross(N, ddx); float det = -dot(ddx, r1); vec3 g = sign(det) * ((hx - h0) * r1 + (hy - h0) * r2); N = normalize(abs(det) * N - dp * w * g);
       float d = (h0 - .5) * w; if (kd == 2) { c *= 1. + d * .75; c *= 1. - .35 * w * sm(h0, .30, .20); rough = clamp(rough + d * .25, .1, 1.); } else if (kd == 3) c *= 1. + d * .30; else if (kd == 5) { rough = clamp(rough + d * .55, .08, 1.); c *= 1. + d * .22; } else if (kd == 6) c *= 1. + d * .30; else { rough = clamp(rough + d * .45, .08, 1.); c *= 1. + d * .10; } } }
-    if (vA3.z > .5) { if (vA3.z < 1.5) { float k_ = vA3.y * uGlow.x, on_ = vA3.y < .1 ? sm(uGlow.w - fract(vV * 7.31 + .17), 0., .06) : 0.; em = mix(vA1.rgb, vec3(.86, .50, .20), on_) * (fbm(Pn * 1.3, 2, .5) + .6 * vV) * mix(k_, .62, on_); } else { float nv = abs(dot(Ng, normalize(uEye - P))); em = vA1.rgb * vA3.y * uEm * (uEm > 1.5 ? 1. : uGlow.y) * mix(vec3(.74, .50, .28), vec3(1.10, 1.03, .96), sm(nv, .10, .88)); c *= .35; } } }
+    vec3 mq = P - vec3(2.78, 26.13, -.145 * 26.2 + 2.5); if (abs(mq.y) < .03 && Ng.y < -.9 && dot(mq.xz, mq.xz) < .0965) { // the round mirror at the steps
+      vec3 V_ = normalize(uEye - P), Rm = reflect(-V_, normalize(vec3(mq.x * 1.9, -1., mq.z * 1.9))); float e_ = Rm.z / length(Rm.xy), az = atan(Rm.x, -Rm.y), day_ = uW.x + uW.y * .55 + uW.z * .05, sd = step(0., az), aa = .02;
+      float hs = .10 + .60 * sm(abs(az), .16, .95) + .05 * step(.5, fract(az * 4.3)); vec3 wd = mix(vec3(.17, .095, .06), vec3(.34, .21, .13), sd) * (.90 + .16 * noise3(vec3(az * 26., e_ * 2., 1.)) - .22 * sm(.42, .5, abs(fract(az * 11.) - .5))); wd = mix(wd, vec3(.10, .13, .19), sm(e_, hs - .10, hs - .08)); float wn = step(.32, fract(az * 2.9)) * step(fract(az * 2.9), .62) * sm(e_, .04, .06) * (1. - sm(e_, .17, .19)); 
+      vec3 rd = vec3(.30, .25, .22) * (.72 + .5 * fbm(vec3(Rm.xy / max(-e_ + .14, .06) * 1.5, 4.), 3, .6)); vec3 mc = wd * day_ * 1.1; mc = mix(mc, vec3(1., .62, .26) * (.35 + .5 * uW.z + .3 * uW.y), wn * .8); mc = mix(rd * day_, mc, sm(e_, .07 - .30 * sm(abs(az), .2, 1.), .11 - .30 * sm(abs(az), .2, 1.)));
+      float up_ = sm(e_, hs - aa, hs + aa); if (up_ > 0.) mc = mix(mc, sky(normalize(vec3(Rm.xy, max(Rm.z, .02))), 1.5), up_); em = mc * .86; c = vec3(.02); rough = .18; f0 = .04; metal = 0.; N = Ng; }
+    if (vA3.z > .5) { if (vA3.z < 1.5) { float k_ = vA3.y * uGlow.x, on_ = vA3.y < .1 ? sm(uGlow.w - fract(vV * 7.31 + .17), 0., .06) : 0.; em = mix(vA1.rgb, vec3(.86, .50, .20), on_) * (fbm(Pn * 1.3, 2, .5) + .6 * vV) * mix(k_, .62, on_) * pap_;
+      if (abs(Ng.z) < .35) { float cl = 1. - sm(dist, 45., 80.), lit_ = max(step(.3, vA3.y), on_); vec3 rm = room(Pn, Ng, normalize(uEye - P), dist) * (.72 + .5 * vV); vec3 e2 = rm * mix(vec3(.10, .13, .17) * uDayL * .30, mix(vec3(1.), vec3(1.10, .96, .80), uW.z) * mix(1.45, 1.75, uW.y + uW.z) * mix(1., .60, uW.x) * max(k_, .62 * on_) / .75, lit_); em = mix(em, e2, cl); c = mix(c, vA1.rgb * mix(.10, .52, lit_), cl); rough = mix(rough, .055 + .10 * pap_ * pap_ * uScanOn, cl); f0 = mix(f0, .05, cl); } } else { float nv = abs(dot(Ng, normalize(uEye - P))); em = vA1.rgb * vA3.y * uEm * (uEm > 1.5 ? 1. : uGlow.y) * mix(vec3(.74, .50, .28), vec3(1.10, 1.03, .96), sm(nv, .10, .88)); c *= .35; } } }
   #endif
   #if defined(PAL) && !defined(GROUP) && !defined(INST)
     if (abs(abs(P.y + 16.) - 2.2) < .10 && P.z > 1.4 && P.z < 6.0 && (P.x < -24. || P.x > 89.)) { // the sides of the tunnel mouth: coursed stone, as on the walls before it
@@ -220,6 +265,9 @@ void main() {
   #ifdef BEACH
     float wet = sm(P.y + .25 * sin(P.x * .4), 57.8, 58.9); vec2 ru = P.xy / 2.2, dx = dFdx(ru), dy = dFdy(ru); c = texture(uMap, ru).rgb; float h0 = lum(c), h1 = lum(texture(uMap, ru + dx).rgb), h2 = lum(texture(uMap, ru + dy).rgb);
     N = bumpy(N, P, h0, h1, h2, .010 * exp(-dist / 26.), ff); c *= vec3(1.12, 1.16, 1.12) * (.93 + .14 * fbm(vec3(P.xy * .35, 2.), 3, .5)); c = mix(c, vec3(.2542, .1845, .1329), wet * .38); rough = .9 - wet * .72;
+  #endif
+  #ifdef ROAD
+    if (uScanOn > 0. && dist < 60.) { float w_ = uScanOn * (1. - sm(dist, 30., 60.)) * (1. - pu); vec3 c_ = c; skin(5, P.xy, dFdx(P.xy), dFdy(P.xy), 0., w_, P, vec3(0.), N, c_, rough); c = mix(c, c_, .8); }
   #endif
   #ifdef FALLEN
     if (Ng.z > .72) { vec4 pt = petals(P.xy, petd(P.xy) * sm(Ng.z, .72, .9)); c = mix(c, pt.rgb, pt.a); rough = mix(rough, .7, pt.a); f0 = mix(f0, .02, pt.a); N = normalize(mix(N, Ng, pt.a));
@@ -314,6 +362,7 @@ void main() {
   vec3 R = reflect(-V, N); R.z = abs(R.z) + .05 * sg; vec3 c = col * (nl * SUNC / 3.14159 + AMB) * (1. - fres) + mix(sky(normalize(R), 5.5), sky(normalize(vec3(R.xy, R.z * .6 + .07)), 7.5), .6) * fres + (vec3(1., .8148, .6240) * uW.x + vec3(.5, .28, .34) * uW.y + vec3(.05, .08, .16) * uW.z) * foam * .10;
   if (uW.x < .995) { vec3 Rn = normalize(vec3(-g * .50 * uSl, 1.)); Rn = reflect(-V, Rn); float rl = length(Rn.xy) + 1e-4, k0 = (1. - foam * .7) * (.10 + .90 * pow(1. - max(V.z, 0.), 4.)); vec3 sum = vec3(0.);
     for (int i = 0; i < 18; i++) { if (uLp[i].w <= 0.) continue; vec3 D = uLp[i].xyz - P; float ld = length(D); D /= ld; float az = 1. - dot(Rn.xy / rl, D.xy / (length(D.xy) + 1e-4)), el = Rn.z - D.z; sum += uLc[i] * exp(-az * 420. - el * el * 26.) * uLp[i].w / (1. + ld * .012); } c += sum * k0; }
+  c = mix(c, sky(normalize(vec3(normalize(-V.xy), .30)), 6.) * (uW.x * vec3(.62, .74, .86) + uW.y * vec3(.62, .66, .84) + uW.z * vec3(.8)), .86 * sm(dist, 220., 1100.)); // out there the swell shows its near faces, not a mirror
   O = vec4(fog(c, dist, 5200.) * uExt, 1.);
 }`;
 SEA.glsl.brookV = `in vec3 kk; out vec3 vP, vK; void main() { vP = position; vK = kk; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`;

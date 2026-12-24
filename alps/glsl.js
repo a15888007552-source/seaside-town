@@ -20,7 +20,8 @@ vec4 peak(vec3 d, float lod) { float a = atan(d.x, d.y), t = d.z / max(length(d.
   vec2 u = vec2(f ? (a + 1.134464) / 2.268928 : ((a < 0. ? a + 6.2831853 : a) - 1.134464) / 4.014257, (o + clamp(max(t, 0.) / T1 * H, min(b, H * .5), H - min(b, H * .5))) / 2805.); vec4 c = vec4(0.);
   if (uW.x > 0.) c += uW.x * textureLod(uSky, u, lod); if (uW.y > 0.) c += uW.y * textureLod(uSkyB, u, lod); if (uW.z > 0.) c += uW.z * textureLod(uSkyC, u, lod); return c; }
 vec3 sky(vec3 d, float lod) { vec4 p = peak(d, min(lod, 9.)); return mix(grad(d.z / max(length(d.xy), 1e-3)), p.rgb, p.a); }
-vec3 fog(vec3 c, float d, float k) { return mix(HAZE, c, exp(-d / k)); }
+uniform vec4 uGale; uniform vec3 uWd; // uGale: white per metre, white all over, wind
+vec3 fog(vec3 c, float d, float k) { return mix(HAZE, c, exp(-d / k - d * uGale.x)); }
 uniform sampler2D uMiss; uniform float uMissK, uTunO; uniform vec3 uFill;
 float miss(vec2 p) { if (uMissK <= 0.) return 0.; vec2 u = (p - vec2(-64., -100.)) / vec2(192., 224.); return any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.))) ? 0. : textureLod(uMiss, u, 0.).r; }
 vec3 veil(vec3 c, vec3 p, float d) { float m = miss(p.xy); if (m <= 0.) return c; m = sat(m * (1.15 + .5 * nz(vec3(p.xy * .13 + vec2(uT * .05, 0.), p.z * .2)).x)); return mix(c, HAZE * 1.2, m * sm(d, 1.2, 9.) * .97); }
@@ -187,6 +188,10 @@ void lay(vec3 q, vec3 a, vec3 n, out vec2 m, out mat2 d, vec3 qx, vec3 qy) { // 
   vec3 u = nf > ne ? e : f, v = a; if (na > max(ne, nf)) { u = e; v = f; } m = vec2(dot(q, u), dot(q, v)); d = mat2(dot(qx, u), dot(qx, v), dot(qy, u), dot(qy, v)); }
 #endif
 void main() {
+  if (abs(vP.x - 68.05) < 1.15 && abs(vP.y - 10.9) < 3.5 && vP.z > 1.47 && vP.z < 4.2) discard;
+  #if !defined(COBB) && !defined(SNOWG)
+  if (abs(vP.x - 68.05) < 1.0 && abs(vP.y - 10.9) < 3.3 && vP.z > 1.405 && vP.z < 1.48) discard; // its hooves too
+  #endif
     #ifdef SPRAY
   float sv_ = vV; vec3 sn_ = vec3(0.);
   if (vSz > .26) { float n_ = clamp(floor(vSz / .15 + .5), 2., 6.), ce = 1. / n_; vec2 g_ = vec2(vU.x - .5, vU.y); float fw_ = length(fwidth(g_)) * n_, full = sm(fw_, .22, .60); // a big far leaf is really a spray of small ones
@@ -594,3 +599,112 @@ void main() { vec3 P = vP, N = normalize(vN), Ng = N, V = normalize(uEye - P), c
   vec3 L = vec3(.0045, .0050, .0062), S = vec3(0.); float k0 = floor(q.x / 7. + .5); for (int i = -2; i < 3; i++) { float j = k0 + float(i), s = mod(j, 2.) < .5 ? 1. : -1.; vec3 v = vec3(j * 7., s * 1.98, 2.86) - q; float d2 = dot(v, v); v /= sqrt(d2); float a = 1.7 / (d2 + .16); L += vec3(1., .60, .28) * a * max(dot(N, v), 0.); S += vec3(1., .60, .28) * a * pow(max(dot(N, normalize(v + V)), 0.), 48.) * sp; }
   if (uTrn.y > 0.) { float b = 13.4 - abs(P.x - uTrn.x), w = .5 + .5 * cos((P.x - uTrn.x) * 2.99); L += uTrn.y * vec3(1., .66, .36) * .50 * sm(b, -.8, .8) * mix(.5, 1., w) * exp(-1.1 * abs(q.z - 1.9)) * (max(dot(N, vec3(0., -sign(q.y), 0.)), 0.) + .10); }
   float in_ = (P.x - uTrn.z) * uTrn.w; L += uExt * (AMB * .55 + SUNC * .035) * exp(-max(in_, 0.) * .23) * (.45 + .55 * max(dot(N, vec3(-uTrn.w, 0., .3)), 0.)); vec3 col = (c * L + S) * 1.0 + em; O = vec4(mix(vec3(.0035, .0032, .0034), col, exp(-d / (k == 5 ? 60. : 30.))), 1.); }`;
+
+// ------------------------------------------------------------------ the sledge road: a horse, a sledge, firs, a storm
+SEA.glsl.slV = `in vec4 p4, nor, col;
+#ifdef HORSE
+in vec4 bn; uniform vec4 uGait; // turn of the step 0..1, how far the legs go, nod, swing of the tail
+void ry(inout vec3 p, inout vec3 n, vec3 o, float a) { float c = cos(a), s = sin(a); p -= o; p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x) + o; n = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x); }
+#endif
+#ifdef TREE
+in vec4 at; in vec2 rt;
+#endif
+uniform vec4 uLo; uniform mat4 uGr; out vec3 vP, vN, vO; out vec4 vC; out float vT, vA; flat out float vM;
+void main() { vec3 P = uLo.xyz + p4.xyz * uLo.w, N = nor.xyz; vO = P; vT = .5; vA = 1.;
+  vM = 0.;
+  #ifndef TREE
+  vA = p4.w; vM = floor(nor.w * 127. + .5);
+  #endif
+  #ifdef HORSE
+  float id = floor(bn.x * 255. + .5), A = uGait.y;
+  if (id > .5 && id < 4.5) { bool front = id < 2.5; float f = uGait.x + (id == 1. || id == 4. ? 0. : .5), c = cos(6.28318 * f), s = sin(6.28318 * f), up = max(0., -s), lift = up * up * (1.3 - .3 * up);
+    float ph = P.z; if (front) { ry(P, N, vec3(.45, 0., .17), (1. - sm(ph, .09, .24)) * A * (.95 * lift - .12 * max(c, 0.))); ry(P, N, vec3(.45, 0., .50), bn.w * A * 1.30 * lift); ry(P, N, vec3(.46, 0., 1.02), bn.y * A * (-.40 * c - .34 * lift)); }
+    else { ry(P, N, vec3(-.68, 0., .17), (1. - sm(ph, .09, .24)) * A * .85 * lift); ry(P, N, vec3(-.76, 0., .55), bn.w * A * -.62 * lift); ry(P, N, vec3(-.49, 0., .84), bn.z * A * .95 * lift); ry(P, N, vec3(-.60, 0., 1.12), bn.y * A * (-.36 * c - .42 * lift)); } }
+  else if (id > 4.5 && id < 5.5) ry(P, N, vec3(.52, 0., 1.27), bn.y * uGait.z);
+  else if (id > 5.5) { float k = bn.y * bn.y; P.y += k * uGait.w; P.x -= k * .20 * A; P.z += k * .10 * A; }
+  #endif
+  #ifdef TREE
+  float c_ = cos(rt.x), s_ = sin(rt.x); mat2 R_ = mat2(c_, s_, -s_, c_); vT = rt.y; P.xy = R_ * P.xy * at.w; P.z *= at.w; N.xy = R_ * N.xy; float h_ = max(P.z, 0.); P.xy += normalize(uWd.xy + 1e-4) * h_ * h_ * (.0007 + .0022 * uGale.z) * (1. + .5 * sin(uT * 1.7 + at.x * 3. + at.y)); vP = P + at.xyz; vN = N;
+  #else
+  vP = (uGr * vec4(P, 1.)).xyz; vN = mat3(uGr) * N;
+  #endif
+  vC = vec4(col.rgb * col.rgb, col.a); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;
+SEA.glsl.slL = `uniform vec4 uLa[4]; uniform float uFogK; uniform vec4 uSk; layout(location = 0) out vec4 O;
+vec3 warm(vec3 P, vec3 N, float wrap) { vec3 e = vec3(0.); for (int i = 0; i < 4; i++) { vec3 l = uLa[i].xyz - P; float r2 = dot(l, l), k = (dot(N, l) / sqrt(r2) + wrap) / (1. + wrap); e += uLa[i].w * max(k, 0.) / (r2 + .35) * exp(-r2 * .006); } return e * vec3(1., .50, .19); }
+vec3 dome(vec3 N) { return (AMB * .95 + uSkyL * .5) * mix(.40 + .34 * uW.x, 1.05, .5 + .5 * N.z); } // by day the snow lights them from below
+`;
+SEA.glsl.slF = SEA.glsl.slL + `in vec3 vP, vN, vO; in vec4 vC; in float vT, vA; flat in float vM; uniform float uRime, uSunOn;
+void main() { vec3 P = vP, V = normalize(uEye - P), N = normalize(vN), c = vC.rgb; float d = length(uEye - P);
+  #ifndef TREE
+  vec3 Ng = normalize(cross(dFdx(P), dFdy(P))); if (dot(Ng, V) < 0.) Ng = -Ng; if (dot(N, Ng) < -.15) N = -N;
+  #endif
+  if (vC.a < .004) { float nv = abs(dot(N, V)); O = vec4(fog(vec3(1.5, .80, .30) * mix(.8, 1.7, nv), d, uFogK * 2.) * uExt, 1.); return; }
+  float ro = clamp((vC.a - .02) / .8, .06, 1.), me = 0., an = 0., she = 0.; vec3 Th = vec3(0., 0., -1.); if (vC.a < .108) { me = 1.; ro = clamp((vC.a - .05) / .05, .12, 1.); } bool sn = lum(c) > .66;
+  #ifndef TREE
+  { int m = int(vM + .5); sn = m == 9; vec3 q = vO; float fw = length(fwidth(q)), f4 = fbm(q * 4.3, 4, .55); vec3 g = vec3(0.);
+    if (m == 1 || m == 2) { // coat and long hair: strands run one way, in locks
+      vec3 e = vec3(.70, 0., -.72); Th = vec3(-.72, 0., -.70); if (m == 2) { Th = vec3(0., 0., -1.); e = vec3(1., 0., 0.); } else if (q.x > .95) { Th = vec3(.66, 0., -.75); e = vec3(.75, 0., .66); }
+      float al = dot(q, Th), ac = dot(q, e), hf = m == 2 ? 460. : 560., k1 = 1. - sm(fw * hf, .45, 1.6), k2 = 1. - sm(fw * 130., .5, 1.8), s1 = noise3(vec3(al * (m == 2 ? 6. : 30.), q.y * hf, ac * hf)), s2 = noise3(vec3(al * (m == 2 ? 3. : 11.), q.y * 130., ac * 130.) + 5.);
+      if (m == 1) { c = mix(vec3(lum(c)) * vec3(1.10, 1., .92), c, .72) * .80; float bk = sm(N.z, .15, .90) * sm(q.z, .95, 1.25), be = max(sm(-N.z, .05, .75) * step(.55, q.z), .8 * sm(.74 - q.z, 0., .30)) * step(q.x, .92); c *= mix(1.04, .62, bk); c = mix(c, lum(c) * vec3(1.62, 1.22, .82) * 1.30, .55 * be); } else c = mix(vec3(lum(c)), c, .80);
+      c *= 1. + (m == 2 ? .50 : .80) * k1 * (s1 - .5) + (m == 2 ? .42 : .42) * k2 * (s2 - .5) + (m == 2 ? .20 : .55) * (f4 - .5); g = (e * (s1 - .5) + vec3(0., 1., 0.) * (s2 - .5)) * (m == 2 ? .8 : .55) * k1; an = m == 2 ? .55 : .20; she = m == 1 ? .35 : .15; ro = m == 1 ? .78 : .55; }
+    else if (m == 3) { float s = noise3(q * 210.), w = noise3(q * 34.), k = 1. - sm(fw * 210., .5, 1.8); c *= .78 + .55 * w * f4 * 1.6; c = mix(c, vec3(.085, .055, .036), .45 * sm(w * .5 + f4 * .5, .56, .70)); ro = clamp(mix(.48, .80, sm(f4, .40, .62)) + .16 * k * (s - .5), .3, 1.); g = (vec3(s, noise3(q * 210. + 9.), noise3(q * 210. + 19.)) - .5) * .22 * k; }
+    else if (m == 4) { float w = fbm(q * 26., 4, .6); c = mix(c, c * vec3(.42, .36, .28), sm(w, .46, .70) * .85); ro = mix(.26, .62, sm(w, .40, .68)); g = (vec3(noise3(q * 90.), noise3(q * 90. + 7.), noise3(q * 90. + 13.)) - .5) * .10; }
+    else if (m == 5) { float hf = 420., k = 1. - sm(fw * hf, .5, 1.7), a = sin(q.x * hf * 1.6) * sin((q.y + q.z) * hf * 1.6), b = noise3(q * vec3(90., 90., 90.)); c *= .86 + .22 * k * a + .34 * (b - .5) + .45 * (f4 - .4); g = vec3(cos(q.x * hf * 1.6), cos((q.y + q.z) * hf * 1.6), b - .5) * .20 * k; ro = .95; she = .55; }
+    else if (m == 6 || m == 7) { // painted boards and bare timber: grain along the board, chips down to the wood, dirt that has crept up
+      vec3 u = vec3(q.x * 2.6, q.y * 95., q.z * 95.); float k = 1. - sm(fw * 95., .5, 1.9), gr = noise3(u), g2 = noise3(u * vec3(1., .23, .23) + 4.), ck = abs(noise3(vec3(q.x * 1.7, q.y * 38., q.z * 38.) + 11.) - .5), ch = fbm(q * vec3(13., 40., 40.), 4, .62), wo = fbm(q * vec3(3., 5., 5.) + 2., 3, .5); vec3 wd = vec3(.235, .150, .083) * (.55 + .55 * gr + .45 * g2);
+      if (m == 6) { float w = sm(ch * .62 + wo * .38, .640, .675); c *= .80 + .26 * k * gr + .34 * (f4 - .3); c = mix(c, vec3(lum(c)) * vec3(1.15, .95, .85), .12 + .25 * wo); c = mix(c, wd, w * .9); ro = clamp(ro + .18 * (wo - .4) + .25 * w, .35, .95); g.z += (w - .5) * .06; } else { c *= .52 + .50 * gr + .42 * g2; ro = .82; }
+      float cr = (1. - sm(ck, .0, .012 + fw * 20.)) * sm(wo, .42, .6) * k; c *= 1. - .28 * cr; g += vec3(0., gr - .5, gr - .5) * .20 * k; c = mix(c, vec3(.026, .021, .017), .60 * (1. - sm(q.z + (f4 - .5) * .35, .46, .74)) * step(.42, q.z)); }
+    else if (m == 8) { float w = fbm(q * 19., 5, .62), s = noise3(q * 160.); me = 1. - sm(w, .46, .58); c = mix(vec3(.085, .083, .084) + .55 * (c - .025), vec3(.105, .043, .019) * (.6 + .8 * s), 1. - me); ro = mix(.46, .92, 1. - me) + .10 * (s - .5); g = (vec3(s, w, noise3(q * 160. + 5.)) - .5) * .30; }
+    else if (m == 11) { c *= .75 + .5 * noise3(vec3(q.x * 5., q.y * 5., q.z * 260.)) * .3 * (1. - sm(fw * 260., .5, 2.)) + .3 * (f4 - .3); ro = .75; }
+    N = normalize(N + g - N * dot(g, N)); }
+  { int m = int(vM + .5); float n_ = fbm(vO * 9., 4, .62), h_ = noise3(vO * (m == 1 || m == 2 ? 190. : 70.)), q = sm(N.z + (n_ - .5) * .95 + (h_ - .5) * (m == 1 || m == 2 ? .75 : .3), 1.42 - .60 * uRime, 1.54 - .60 * uRime); if (m == 10 || m == 9) q = 0.; if (m == 1) q *= .75; if (q > .01) { c = mix(c, vec3(.78, .81, .86), q * .94); ro = mix(ro, .92, q); me *= 1. - q; an *= 1. - q; she *= 1. - q; if (q > .6) sn = true; } }
+  if (vM > 8.5 && vM < 9.5) { float n_ = noise3(vO * 55.), n2 = noise3(vO * 210.); c = vec3(.80, .84, .90) * (.90 + .12 * n_); N = normalize(N + (vec3(n_, noise3(vO * 55. + 7.), n2) - .5) * .28); ro = .92; }
+  #else
+  { float r = length(vO.xy), a = atan(vO.y, vO.x), fw = length(fwidth(vO)), k = 1. - sm(fw, .035, .16), t1 = noise3(vec3(a * r * 9., r * 2.6, vO.z * 5.)), t2 = noise3(vec3(a * r * 26. + r * 9., r * 7., vO.z * 13. + 4.)), t = t1 * .60 + t2 * .40; if (r > .16) { if (k > .05 && t < mix(0., .37, k)) discard; vec3 gn = vec3(.020, .034, .030) * (.7 + .8 * t2);
+    if (sn) { float b1 = noise3(vec3(a * r * 3.2, r * 1.8, vO.z * 2.1) + 3.), q = sm(b1 * .66 + t * .34, .33, .47); c = mix(gn, c * (.80 + .34 * t2), mix(.86, q, k)); sn = q > .5; } N = normalize(N + (vec3(t1, t2, noise3(vO * 6. + 9.)) - .5) * 1.1 * k); } }
+  c *= sn ? 1. : .70 + .55 * vT; { float q = (1. - float(sn)) * sm(N.z + (noise3(P * 3.1) - .5) * .9, .72, 1.05) * .55; c = mix(c, vec3(.74, .78, .84), q); }
+  #endif
+  vec3 L = dome(N), w = warm(P, N, sn ? .35 : .18);
+  #ifndef TREE
+  w *= .42 * vA * vA; L *= mix(.10, 1., vA * vA);
+  #endif
+  w += lampat(P) * .8 * vA; L += w; float nl = max(dot(N, -SUN), 0.) * uSunOn; vec3 o = c * (1. - me) * (L + SUNC * nl / 3.14159);
+  #ifndef TREE
+  if (she > 0.) o += c * she * pow(1. - max(dot(N, V), 0.), 3.) * (L * 1.6);
+  if (an > 0. && d < 40.) { vec3 T1 = normalize(Th + N * .12); for (int i = 0; i < 4; i++) { vec3 l = uLa[i].xyz - P; float r2 = dot(l, l); vec3 h_ = normalize(l / sqrt(r2) + V); float th = dot(T1, h_); o += c * an * uLa[i].w * vec3(1., .5, .19) * pow(max(1. - th * th, 0.), 28.) * max(dot(N, l) / sqrt(r2) + .2, 0.) * 1.6 / (r2 + .35) * vA; } float ts = dot(T1, normalize(V + vec3(0., 0., 1.))); o += c * an * dome(vec3(0., 0., 1.)) * pow(max(1. - ts * ts, 0.), 14.) * .55 * max(N.z + .3, 0.) * vA; }
+  if (vM > .5 && vM < 2.5) me = 0.;
+  #endif
+  if (d < 40.) { vec3 R_ = reflect(-V, N); float fr = pow(1. - max(dot(N, V), 0.), 5.), g = (1. - ro) * (1. - ro); vec3 F = mix(vec3(.035 + .5 * fr * g), c, me); vec3 dr = dome(R_); dr = mix(dr, vec3(lum(dr)) * vec3(1.06, 1., .90), .8 * me); o += F * dr * mix(.6 * g, 1., me) * vA; for (int i = 0; i < 4; i++) { vec3 l = normalize(uLa[i].xyz - P); float r2 = dot(uLa[i].xyz - P, uLa[i].xyz - P), nh = max(dot(N, normalize(l + V)), 0.); o += F * uLa[i].w * vec3(1., .5, .19) * pow(nh, mix(180., 7., ro)) * (1. - ro * .8) * 2.2 / (r2 + .35) * sm(dot(N, l), .02, .30) * vA; } }
+  if (sn) o += c * spark(P, N, V, d, w * .8, 0.);
+  O = vec4(fog(o, d, uFogK) * uExt, 1.); }`;
+SEA.glsl.slgH = `uniform vec4 uGo; float nsm(vec3 p) { float n = float(textureSize(uN, 0).x); vec3 q = p / 24. * n + .5, i = floor(q), f = q - i; f = f * f * f * (f * (f * 6. - 15.) + 10.); return .5 + .5 * textureLod(uN, (i + f - .5) / n, 0.).x; } // no creases where one texel meets the next
+float mid(float y) { return 5.5 * sin(y / 61.) + 2.4 * sin(y / 37. + 1.3); }
+float road(vec2 p, float fw) { float x = p.x - mid(p.y), a = abs(x), f = 1. - sm(fw, .02, .12), n = nsm(vec3(p * .55, 2.)), m = nsm(vec3(p * .17, 5.)), h = 0.;
+  h -= .040 * f * (exp(-pow((a - .50) / .045, 2.)) - .45 * exp(-pow((a - .60) / .05, 2.)) - .45 * exp(-pow((a - .40) / .05, 2.))); if (f > 0.) h -= f * (1. - sm(a, .22, .42)) * .050 * sm(nsm(vec3(p.x * 5.2, p.y * 3.3, 9.)), .50, .68); h += f * .010 * nsm(vec3(p * 6.3, 3.)) * sm(a, .7, 1.4);
+  h += sm(a, 1.55, 3.3) * (.36 + .42 * n) + sm(a, 3., 22.) * (1.9 * m + .5 * n) - sm(a, 1.2, 1.7) * .02; return h; }
+`;
+SEA.glsl.slgV = SEA.glsl.slgH + `out vec3 vP; void main() { vec2 p = uGo.xy + position.xy; p.x += mid(p.y); vP = vec3(p, road(p, .10) + uGo.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;
+SEA.glsl.slgF = SEA.glsl.slL + SEA.glsl.slgH + `in vec3 vP;
+uniform vec4 uTr[16];
+float lumps(vec2 p) { return .30 * (.57 * nsm(vec3(p * .42, 5.)) + .29 * nsm(vec3(mat2(.8, .6, -.6, .8) * p * .85, 15.)) + .14 * nsm(vec3(mat2(.6, -.8, .8, .6) * p * 1.7, 25.))) + .085 * nsm(vec3(p * 1.55, 8.)); } // old falls gone soft
+vec2 pits(vec2 p, float fw) { vec2 i0 = floor(p / .62), o = vec2(0.); for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 c = i0 + vec2(float(i), float(j)); vec3 h = h3(c + 71.); if (h.z < .87) continue; vec2 q = p - (c + .2 + .6 * h.xy) * .62; float r = .045 + .11 * fract(h.z * 17.3), l = length(q) + .02 * (nsm(vec3(p * 21., 3.)) - .5); o.x = max(o.x, 1. - sm(l, r * .55, r + fw)); o.y = max(o.y, 1. - sm(abs(l - r * 1.25), 0., r * .45 + fw)); } return o; } // where a branch has let go of its load
+void main() { vec3 P = vP, V = normalize(uEye - P); float d = length(uEye - P), fw = max(length(dFdx(P.xy)), length(dFdy(P.xy))), e = max(.012, fw * .9), h = road(P.xy, fw), a = abs(P.x - mid(P.y));
+  vec2 g = vec2(road(P.xy + vec2(e, 0.), fw) - h, road(P.xy + vec2(0., e), fw) - h) / e; float k = exp(-d / 30.); if (k > .04) { float s0 = snowh(vec3(P.xy, 0.), fw); g += vec2(snowh(vec3(P.xy + vec2(e, 0.), 0.), fw) - s0, snowh(vec3(P.xy + vec2(0., e), 0.), fw) - s0) / e * k * mix(.45, 1., sm(a, 1.2, 2.6)); } g += .22 * k * (vec2(nsm(vec3(P.xy * vec2(3.1, 1.2), uT * .02)), nsm(vec3(P.yx * vec2(1.4, 2.7), 7.))) - .5); float off = sm(a, 1.25, 2.7), k2 = exp(-d / 48.) * off, h0 = lumps(P.xy); { float e2 = max(.06, fw); g += vec2(lumps(P.xy + vec2(e2, 0.)) - h0, lumps(P.xy + vec2(0., e2)) - h0) / e2 * 1.5 * k2; } vec2 pt = vec2(0.); float un = 0.; if (d < 60.) for (int i = 0; i < 16; i++) { vec2 t = P.xy - uTr[i].xy; float l = length(t) / uTr[i].z; if (l > 3.2 || uTr[i].w < .5) continue; float q = 1. - sm(l + .5 * (nsm(vec3(P.xy * 1.7, 4.)) - .5), .25, 2.9); un = max(un, q); g += t / max(length(t), .05) * .55 * sm(l, .1, .5) * (1. - sm(l, .5, 1.3)); } vec3 N = normalize(vec3(-g, 1.));
+  float tr = 1. - sm(a, .9, 1.9), rut = exp(-pow((a - .50) / .06, 2.)); vec3 c = mix(vec3(.80, .835, .89), vec3(.62, .655, .72), tr * (.45 + .4 * nsm(vec3(P.xy * 1.9, 4.)))); c *= 1. - .46 * rut * (1. - sm(fw, .03, .15));
+  vec2 q = P.xy - uSk.xy; float al = dot(q, uSk.zw), ac = dot(q, vec2(uSk.w, -uSk.z)); float sh = .62 * exp(-pow(max(abs(al - .05) - 1.05, 0.) / .30, 2.) - pow(ac / .60, 2.)) + .50 * exp(-pow(max(abs(al - 3.0) - .55, 0.) / .35, 2.) - pow(ac / .42, 2.)); vec3 w = warm(P, N, .15) * vec3(1.05, 1.35, 1.9); { float cl = sm(nsm(vec3(P.xy * .8, 12.)), .46, .72) * sm(a, 2.2, 4.4) * (1. - sm(fw, .008, .035)), n1 = nsm(vec3(P.x * 46. + P.y * 11., P.y * 13., 2.)), n2 = nsm(vec3(P.y * 52. - P.x * 9., P.x * 12., 6.)); c = mix(c, vec3(.060, .050, .036), .80 * cl * max(sm(n1, .80, .86), sm(n2, .82, .88))); c *= mix(1., .70 + .55 * sm(h0, .10, .26), off * exp(-d / 60.)); c *= 1. - .20 * pt.x + .08 * pt.y; c = mix(c, vec3(.075, .062, .045), .55 * un * un * max(sm(n1, .62, .78), sm(n2, .62, .80)) * (1. - sm(fw, .01, .05))); c *= 1. - .58 * un; }
+  float hw = nsm(vec3(P.xy * .55, 2.)), sd = dot(N, normalize(vec3(-.62, .34, .52))); c *= mix(.80, 1.06, sm(hw, .25, .70)); c = mix(c, c * vec3(.86, .82, .78), tr * .5 * sm(nsm(vec3(P.xy * vec2(3.2, .9), 6.)), .45, .7));
+  vec3 L = dome(N) * clamp(.34 + 1.22 * sd, .30, 1.55) * (1. - .34 * sm(a, 3.6, 8.)) * (1. - sat(sh)) + w * (1. - .55 * sat(sh)); vec3 o = c * L + c * spark(P, N, V, d, w * .9 + AMB * .10, 0.); O = vec4(fog(o, d, uFogK) * uExt, 1.); }`;
+SEA.glsl.slsF = SEA.glsl.slL + `in vec2 vQ; uniform mat4 uInv; void main() { vec4 a = uInv * vec4(vQ, 1., 1.); vec3 d = normalize(a.xyz / a.w - uEye); float u = max(d.z, 0.); vec2 p = d.xy / (u + .16) + uT * vec2(.03, .012); float n = fbm(vec3(p * .8, 3.), 5, .55); O = vec4(mix(HAZE, HAZE * mix(.55, .98, sm(n, .36, .64)), sm(u, .02, .45)) * uExt, 1.); }`;
+SEA.glsl.slwV = `in vec3 at; in vec4 rnd; uniform vec4 uLa[4]; uniform vec3 uWo, uWr, uSnB; uniform vec2 uRes; uniform vec4 uSnk; out vec4 vC; out vec2 vQ; // uWo: how far the wind has carried them, uWr: wind as one feels it, uSnk: share of flakes, size, warmth of lamps
+void main() { vQ = position.xy; vec3 F = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), c0 = uEye + vec3(F.xy, 0.) * uSnB.x * .30 + vec3(0., 0., uSnB.z * .12); vec3 p = at * uSnB + uWo * (.80 + .40 * rnd.w); p.z -= uT * .3 * rnd.x; p = mod(p - c0 + uSnB * .5, uSnB) - uSnB * .5; vec3 e = uSnB * .5 - abs(p); float ed = sm(e.x, 0., 2.) * sm(e.y, 0., 2.) * sm(e.z, 0., 1.); p += c0;
+  p += .10 * vec3(sin(uT * 2.1 + rnd.x * 40.), cos(uT * 1.7 + rnd.y * 40.), sin(uT * 2.6 + rnd.w * 40.)); float d = length(p - uEye), on = ed * sm(d, .5, 1.3) * step(rnd.z, uSnk.x); if (on < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
+  float r = uSnk.y * (.45 + 1.1 * rnd.y * rnd.y), pr = r * projectionMatrix[1][1] / d * uRes.y * .5, a = min(1., pr / .9); r *= max(1., .9 / max(pr, 1e-3)); vec3 D = (p - uEye) / d, v = uWr * (.8 + .4 * rnd.w), vs = v - D * dot(v, D); float l = length(vs); vec3 Y = l > .01 ? vs / l : vec3(0., 0., 1.), X = normalize(cross(D, Y)); float hl = r + l * .0075;
+  vec3 L = AMB * 1.15 + uSkyL * 1.5 + lampat(p) * 1.1; for (int i = 0; i < 4; i++) { vec3 q = uLa[i].xyz - p; L += uLa[i].w * vec3(1., .5, .19) * .9 / (dot(q, q) + .5); } vC = vec4(vec3(.90, .92, .96) * L * uExt, on * a * mix(1., .55, sm(hl / r, 1., 9.)) * exp(-d * .012)); gl_Position = projectionMatrix * viewMatrix * vec4(p + X * position.x * r + Y * position.y * hl, 1.); }`;
+SEA.glsl.slgaF = `in vec2 vQ; uniform mat4 uInv; layout(location = 0) out vec4 O; void main() { vec4 a = uInv * vec4(vQ, 1., 1.); vec3 d = normalize(a.xyz / a.w - uEye); vec2 q = vec2(atan(d.x, d.y) * 3., d.z * 5.); float n = fbm(vec3(q.x * .9 + uT * 1.5, q.y * 1.6 + uT * .35, uT * .16), 5, .55), m = noise3(vec3(q.x * 2.2 + uT * 4.2, q.y * 5.5 + uT * .9, uT * .5)); float k = sat(uGale.y * 1.7 - .55 + uGale.y * .45 * n) + uGale.z * uGale.z * .34 * sm(n * .7 + m * .3, .46, .70); O = vec4(HAZE * (1.10 + .30 * (n - .5) * (1. - uGale.y) + .10 * m) * uExt, sat(k)); }`;
+SEA.glsl.slhV = `in vec4 at; uniform float uFogK; uniform vec2 uRes; out vec2 vQ; out vec3 vC; void main() { vQ = position.xy; float d = length(at.xyz - uEye), r = .62 * (1. + .8 * uGale.z); vec3 X = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vC = vec3(1., .56, .22) * at.w * exp(-d / uFogK * .8 - d * uGale.x) * uExt * (.92 + .08 * sin(uT * 7. + at.y)); gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + (X * position.x + Y * position.y) * r * (1. + d * .03), 1.); }`;
+SEA.glsl.slhF = `in vec2 vQ; in vec3 vC; layout(location = 0) out vec4 O; void main() { float r = dot(vQ, vQ), a = exp(-r * 5.) * .30 + exp(-r * 60.) * .9; O = vec4(vC * a * sm(1. - r, 0., .4), 1.); }`;
+
+SEA.glsl.slcV = `uniform mat4 uGr; out vec2 vQ; out vec3 vP; void main() { vQ = vec2(1.35 + position.x * 3.7, position.y * 1.35); vP = (uGr * vec4(vQ, .016, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`; // where runners and hooves press, and what stands between the ground and the sky
+SEA.glsl.slcF = `in vec2 vQ; in vec3 vP; uniform float uFogK; layout(location = 0) out vec4 O; float hf(vec2 p) { return exp(-dot(p, p) / .0062) * .75 + exp(-dot(p, p) / .030) * .30; } void main() { vec2 q = vQ; float ay = abs(q.y), run = (1. - sm(q.x, 1.10, 1.40)) * sm(q.x, -1.52, -1.40);
+  float a = .46 * exp(-pow(max(ay - .34, 0.) / .30, 2.) - pow(max(abs(q.x + .1) - 1.05, 0.) / .34, 2.)); a = max(a, .74 * exp(-pow((ay - .50) / .040, 2.)) * run); a += .30 * exp(-pow((ay - .50) / .13, 2.)) * run * (1. - a); a = max(a, .34 * exp(-pow(q.y / .36, 2.) - pow(max(abs(q.x - 3.0) - .45, 0.) / .40, 2.)));
+  float h = 0.; h = max(max(hf(vec2(q.x - 3.55, ay - .165)), hf(vec2(q.x - 2.41, ay - .17))), 0.); a = 1. - (1. - a) * (1. - min(h, .85)); O = vec4(vec3(.004, .006, .011) * uExt, a * exp(-length(uEye - vP) / 60.) * (1. - uGale.y)); }`;

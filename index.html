@@ -11,6 +11,14 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://a15888007552-source.github.io/seaside-town/cover.jpg">
 <link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://originfastly.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://gcore.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+<link rel="preconnect" href="https://quantil.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://jsdelivr.b-cdn.net" crossorigin>
+<link rel="preconnect" href="https://testingcf.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin>
 <style>
 html,body{margin:0;height:100%;background:#1d2433;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s ease;outline:none}
@@ -43,6 +51,9 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:
 #stick{position:fixed;width:112px;height:112px;margin:-56px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);opacity:0;transition:opacity .25s;pointer-events:none}
 #stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.55)}
 #stick.on{opacity:1}
+#way{position:fixed;left:50%;bottom:34px;width:180px;height:2px;margin-left:-90px;background:rgba(255,255,255,.18);opacity:0;transition:opacity .8s;pointer-events:none}
+#way.on{opacity:1}
+#way i{display:block;height:100%;background:rgba(255,255,255,.8);transform:scaleX(0);transform-origin:0 50%;transition:transform .6s}
 #oops{position:fixed;inset:0;display:none;place-items:center;color:#dfe6f3;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif;text-align:center;padding:24px}
 iframe.world{position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none}
 iframe.world.on{opacity:1;pointer-events:auto}
@@ -58,15 +69,78 @@ iframe.world.on{opacity:1;pointer-events:auto}
 <svg id="thumb" width="190" height="86" viewBox="0 0 190 86" style="display:none"><circle cx="46" cy="43" r="32" stroke-width="1.4"/><circle cx="46" cy="33" r="12" fill="currentColor" stroke="none"/><circle cx="144" cy="43" r="12" fill="currentColor" stroke="none"/><path d="M122 43h-14m5-5-5 5 5 5M166 43h14m-5-5 5 5-5 5"/></svg>
 </div>
 <div id="bar"><button id="tod" aria-label="天色" style="display:none" data-k="1"><svg viewBox="0 0 24 24"><g class="t0"><circle cx="12" cy="12" r="4.2"/><path d="M12 3.500v2M12 18.500v2M3.500 12h2M18.500 12h2M6 6l1.400 1.400M16.600 16.600 18 18M18 6l-1.400 1.400M7.400 16.600 6 18"/></g><g class="t1"><path d="M3 17.500h18M6.500 17.500a5.500 5.500 0 0 1 11 0M12 6v2.500M5 9.500l1.700 1.700M19 9.500l-1.700 1.700M7 20.500h10"/></g><path class="t2" d="M19.500 14.200A8 8 0 0 1 9.800 4.500a8 8 0 1 0 9.700 9.700z"/></svg></button><button id="mute" aria-label="声音"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="w" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="x" d="m16 9.500 5 5m0-5-5 5"/></svg></button><button id="full" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
-<div id="lens"></div><div id="cut"></div><div id="dot"></div><div id="stick"><i></i></div><div id="oops"></div>
+<div id="lens"></div><div id="cut"></div><div id="dot"></div><div id="stick"><i></i></div><div id="way"><i></i></div><div id="oops"></div>
 <script>
-(async L => { // the programs themselves, in order; a broken line is tried again, an old copy is not mixed with a new one
-  const take = async u => { for (let k = 0; ; k++) { const ab = new AbortController(); let t, old = 0; const alive = () => { clearTimeout(t); t = setTimeout(() => ab.abort(), 15000); };
-    try { alive(); const r = await fetch(u, { signal: ab.signal, cache: k ? 'reload' : 'default' }); if (!r.ok) throw 0; const rd = r.body.getReader(), P = []; for (;;) { const q = await rd.read(); if (q.done) break; alive(); P.push(q.value); } clearTimeout(t); const b = await new Blob(P).arrayBuffer(), m = u.split('?')[1];
-      if (m && self.crypto && crypto.subtle && [...new Uint8Array(await crypto.subtle.digest('SHA-1', b))].slice(0, 4).map(v => v.toString(16).padStart(2, '0')).join('') !== m) { old = 1; throw 0; } return new TextDecoder().decode(b); }
-    catch (e) { clearTimeout(t); try { if (old && k > 1 && !sessionStorage.fresh) { sessionStorage.fresh = 1; location.reload(); } } catch (_) {} await new Promise(r => setTimeout(r, 400 * 2 ** Math.min(k, 4))); } } };
-  const T = L.map(take); for (let i = 0; i < L.length; i++) { const s = document.createElement('script'); s.textContent = await T[i] + '\n//# sourceURL=' + L[i]; document.body.appendChild(s); }
-})(["data/three.js?c0f0d277", "data/files.js?8d250ce6", "solid.js?505b779a", "zones.js?57a4df5f", "glsl.js?2d91579b", "app.js?9a7f0c82"]);
+(async L => { // parallel script load across 2 connections + Cache Storage + early FIRST piece prefetch on CDN mirrors
+  const Q = new URLSearchParams(location.search), noStore = Q.has('test') && !Q.has('store');
+  const boxP = self.caches && !noStore ? caches.open('seaside-data').catch(() => null) : Promise.resolve(null);
+  const sha = async (b, n) => [...new Uint8Array(await crypto.subtle.digest('SHA-1', b))].slice(0, n).map(v => v.toString(16).padStart(2, '0')).join('');
+  const take = async (u, cred, prio) => {
+    const abs = new URL(u, location.href).href, m = u.split('?')[1], box = await boxP;
+    if (box && m) try { const hit = await box.match(abs); if (hit) { const t = await hit.text(); if (t) return t; } } catch (_) {}
+    for (let k = 0; ; k++) {
+      const ab = new AbortController(); let t, old = 0; const alive = () => { clearTimeout(t); t = setTimeout(() => ab.abort(), 15000); };
+      try {
+        alive();
+        const opt = { signal: ab.signal, credentials: cred, cache: k ? 'reload' : 'default' };
+        if (prio) opt.priority = prio;
+        const r = await fetch(u, opt); if (!r.ok) throw 0;
+        const rd = r.body.getReader(), P = [];
+        for (;;) { const q = await rd.read(); if (q.done) break; alive(); P.push(q.value); }
+        clearTimeout(t);
+        const b = await new Blob(P).arrayBuffer();
+        if (m && self.crypto && crypto.subtle && await sha(b, 4) !== m) { old = 1; throw 0; }
+        if (box && m) {
+          box.put(abs, new Response(b)).catch(() => {});
+          const base = abs.split('?')[0] + '?';
+          box.keys().then(K => K.forEach(r => { if (r.url.startsWith(base) && r.url !== abs) box.delete(r); })).catch(() => {});
+        }
+        return new TextDecoder().decode(b);
+      } catch (e) {
+        clearTimeout(t);
+        try { if (old && k > 1 && !sessionStorage.fresh) { sessionStorage.fresh = 1; location.reload(); } } catch (_) {}
+        await new Promise(r => setTimeout(r, 400 * 2 ** Math.min(k, 4)));
+      }
+    }
+  };
+  // Split three.js onto `omit` so it opens a second TCP/H2 connection while files.js + app.js load on `same-origin`
+  const T = L.map(u => take(u, u.includes('three.js') ? 'omit' : 'same-origin', u.includes('files.js') ? 'high' : 'auto'));
+  const fi = L.findIndex(u => u.includes('files.js')), ran = new Set();
+  if (fi >= 0) T[fi].then(async code => {
+    if (ran.has(fi)) return; ran.add(fi);
+    const s = document.createElement('script'); s.textContent = code + '\n//# sourceURL=' + L[fi]; document.body.appendChild(s);
+    // Start pulling FIRST pieces over idle CDN mirrors immediately while three.js & app.js finish downloading
+    if (!self.SEA || !SEA.PS || !SEA.HOSTS || !SEA.HOSTS.length || Q.has('ride')) return;
+    const pre = SEA._pre = {}, box = await boxP, keys = box ? new Set((await box.keys()).map(r => r.url)) : null;
+    const rootHref = new URL(SEA.ROOT || './', location.href).href, H = SEA.HOSTS;
+    let hi = 0;
+    for (const fn of SEA.first || []) {
+      const F = SEA.files[fn]; if (!F || !F[2]) continue;
+      const [url, size, P] = F, idx = url.lastIndexOf('data/') + 5, dir = new URL(url.slice(0, idx), location.href).href;
+      const cdn = (SEA.CDN || {})[dir.slice(rootHref.length)] || ''; if (!cdn) continue;
+      if (keys && keys.has(new URL(url, location.href).href)) continue;
+      for (let k = 0; k < P.length && hi < H.length; k++) {
+        const name = P[k], pu = dir + 'p/' + name;
+        if (pre[name] || (keys && keys.has(pu))) continue;
+        const h = H[hi++], ps = Math.min(SEA.PS, size - k * SEA.PS);
+        const cu = h === 'raw.githubusercontent.com' ? `https://${h}/${cdn.replace(/^gh\//, '').replace('@', '/')}/${name}` : `https://${h}/${cdn}/${name}`;
+        const ab = new AbortController(), tm = setTimeout(() => ab.abort(), 9000);
+        pre[name] = fetch(cu, { signal: ab.signal, credentials: 'omit' }).then(async r => {
+          if (!r.ok) throw 0; const b = new Uint8Array(await r.arrayBuffer()); clearTimeout(tm);
+          if (b.length !== ps) throw 0;
+          if (self.crypto && crypto.subtle && await sha(b, 6) !== name.slice(0, 12)) throw 0;
+          return b;
+        }).catch(() => { clearTimeout(tm); return null; });
+      }
+      if (hi >= H.length) break;
+    }
+  }).catch(() => {});
+  for (let i = 0; i < L.length; i++) {
+    const code = await T[i];
+    if (ran.has(i)) continue; ran.add(i);
+    const s = document.createElement('script'); s.textContent = code + '\n//# sourceURL=' + L[i]; document.body.appendChild(s);
+  }
+})(["data/three.js?c0f0d277", "data/files.js?ec039515", "solid.js?505b779a", "zones.js?57a4df5f", "glsl.js?2d91579b", "app.js?83825593"]);
 </script>
 </body>
 </html>

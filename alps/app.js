@@ -6,11 +6,12 @@ const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointe
 const nap = () => new Promise(r => setTimeout(r)); const fail = m => { $('oops').textContent = m; $('oops').style.display = 'grid'; $('go').style.display = 'none'; };
 // ------------------------------------------------------------------ other places down the line.  WORLDS: their folders, PLACE: which one this page is, ROOT: the way back to the first
 const WORLDS = SEA.WORLDS || [''], PLACE = SEA.PLACE || 0, ROOT = SEA.ROOT || '', boss = (() => { try { return parent !== window && parent.SEA && parent.SEA.hub ? parent : null; } catch (e) { return null; } })(), hashed = !boss && /^#ride/.test(location.hash) ? { dir: location.hash.includes('-') ? -1 : 1 } : null; let away = !!boss;
-const hub = boss ? boss.SEA.hub : { at: PLACE, win: { [PLACE]: window }, el: {}, t0: {},
+const hub = boss ? boss.SEA.hub : { at: PLACE, win: { [PLACE]: window }, el: {}, t0: {}, prefGot: {}, prefTot: {},
   next(d) { const n = WORLDS.length; return n < 2 ? -1 : (this.at + (d > 0 ? 1 : n - 1)) % n; },
   want(k) { if (k < 0 || touch || this.win[k]) return; const f = document.createElement('iframe'); f.className = 'world'; f.allow = 'fullscreen; autoplay'; f.tabIndex = -1; f.src = (ROOT + WORLDS[k] || './') + '?ride' + location.search.replace('?', '&'); document.body.appendChild(f); this.el[k] = f; this.win[k] = f.contentWindow; this.t0[k] = performance.now(); },
-  ready(k) { if (touch) return true; const S_ = this.win[k] && this.win[k].SEA; return !!(S_ && S_.ready && S_.enter && (S_.whole || performance.now() - this.t0[k] > 40000)); },
-  go(k, s) { if (touch) { $('cut').classList.add('on'); setTimeout(() => location.assign((ROOT + WORLDS[k] || './') + location.search + '#ride' + (s.dir > 0 ? '+' : '-')), 200); return; } const b = this.win[k]; this.win[this.at].SEA.sleep(); this.at = k; b.SEA.enter(s); for (const i in this.el) this.el[i].classList.toggle('on', +i === k); },
+  ready(k) { if (touch) return true; const S_ = this.win[k] && this.win[k].SEA; return !!(S_ && S_.ready && S_.enter && (S_.whole || performance.now() - this.t0[k] > 100000)); },
+  share(k) { const S_ = this.win[k] && this.win[k].SEA, a = S_ && S_.share ? S_.share() : 0, b = this.prefTot[k] ? Math.min(1, (this.prefGot[k] || 0) / this.prefTot[k]) : 0; return Math.max(a, b); },
+  go(k, s) { if (touch) { $('cut').classList.add('on'); setTimeout(() => location.assign((ROOT + WORLDS[k] || './') + location.search + '#ride' + (s.dir > 0 ? '+' : '-')), 200); return; } const b = this.win[k]; this.win[this.at].SEA.sleep(); this.at = k; b.SEA.enter(s); for (const i in this.el) this.el[i].classList.toggle('on', +i === k); setTimeout(() => { for (const i in this.el) if (WORLDS.length > 2 && +i !== this.at && +i !== PLACE) { this.el[i].remove(); delete this.el[i]; delete this.win[i]; delete this.t0[i]; } }, 5000); }, // the place one has left gives its memory back
   locked() { return Object.values(this.win).some(w => w.document.pointerLockElement); } };
 SEA.hub = hub; const other = () => hub.win[hub.at];
 for (const t of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup', 'wheel']) addEventListener(t, e => { if (hub.at === PLACE || !other().SEA.feed) return; e.stopImmediatePropagation(); if (e.cancelable && t !== 'keydown') e.preventDefault(); other().SEA.feed(t, e); }, { capture: true, passive: false }); // the pointer may still belong to the page one came from
@@ -23,62 +24,459 @@ const maxTex = R.capabilities.maxTextureSize, LOW = Q.has('low') || touch || max
 gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear');
 // ------------------------------------------------------------------ fetching: what the first view needs, then the rest of the town while one walks
 const FILES = SEA.files, FIRST = SEA.first.filter(n => FILES[n]), total = FIRST.reduce((s, n) => s + FILES[n][1], 0); let got = 0;
-const STORE = self.caches && !Q.has('test') || Q.has('store') ? caches.open('seaside-data').catch(() => null) : null; // every piece carries its own fingerprint in its address, so a stored one is never stale
-if (STORE) STORE.then(async c => { const here = new URL('data/', location.href).href, keep = new Set(Object.values(FILES).map(f => new URL(f[0], location.href).href)); for (const r of await c.keys()) if (r.url.startsWith(here) && !keep.has(r.url)) c.delete(r); }).catch(() => {});
-const LINE = { n: 0, q: [] }; // five at a time
-async function get(n) { // counts every byte of the first load so the ring tells the truth; three more tries on a shaky line
-  const f = FIRST.includes(n), add_ = k => { if (f) { got += k; step(.84 * got / total); } }, box = STORE && await STORE;
-  if (box) try { const h = await box.match(FILES[n][0]); if (h) { const o = new Uint8Array(await h.arrayBuffer()); if (o.length === FILES[n][1]) { add_(o.length); return o; } } } catch (e) {}
+const STORE = self.caches && !Q.has('test') || Q.has('store') ? caches.open('seaside-data').catch(() => null) : null;
+const CACHED = boss && boss.SEA._cached || new Set(); SEA._cached = CACHED; let cacheReady = false;
+const STORE_P = STORE ? STORE.then(async c => {
+  if (!c) return null;
+  const here = new URL('data/', location.href).href, keep = new Set(Object.values(FILES).flatMap(f => { const u = new URL(f[0], location.href).href; return [u, ...(f[2] || []).map(p => u.slice(0, u.lastIndexOf('/') + 1) + 'p/' + p)]; }));
+  for (const r of await c.keys()) { if (r.url.startsWith(here) && !keep.has(r.url)) c.delete(r); else CACHED.add(r.url); }
+  cacheReady = true; return c;
+}).catch(() => { cacheReady = true; return null; }) : Promise.resolve(null);
+const LINE = { n: 0, q: [] };
+// Adaptive multi-host scheduler: 10 independent connections (github.io x2 + 8 verified CORS mirrors), EWMA throughput/TTFB ranking, trickle abort, priority-aware hedging
+const NET = SEA.NET = boss && boss.SEA.NET || (() => {
+  const J = new Map(), LN = [{ h: '', c: 'same-origin' }, { h: '', c: 'omit' }, ...(SEA.HOSTS || []).map(h => ({ h, c: 'omit' }))].map(l => ({ ...l, n: 0, bad: 0, until: 0, got: 0, bw: 110000, ttfb: 1600, okN: 0 }));
+  let seq = 0, tm_ = 0;
+  const sha6 = async o => [...new Uint8Array(await crypto.subtle.digest('SHA-1', o))].slice(0, 6).map(v => v.toString(16).padStart(2, '0')).join('');
+  const lineUrl = (l, j) => {
+    if (!l.h) return j.dir + 'p/' + j.name;
+    if (!j.cdn) return null;
+    if (l.h === 'raw.githubusercontent.com') return `https://${l.h}/${j.cdn.replace(/^gh\//, '').replace('@', '/')}/${j.name}`;
+    return `https://${l.h}/${j.cdn}/${j.name}`;
+  };
+  const cap = l => l.bad > 0 ? 1 : (l.okN >= 2 && l.bw > 260000) ? 3 : (l.okN >= 2 && l.bw < 55000) ? 1 : 2;
+  const effPri = j => (j.place === N.first && !j.idle ? (j.first ? 3.8 : 3.4) : j.pri);
+  const rank = j => effPri(j) * 1e9 - j.ord;
+  const kick = () => { clearTimeout(tm_); tm_ = setTimeout(pump_, 0); };
+  const N = {
+    first: -1, LN, J,
+    add(name, o, onk) {
+      let j = J.get(name);
+      if (j) {
+        if (onk) { j.onk.push(onk); if (j.top) onk(j.top); }
+        if (!o.idle) j.idle = false;
+        if (o.pri > j.pri) { j.pri = o.pri; j.place = o.place; j.first = o.first; }
+        if (o.ord !== undefined && o.ord < j.ord) j.ord = o.ord;
+        if (o.cdn && !j.cdn) j.cdn = o.cdn;
+      } else {
+        j = { name, pri: o.pri ?? (o.idle ? 1 : 2), ord: o.ord ?? seq++, first: !!o.first, ...o, live: new Set(), top: 0, onk: onk ? [onk] : [], done: 0 };
+        j.p = new Promise(r => { j.ok = r; });
+        J.set(name, j);
+        // Adopt early CDN prefetch kicked off in index.html while JS was loading
+        const pre = SEA._pre && SEA._pre[name];
+        if (pre) {
+          delete SEA._pre[name];
+          const me_ = { l: null, ab: { abort() {} }, t0: performance.now(), pre: 1 };
+          j.live.add(me_);
+          pre.then(b => {
+            j.live.delete(me_);
+            if (b && b.length === j.size && !j.done) {
+              if (b.length > j.top) { const d = b.length - j.top; j.top = b.length; for (const f of j.onk) f(d); }
+              j.done = 1; J.delete(j.name); j.ok(b);
+              for (const q of j.live) q.ab.abort();
+            } else if (!j.done) kick();
+          });
+        }
+      }
+      kick();
+      return j.p;
+    },
+    boost(place) { N.first = place; for (const j of J.values()) if (j.place === place) j.idle = false; kick(); }
+  };
+  function pump_() {
+    const now = performance.now(); let wait = 1e9;
+    const Q_ = [...J.values()].sort((a, b) => rank(b) - rank(a));
+    const free = Q_.filter(j => !j.live.size);
+    const liveLines = LN.filter(l => l.until <= now);
+    for (const l of LN) if (l.until > now) wait = Math.min(wait, l.until - now);
+    // Keep dispatching to fastest available lines until every eligible line hits its adaptive cap
+    for (let guard = 0; guard < 32; guard++) {
+      const cand = liveLines.filter(l => l.n < cap(l));
+      if (!cand.length) break;
+      const topFree = free[0] || null;
+      const topFreePri = topFree ? effPri(topFree) : -1;
+      const refSz = topFree ? topFree.size : 262144;
+      cand.sort((a, b) => ((a.ttfb + refSz / Math.max(a.bw, 15000) * 1000) * (1 + 0.45 * a.n)) - ((b.ttfb + refSz / Math.max(b.bw, 15000) * 1000) * (1 + 0.45 * b.n)));
+      let picked = false;
+      for (const l of cand) {
+        // Priority-aware hedging: hedge slow high-priority in-flight jobs BEFORE spending fast lines on lower-priority work
+        let hj = null;
+        if (l.okN < 2 || l.bw >= 45000) {
+          for (const q of Q_) {
+            if (q.live.size !== 1) continue;
+            const ep = effPri(q);
+            if (topFree && ep < topFreePri) break;
+            const a = [...q.live][0];
+            if (a.l === l) continue;
+            if (l.h && !q.cdn) continue;
+            const age = now - a.t0;
+            const thresh = ep >= 3.4 ? (a.n === 0 ? 1800 : 2400) : 3200;
+            if (age > thresh && (!topFree || ep > topFreePri || age > 3500)) { hj = q; break; }
+          }
+        }
+        if (hj) { run_(l, hj); picked = true; break; }
+        const fi = free.findIndex(q => !l.h || q.cdn);
+        if (fi >= 0) { const j = free.splice(fi, 1)[0]; run_(l, j); picked = true; break; }
+      }
+      if (!picked) break;
+    }
+    if (J.size) tm_ = setTimeout(pump_, Math.min(wait, 600));
+  }
+  async function run_(l, j) {
+    const u = lineUrl(l, j); if (!u) return;
+    const ab = new AbortController(), t0 = performance.now(), me_ = { l, ab, t0, n: 0 };
+    let t, n = 0, gotFirst = 0; j.live.add(me_); l.n++;
+    const alive = ms => { clearTimeout(t); t = setTimeout(() => ab.abort(), ms); };
+    try {
+      alive(7500);
+      const r = await fetch(u, { signal: ab.signal, credentials: l.c, cache: l.bad ? 'reload' : 'default' });
+      if (!r.ok) throw r.status;
+      const rd = r.body.getReader(), P = [];
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        const now = performance.now();
+        if (!gotFirst) { gotFirst = now - t0; l.ttfb = l.okN ? l.ttfb * 0.7 + gotFirst * 0.3 : gotFirst; }
+        alive(5000);
+        P.push(value); n += value.length; me_.n = n;
+        if (n > j.size) throw 'long';
+        if (n > j.top) { const d = n - j.top; j.top = n; for (const f of j.onk) f(d); }
+        // Trickle guard: abort severely throttled connections if other healthy lines exist
+        if (now - t0 > 4500 && n / ((now - t0) / 1000) < 12000 && LN.filter(x => x !== l && x.until <= now).length >= 2) throw 'slow';
+      }
+      clearTimeout(t);
+      if (n !== j.size) throw 'short';
+      const o = (P.length === 1 && P[0].byteOffset === 0 && P[0].byteLength === P[0].buffer.byteLength) ? P[0] : new Uint8Array(n);
+      if (o !== P[0]) { let p = 0; for (const c of P) { o.set(c, p); p += c.length; } }
+      if (self.crypto && crypto.subtle && await sha6(o) !== j.name.slice(0, 12)) throw 'wrong';
+      const dt = Math.max(0.05, (performance.now() - t0) / 1000), spd = n / dt;
+      l.bw = l.okN ? l.bw * 0.65 + spd * 0.35 : spd; l.okN++; l.bad = 0; l.got += n;
+      if (!j.done) { j.done = 1; J.delete(j.name); j.ok(o); for (const q of j.live) if (q !== me_) q.ab.abort(); }
+    } catch (e) {
+      clearTimeout(t);
+      if (!j.done) {
+        l.bad++;
+        if (e === 'slow') l.bw = Math.min(l.bw * 0.4, 25000);
+        const baseWait = l.h && typeof e === 'number' ? 8000 : e === 'slow' ? 6000 : 400;
+        l.until = performance.now() + Math.min(l.h ? 60000 : 5000, baseWait * 2 ** Math.min(l.bad, 5));
+      }
+    } finally { l.n--; j.live.delete(me_); kick(); }
+  }
+  return N;
+})();
+const cut_ = (F, base, S_ = SEA) => {
+  const [url, size, P] = F, i = url.lastIndexOf('data/') + 5, dir = new URL(url.slice(0, i), base).href;
+  const rootHref = new URL(S_.ROOT || ROOT || './', base).href, cdnMap = S_.CDN || SEA.CDN || {}, ps = S_.PS || SEA.PS;
+  return P.map((name, k) => ({ name, dir, cdn: cdnMap[dir.slice(rootHref.length)] || '', size: Math.min(ps, size - k * ps), at: k * ps }));
+};
+const kept = async (box, u, size) => {
+  if (!box) return null;
+  const abs = new URL(u, location.href).href;
+  if (cacheReady && !CACHED.has(abs)) return null;
+  try { const h = await box.match(abs); if (h) { const o = new Uint8Array(await h.arrayBuffer()); if (o.length === size) return o; } } catch (e) {}
+  return null;
+};
+const storePut = (box, u, b) => { if (!box) return; const abs = new URL(u, location.href).href; if (CACHED.has(abs)) return; CACHED.add(abs); box.put(abs, new Response(b.slice())).catch(() => { CACHED.delete(abs); }); };
+let gotAll = 0, ordSeq = 0; const allBytes = Object.values(FILES).reduce((s, f) => s + f[1], 0); SEA.share = () => gotAll / allBytes;
+async function get(n, pri, baseOrd) {
+  const F = FILES[n]; if (!F[2]) return whole(n);
+  const f = FIRST.includes(n), pVal = pri ?? (n === 'town' ? 5 : f ? 4 : 2), ord0 = baseOrd ?? (ordSeq += 10000);
+  const add_ = k => { gotAll += k; if (f) { got += k; step(.84 * got / total); } };
+  const box = STORE_P && await STORE_P;
+  const old = await kept(box, F[0], F[1]); if (old) { add_(old.length); return old; }
+  const pcs = cut_(F, location.href);
+  if (pcs.length === 1) {
+    const q = pcs[0], u = q.dir + 'p/' + q.name;
+    let b = await kept(box, u, q.size);
+    if (b) add_(b.length);
+    else { b = await NET.add(q.name, { ...q, place: PLACE, pri: pVal, ord: ord0, first: f }, add_); storePut(box, u, b); }
+    return b;
+  }
+  const parts = new Array(pcs.length);
+  await Promise.all(pcs.map(async (q, k) => {
+    const u = q.dir + 'p/' + q.name;
+    let b = await kept(box, u, q.size);
+    if (b) add_(b.length);
+    else { b = await NET.add(q.name, { ...q, place: PLACE, pri: pVal, ord: ord0 + k, first: f }, add_); storePut(box, u, b); }
+    parts[k] = b;
+  }));
+  const o = new Uint8Array(F[1]);
+  for (let k = 0; k < parts.length; k++) { o.set(parts[k], pcs[k].at); parts[k] = null; }
+  return o;
+}
+// Prefetch the next station into Cache Storage: idle after current station completes, full-speed as soon as user boards
+const ahead = {}; hub.fetch = hub.fetch || (async (k, hot) => {
+  if (k < 0 || !SEA.PS || !STORE) return;
+  if (!hot && (touch || LOW || (navigator.connection && navigator.connection.saveData))) return;
+  if (hot) NET.boost(k);
+  const st_ = ahead[k];
+  if (st_ && (st_.hot || !hot)) return;
+  if (st_) st_.hot = true;
+  else ahead[k] = { hot: !!hot, S: null };
+  try {
+    const base = new URL(ROOT + WORLDS[k] || './', location.href).href;
+    const S_ = ahead[k].S || (ahead[k].S = new Function(await (await fetch(base + 'data/files.js', { cache: 'no-cache' })).text() + ';return SEA')());
+    const box = await STORE_P; if (!box) return;
+    const list = [...(S_.first || []), ...(S_.then || [])], firstSet = new Set(S_.first || []);
+    if (!hub.prefTot[k]) { hub.prefTot[k] = list.reduce((s, n) => s + (S_.files[n] ? S_.files[n][1] : 0), 0); hub.prefGot[k] = 0; }
+    let ord = 0;
+    for (const n of list) {
+      const F = S_.files[n]; if (!F || !F[2]) continue;
+      const isF = firstSet.has(n), absF = new URL(F[0], base).href;
+      if (CACHED.has(absF)) { hub.prefGot[k] += F[1]; continue; }
+      for (const q of cut_(F, base, S_)) {
+        const u = q.dir + 'p/' + q.name;
+        if (CACHED.has(u)) { hub.prefGot[k] += q.size; continue; }
+        NET.add(q.name, { ...q, place: k, idle: !ahead[k].hot, first: isF, pri: isF ? 1.5 : 1, ord: ord++ }, d => { hub.prefGot[k] = (hub.prefGot[k] || 0) + d; })
+          .then(b => storePut(box, u, b)).catch(() => {});
+      }
+    }
+  } catch (e) { delete ahead[k]; }
+});
+async function whole(n) { // fallback when files are not chunked
+  const f = FIRST.includes(n), add_ = k => { gotAll += k; if (f) { got += k; step(.84 * got / total); } }, box = STORE_P && await STORE_P;
+  const hit = await kept(box, FILES[n][0], FILES[n][1]); if (hit) { add_(hit.length); return hit; }
   while (LINE.n >= 5) await new Promise(r => LINE.q.push(r)); LINE.n++; const P = [], [url, size] = FILES[n], mark = url.split('?')[1]; let mine = 0, bad = 0, tm_;
   try { for (let k = 0; ; k++) { const ab = new AbortController(), alive = () => { clearTimeout(tm_); tm_ = setTimeout(() => ab.abort(), 15000); }, from = mine, drop = () => { add_(-mine); mine = P.length = 0; };
     try { if (mine < size) { alive(); const r = await fetch(url, mine ? { signal: ab.signal, headers: { Range: `bytes=${mine}-` }, cache: 'no-store' } : { signal: ab.signal, cache: bad ? 'reload' : 'default' }); if (!r.ok) throw new Error(n + ' ' + r.status); if (mine && r.status !== 206) drop();
         const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; alive(); P.push(value); mine += value.length; add_(value.length); } } clearTimeout(tm_);
       if (mine < size) throw new Error(n + ' short'); const o = new Uint8Array(mine); let p = 0; for (const c of P) { o.set(c, p); p += c.length; }
       if (mine > size || mark && self.crypto && crypto.subtle && [...new Uint8Array(await crypto.subtle.digest('SHA-1', o))].slice(0, 4).map(v => v.toString(16).padStart(2, '0')).join('') !== mark) { drop(); if (++bad > 3) { bad = 99; } throw new Error(n + ' is not what it should be'); }
-      if (box) box.put(url, new Response(o)).catch(() => {}); return o; }
+      storePut(box, url, o); return o; }
     catch (e) { clearTimeout(tm_); if (bad > 3) throw e; if (mine > from) k = 0; await new Promise(r => setTimeout(r, 400 * 2 ** Math.min(k, 4))); } } } finally { LINE.n--; const r = LINE.q.shift(); if (r) r(); } }
 if (typeof DecompressionStream === 'undefined') return fail('请换一个新一点的浏览器');
-const load = {}; for (const n of FIRST) { load[n] = get(n); load[n].catch(() => {}); }
-// geometry is unpacked in a worker: undo the byte planes and differences written by pack2.py
-const work = (() => { const src = `
+const load = {}; FIRST.forEach((n, idx) => { load[n] = get(n, n === 'town' ? 5 : 4, idx * 10000); load[n].catch(() => {}); });
+// Worker pool: v1/v2 geometry & night unpacking, meshopt index + parallelogram/octahedral/YCoCg decoding, 3D Perlin noise, lawn, gunzip
+const workPool = (() => { const src = `
 const LF = [[0,0,0],[0,.35,-.01],[0,.7,-.02],[0,1,-.12],[-.2,.09,.05],[-.37,.32,.1],[-.33,.6,.08],[-.15,.84,0],[.2,.09,.05],[.37,.32,.1],[.33,.6,.08],[.15,.84,0]], LI = [0,1,4,4,1,5,5,1,6,1,2,6,6,2,7,7,2,3,0,8,1,8,9,1,9,10,1,1,10,2,10,11,2,11,3,2], BI = [0,1,2,0,2,3,3,2,4], BU = [0,0,1,0,1,.6,0,.6,.5,1];
 const LN = LF.map(() => [0, 0, 0]); for (let t = 0; t < 36; t += 3) { const [a, b, c] = [LF[LI[t]], LF[LI[t + 1]], LF[LI[t + 2]]], u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; for (let k = 0; k < 3; k++) for (let i = 0; i < 3; i++) LN[LI[t + k]][i] += n[i]; } for (const n of LN) { const l = Math.hypot(...n); for (let i = 0; i < 3; i++) n[i] /= l; }
-function grow(q, B, A, C) { // feet, arrows and one light sample -> whole blades and leaves
-  const n = q.un, nv = q.unit, N = n * nv, P = new Uint16Array(N * 4), R = new Int8Array(N * 4), T = new Uint16Array(N * 2), K = new Uint8Array(N * 4), Ix = nv === 5 ? BI : LI, I = new (N > 65535 ? Uint32Array : Uint16Array)(n * Ix.length), X = q.nl ? new Float32Array(N * 3) : null, S = q.sc.map(v => v / 127), ue = nv === 5 ? 1 : 1, D = new Int8Array(A.buffer), na = D.length / n, L = q.lo, E = q.ex.map(v => 65535 / v), Fx = q.uex.map(v => v / 65535);
-  for (let i = 0; i < n; i++) { const b = i * na, x = q.ulo[0] + B[i * 3] * Fx[0], y = q.ulo[1] + B[i * 3 + 1] * Fx[1], z = q.ulo[2] + B[i * 3 + 2] * Fx[2]; let a0, a1, a2, a3, a4, a5, a6 = 0, a7 = 0, a8 = 0;
-    if (nv === 5) { a0 = D[b] * S[0]; a1 = D[b + 1] * S[1]; a2 = 0; a3 = D[b + 2] * S[2]; a4 = D[b + 3] * S[3]; a5 = D[b + 4] * S[4]; a6 = D[b + 5] * S[5]; a7 = D[b + 6] * S[6]; a8 = D[b + 7] * S[7]; } else { a0 = D[b] * S[0]; a1 = D[b + 1] * S[1]; a2 = D[b + 2] * S[2]; a3 = D[b + 3] * S[3]; a4 = D[b + 4] * S[4]; a5 = D[b + 5] * S[5]; }
+const F32 = new Float32Array(1), U32 = new Uint32Array(F32.buffer);
+function toHalf(v) { F32[0] = v; const x = U32[0], s = (x >> 16) & 0x8000, e = ((x >> 23) & 255) - 112, m = x & 0x7fffff; if (e <= 0) return e < -10 ? s : s | ((m | 0x800000) >> (14 - e)); if (e >= 31) return s | 0x7c00; return s | (e << 10) | (m >> 13); }
+function makeNoise() {
+  const N = 96, C = 24, S = N / C, g = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]], pr = new Uint8Array(C * C * C);
+  let sd = 9; for (let i = 0; i < pr.length; i++) { sd = (sd * 1103515245 + 12345) & 0x7fffffff; pr[i] = (sd >> 12) % 12; }
+  const v = new Float32Array(N * N * N), f = t => t * t * t * (t * (t * 6 - 15) + 10), mix = (a, b, k) => a + (b - a) * k;
+  const at = (x, y, z, a, b, c) => { const q = g[pr[(x % C) + C * ((y % C) + C * (z % C))]]; return q[0] * a + q[1] * b + q[2] * c; };
+  for (let k = 0, i = 0; k < N; k++) { const z0 = k / S | 0, c = k / S - z0, w = f(c); for (let j = 0; j < N; j++) { const y0 = j / S | 0, b = j / S - y0, vv = f(b); for (let l = 0; l < N; l++, i++) { const x0 = l / S | 0, a = l / S - x0, u = f(a);
+    v[i] = mix(mix(mix(at(x0, y0, z0, a, b, c), at(x0 + 1, y0, z0, a - 1, b, c), u), mix(at(x0, y0 + 1, z0, a, b - 1, c), at(x0 + 1, y0 + 1, z0, a - 1, b - 1, c), u), vv), mix(mix(at(x0, y0, z0 + 1, a, b, c - 1), at(x0 + 1, y0, z0 + 1, a - 1, b, c - 1), u), mix(at(x0, y0 + 1, z0 + 1, a, b - 1, c - 1), at(x0 + 1, y0 + 1, z0 + 1, a - 1, b - 1, c - 1), u), vv), w); } } }
+  const d = new Uint16Array(N * N * N * 4), s = S / 2;
+  for (let k = 0, i = 0; k < N; k++) { const km = (k + N - 1) % N, kp = (k + 1) % N; for (let j = 0; j < N; j++) { const jm = (j + N - 1) % N, jp = (j + 1) % N; for (let l = 0; l < N; l++, i++) { const lm = (l + N - 1) % N, lp = (l + 1) % N;
+    d[i * 4] = toHalf(v[i]); d[i * 4 + 1] = toHalf((v[lp + N * (j + N * k)] - v[lm + N * (j + N * k)]) * s); d[i * 4 + 2] = toHalf((v[l + N * (jp + N * k)] - v[l + N * (jm + N * k)]) * s); d[i * 4 + 3] = toHalf((v[l + N * (j + N * kp)] - v[l + N * (j + N * km)]) * s); } } }
+  return d;
+}
+function unbyte(buf, off, n, s, c) {
+  const m = n / c, a = new (s === 1 ? Uint8Array : s === 2 ? Uint16Array : Uint32Array)(n);
+  for (let k = 0; k < c; k++) for (let b = 0; b < s; b++) {
+    const p = off + (k * s + b) * m, h = 8 * b;
+    if (b === 0) for (let i = 0, j = k; i < m; i++, j += c) a[j] = buf[p + i];
+    else for (let i = 0, j = k; i < m; i++, j += c) a[j] |= buf[p + i] << h;
+  }
+  return a;
+}
+function decMeshopt(buf, off, n, s) {
+  const nt = n / 3, dv = new DataView(buf.buffer, buf.byteOffset + off, 8);
+  const codeLen = dv.getUint32(0, true);
+  let cp = off + 8, dp = cp + codeLen, efP = 0, vfP = 0, nxt = 0;
+  const out = new (s === 2 ? Uint16Array : Uint32Array)(n);
+  const efA = new Int32Array(16).fill(-1), efB = new Int32Array(16).fill(-1), vf = new Int32Array(16).fill(-1);
+  for (let ti = 0, op = 0; ti < nt; ti++) {
+    const code = buf[cp++], hi = code >> 4, lo = code & 15;
+    let a, b, c;
+    if (hi < 15) {
+      const idx = (efP - 1 - hi) & 15; a = efA[idx]; b = efB[idx];
+      if (lo === 0) c = nxt++;
+      else if (lo < 15) c = vf[(vfP - lo) & 15];
+      else { let v = 0, sh = 0, by; do { by = buf[dp++]; v |= (by & 127) << sh; sh += 7; } while (by & 128); c = nxt - v; }
+      efA[efP] = c; efB[efP] = b; efP = (efP + 1) & 15;
+      efA[efP] = a; efB[efP] = c; efP = (efP + 1) & 15;
+      vf[vfP] = c; vfP = (vfP + 1) & 15;
+    } else {
+      if (lo & 1) a = nxt++; else { let v = 0, sh = 0, by; do { by = buf[dp++]; v |= (by & 127) << sh; sh += 7; } while (by & 128); a = nxt - v; }
+      if (lo & 2) b = nxt++; else { let v = 0, sh = 0, by; do { by = buf[dp++]; v |= (by & 127) << sh; sh += 7; } while (by & 128); b = nxt - v; }
+      if (lo & 4) c = nxt++; else { let v = 0, sh = 0, by; do { by = buf[dp++]; v |= (by & 127) << sh; sh += 7; } while (by & 128); c = nxt - v; }
+      efA[efP] = b; efB[efP] = a; efP = (efP + 1) & 15;
+      efA[efP] = c; efB[efP] = b; efP = (efP + 1) & 15;
+      efA[efP] = a; efB[efP] = c; efP = (efP + 1) & 15;
+      vf[vfP] = a; vfP = (vfP + 1) & 15;
+      vf[vfP] = b; vfP = (vfP + 1) & 15;
+      vf[vfP] = c; vfP = (vfP + 1) & 15;
+    }
+    out[op++] = a; out[op++] = b; out[op++] = c;
+  }
+  return out;
+}
+function buildPreds(I, nv) {
+  const seen = new Uint8Array(nv), ord = new Int32Array(nv), pa = new Int32Array(nv), pb = new Int32Array(nv), pc = new Int32Array(nv), pm = new Uint8Array(nv);
+  const htA = new Int32Array(4096).fill(-1), htB = new Int32Array(4096).fill(-1), htC = new Int32Array(4096).fill(-1);
+  let op = 0, prev = 0;
+  for (let ti = 0; ti < I.length; ti += 3) {
+    const v0 = I[ti], v1 = I[ti + 1], v2 = I[ti + 2];
+    for (let k = 0; k < 3; k++) {
+      const a = k === 0 ? v0 : k === 1 ? v1 : v2, b = k === 0 ? v1 : k === 1 ? v2 : v0, v = k === 0 ? v2 : k === 1 ? v0 : v1;
+      if (!seen[v]) {
+        ord[op] = v;
+        if (seen[a] && seen[b]) {
+          const sl = (Math.imul(b, 2654435761) ^ Math.imul(a, 2246822519)) & 4095;
+          if (htA[sl] === b && htB[sl] === a && htC[sl] !== v && seen[htC[sl]]) { pm[v] = 2; pa[v] = a; pb[v] = b; pc[v] = htC[sl]; }
+          else { pm[v] = 1; pa[v] = a; }
+        } else if (seen[a]) { pm[v] = 1; pa[v] = a; }
+        else if (seen[b]) { pm[v] = 1; pa[v] = b; }
+        else { pm[v] = 0; pa[v] = op > 0 ? prev : -1; }
+        seen[v] = 1; prev = v; op++;
+      }
+    }
+    let sl = (Math.imul(v0, 2654435761) ^ Math.imul(v1, 2246822519)) & 4095; htA[sl] = v0; htB[sl] = v1; htC[sl] = v2;
+    sl = (Math.imul(v1, 2654435761) ^ Math.imul(v2, 2246822519)) & 4095; htA[sl] = v1; htB[sl] = v2; htC[sl] = v0;
+    sl = (Math.imul(v2, 2654435761) ^ Math.imul(v0, 2246822519)) & 4095; htA[sl] = v2; htB[sl] = v0; htC[sl] = v1;
+  }
+  if (op < nv) for (let v = 0; v < nv; v++) if (!seen[v]) { ord[op] = v; pm[v] = 0; pa[v] = op > 0 ? prev : -1; prev = v; op++; }
+  return { ord, pm, pa, pb, pc };
+}
+function unpred(zz, P, c, mask, maxMode) {
+  const { ord, pm, pa, pb, pc } = P, nv = ord.length, out = new (mask === 255 ? Uint8Array : Uint16Array)(nv * c);
+  for (let k = 0; k < nv; k++) {
+    const vi = ord[k], mode = pm[vi] < maxMode ? pm[vi] : maxMode, o = vi * c, ia = pa[vi] * c, ib = pb[vi] * c, ic = pc[vi] * c;
+    if (mode === 2) { for (let j = 0; j < c; j++) { const z = zz[o + j]; out[o + j] = (out[ia + j] + out[ib + j] - out[ic + j] + ((z >>> 1) ^ -(z & 1))) & mask; } }
+    else if (mode === 1 || pa[vi] >= 0) { for (let j = 0; j < c; j++) { const z = zz[o + j]; out[o + j] = (out[ia + j] + ((z >>> 1) ^ -(z & 1))) & mask; } }
+    else { for (let j = 0; j < c; j++) { const z = zz[o + j]; out[o + j] = ((z >>> 1) ^ -(z & 1)) & mask; } }
+  }
+  return out;
+}
+function grow(q, B, A, C) {
+  const n = q.un, nv = q.unit, N = n * nv, P = new Uint16Array(N * 4), R = new Int8Array(N * 4), T = new Uint16Array(N * 2), K = new Uint8Array(N * 4), Ix = nv === 5 ? BI : LI, I = new (N > 65535 ? Uint32Array : Uint16Array)(n * Ix.length), X = q.nl ? new Float32Array(N * 3) : null, S = q.sc.map(v => v / 127), D = new Int8Array(A.buffer), na = D.length / n, L = q.lo, E = q.ex.map(v => 65535 / v), Fx = q.uex.map(v => v / 65535), ust = q.ust || [1, 1, 1];
+  for (let i = 0; i < n; i++) {
+    const b = i * na, bx = Math.min(65535, B[i * 3] * ust[0]), by = Math.min(65535, B[i * 3 + 1] * ust[1]), bz = Math.min(65535, B[i * 3 + 2] * ust[2]);
+    const x = q.ulo[0] + bx * Fx[0], y = q.ulo[1] + by * Fx[1], z = q.ulo[2] + bz * Fx[2];
+    let a0, a1, a2, a3, a4, a5, a6 = 0, a7 = 0, a8 = 0;
+    if (nv === 5) { a0 = D[b] * S[0]; a1 = D[b + 1] * S[1]; a2 = 0; a3 = D[b + 2] * S[2]; a4 = D[b + 3] * S[3]; a5 = D[b + 4] * S[4]; a6 = D[b + 5] * S[5]; a7 = D[b + 6] * S[6]; a8 = D[b + 7] * S[7]; }
+    else { a0 = D[b] * S[0]; a1 = D[b + 1] * S[1]; a2 = D[b + 2] * S[2]; a3 = D[b + 3] * S[3]; a4 = D[b + 4] * S[4]; a5 = D[b + 5] * S[5]; }
     let nx = a1 * a5 - a2 * a4, ny = a2 * a3 - a0 * a5, nz = a0 * a4 - a1 * a3, nl = Math.hypot(nx, ny, nz) + 1e-9; nx /= nl; ny /= nl; nz /= nl; const w = Math.hypot(a0, a1, a2) + 1e-9, t = Math.hypot(a3, a4, a5) + 1e-9;
     for (let j = 0; j < nv; j++) { const o = i * nv + j, p = o * 4; let px, py, pz, rx, ry, rz, u, v;
       if (nv === 5) { const s = j === 0 ? -1 : j === 1 ? 1 : j === 2 ? .75 : j === 3 ? -.75 : 0, m = j === 2 || j === 3 ? 1 : 0, e = j === 4 ? 1 : 0; px = a0 * s + a3 * m + a6 * e; py = a1 * s + a4 * m + a7 * e; pz = a5 * m + a8 * e; rx = nx; ry = ny; rz = nz; u = BU[j * 2]; v = BU[j * 2 + 1]; }
       else { const f = LF[j], g = LN[j]; px = a0 * f[0] + a3 * f[1] + nx * t * f[2]; py = a1 * f[0] + a4 * f[1] + ny * t * f[2]; pz = a2 * f[0] + a5 * f[1] + nz * t * f[2]; rx = a0 / w * g[0] + a3 / t * g[1] + nx * g[2]; ry = a1 / w * g[0] + a4 / t * g[1] + ny * g[2]; rz = a2 / w * g[0] + a5 / t * g[1] + nz * g[2]; u = f[0] + .5; v = f[1]; }
       P[p] = (x + px - L[0]) * E[0] + .5; P[p + 1] = (y + py - L[1]) * E[1] + .5; P[p + 2] = (z + pz - L[2]) * E[2] + .5; P[p + 3] = C[i * 4 + 3] / 252 * 65535; R[p] = rx * 127; R[p + 1] = ry * 127; R[p + 2] = rz * 127; T[o * 2] = u * 65535; T[o * 2 + 1] = v * 65535; K[p] = C[i * 4]; K[p + 1] = C[i * 4 + 1]; K[p + 2] = C[i * 4 + 2]; K[p + 3] = 255; if (X) { X[o * 3] = x; X[o * 3 + 1] = y; X[o * 3 + 2] = z; } }
-    for (let j = 0; j < Ix.length; j++) I[i * Ix.length + j] = Ix[j] + i * nv; }
-  return [P, R, T, K, I, X]; }
-onmessage = async e => { const { id, z, L, Q } = e.data; try { const buf = new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), out = [];
-  for (const [off, n, s, c, kind] of L) { const m = n / c, a = new (s === 1 ? Uint8Array : s === 2 ? Uint16Array : Uint32Array)(n); for (let k = 0; k < c; k++) for (let b = 0; b < s; b++) { const p = off + (k * s + b) * m, h = 8 * b; if (b === 0) for (let i = 0, j = k; i < m; i++, j += c) a[j] = buf[p + i]; else for (let i = 0, j = k; i < m; i++, j += c) a[j] |= buf[p + i] << h; }
-    if (kind === 'd') for (let k = 0; k < c; k++) { let v = 0; for (let j = k; j < n; j += c) { const z = a[j]; v += z >>> 1 ^ -(z & 1); a[j] = v; } } if (kind === 'i') { let top = 0; for (let i = 0; i < n; i++) { const x = top - a[i]; if (x === top) top++; a[i] = x; } } out.push(a); }
-  const made = Q.map(q => { const r = grow(q, out[q.at], out[q.at + 1], out[q.at + 2]); out[q.at] = out[q.at + 1] = out[q.at + 2] = null; return r; });
-  postMessage({ id, out, made }, [...out, ...made.flat()].filter(Boolean).map(a => a.buffer)); } catch (x) { postMessage({ id, x: String(x) }); } };`, w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))), wait = {}; let k = 0; w.onmessage = e => { const p = wait[e.data.id]; delete wait[e.data.id]; e.data.x ? p[1](new Error(e.data.x)) : p[0](e.data); }; return (z, L, Q) => new Promise((a, b) => { wait[++k] = [a, b]; w.postMessage({ id: k, z, L, Q }, [z.buffer]); }); })();
+    for (let j = 0; j < Ix.length; j++) I[i * Ix.length + j] = Ix[j] + i * nv;
+  }
+  return [P, R, T, K, I, X];
+}
+async function gunzip(z) { return new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
+onmessage = async e => {
+  const { id, op, z, L, Q, V2 } = e.data;
+  try {
+    if (op === 'noise') { const d = makeNoise(); postMessage({ id, out: d }, [d.buffer]); return; }
+    if (op === 'gunzip') { const d = await gunzip(z); postMessage({ id, out: d }, [d.buffer]); return; }
+    if (op === 'lawn') {
+      const w = 584, h = 470, n = w * h, K = 7, b = await gunzip(z), hasN = b.length >= n * 10;
+      const Z = new Float32Array(n), P0 = new Uint8Array(n * 4), P1 = hasN ? new Uint8Array(n * 4) : null;
+      for (let j = 0, i = 0; j < h; j++) for (let x = 0, v = 0; x < w; x++, i++) { v = (v + (b[i] | (b[n + i] << 8))) & 65535; Z[i] = v / 65535 * 60 - 12; }
+      for (let k = 0; k < 4; k++) { const o = n * (2 + k); for (let j = 0, i = 0; j < h; j++) for (let x = 0, v = 0; x < w; x++, i++) { v = (v + b[o + i]) & 255; P0[i * 4 + k] = v; } }
+      if (P1) for (let k = 0; k < 4; k++) { const o = n * (6 + k); for (let j = 0, i = 0; j < h; j++) for (let x = 0, v = 0; x < w; x++, i++) { v = (v + b[o + i]) & 255; P1[i * 4 + k] = v; } }
+      const nx = w / K | 0, ny = h / K | 0, tz = new Float32Array(nx * ny * 2);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let a = 1e9, mx = -1e9; for (let vv = 0; vv < K; vv++) for (let uu = 0; uu < K; uu++) { const q = (j * K + vv) * w + i * K + uu; if (P0[q * 4 + 3] > 30) { if (Z[q] < a) a = Z[q]; if (Z[q] > mx) mx = Z[q]; } } tz[(j * nx + i) * 2] = a; tz[(j * nx + i) * 2 + 1] = mx; }
+      const tr = [Z.buffer, P0.buffer, tz.buffer]; if (P1) tr.push(P1.buffer);
+      postMessage({ id, out: { Z, P0, P1, tz } }, tr); return;
+    }
+    if (op === 'lawnN') {
+      const w = 584, h = 470, n = w * h, b = await gunzip(z), P1 = new Uint8Array(n * 4);
+      for (let k = 0; k < 4; k++) { const o = n * k; for (let j = 0, i = 0; j < h; j++) for (let x = 0, v = 0; x < w; x++, i++) { v = (v + b[o + i]) & 255; P1[i * 4 + k] = v; } }
+      postMessage({ id, out: P1 }, [P1.buffer]); return;
+    }
+    const buf = await gunzip(z), out = new Array(L.length);
+    for (let idx = 0; idx < L.length; idx++) {
+      const [off, n, s, c, kind] = L[idx];
+      if (kind === 'm') { out[idx] = decMeshopt(buf, off, n, s); continue; }
+      if (kind === 'p2' || kind === 'o2' || kind === 'u2' || kind === 'u1' || kind === 'l2') { out[idx] = unbyte(buf, off, n, s, c); continue; }
+      const a = unbyte(buf, off, n, s, c);
+      if (kind === 'd' || kind === 'ny' || kind === 'uy') {
+        for (let k = 0; k < c; k++) { let v = 0; for (let j = k; j < n; j += c) { const zz = a[j]; v += (zz >>> 1) ^ -(zz & 1); a[j] = v; } }
+        if (kind === 'ny') {
+          for (let j = 0; j < n; j += 4) { const g = a[j], rg = a[j + 1], bg = a[j + 2], sk = a[j + 3]; a[j] = ((g + rg) & 255) * 2; a[j + 1] = (g & 255) * 2; a[j + 2] = ((g + bg) & 255) * 2; a[j + 3] = sk * 2; }
+        } else if (kind === 'uy') {
+          for (let j = 0; j < n; j += 4) { const g = a[j], rg = a[j + 1], bg = a[j + 2], vr = a[j + 3]; a[j] = Math.min(255, ((g + rg) & 255) * 3); a[j + 1] = Math.min(255, (g & 255) * 3); a[j + 2] = Math.min(255, ((g + bg) & 255) * 3); a[j + 3] = Math.min(252, vr * 4); }
+        }
+      } else if (kind === 'i') {
+        let top = 0; for (let i = 0; i < n; i++) { const x = top - a[i]; if (x === top) top++; a[i] = x; }
+      }
+      out[idx] = a;
+    }
+    if (V2 && V2.length) {
+      for (const c of V2) {
+        const P = buildPreds(out[c.iAt], c.nv), nv = c.nv;
+        if (c.pAt >= 0) {
+          const p3 = unpred(out[c.pAt], P, 3, 65535, 2), pw = c.pwAt >= 0 ? out[c.pwAt] : null, st = c.st || [1, 1, 1];
+          const p4 = new Uint16Array(nv * 4);
+          for (let i = 0; i < nv; i++) { const s3 = i * 3, d4 = i * 4; p4[d4] = Math.min(65535, p3[s3] * st[0]); p4[d4 + 1] = Math.min(65535, p3[s3 + 1] * st[1]); p4[d4 + 2] = Math.min(65535, p3[s3 + 2] * st[2]); p4[d4 + 3] = pw ? pw[i] * 771 : 0; }
+          out[c.pAt] = p4; if (c.pwAt >= 0) out[c.pwAt] = null;
+        }
+        if (c.nrAt >= 0) {
+          const o2 = unpred(out[c.nrAt], P, 2, 255, 1), nr = new Int8Array(nv * 4), q = 127 / (c.nq || 1);
+          for (let i = 0; i < nv; i++) {
+            const ox = ((o2[i * 2] << 24) >> 24) / q, oy = ((o2[i * 2 + 1] << 24) >> 24) / q, oz = 1 - Math.abs(ox) - Math.abs(oy);
+            let nx = ox, ny = oy; if (oz < 0) { nx = (1 - Math.abs(oy)) * (ox >= 0 ? 1 : -1); ny = (1 - Math.abs(ox)) * (oy >= 0 ? 1 : -1); }
+            const il = 127 / (Math.hypot(nx, ny, oz) || 1), d4 = i * 4;
+            nr[d4] = Math.round(nx * il); nr[d4 + 1] = Math.round(ny * il); nr[d4 + 2] = Math.round(oz * il); nr[d4 + 3] = 0;
+          }
+          out[c.nrAt] = nr;
+        }
+        if (c.uvAt >= 0) {
+          const u = unpred(out[c.uvAt], P, 2, 65535, L[c.uvAt][4] === 'u2' ? 2 : 1), su = c.su;
+          if (su && (su[0] !== 1 || su[1] !== 1)) for (let i = 0; i < nv * 2; i += 2) { u[i] = Math.min(65535, u[i] * su[0]); u[i + 1] = Math.min(65535, u[i + 1] * su[1]); }
+          out[c.uvAt] = u;
+        }
+        if (c.lAt >= 0) {
+          const ly = unpred(out[c.lAt], P, 3, 255, 1), l4 = new Uint8Array(nv * 4), ls = c.ls || 3, sun = c.sun ?? 255;
+          for (let i = 0; i < nv; i++) { const s3 = i * 3, d4 = i * 4, g = ly[s3], rg = ly[s3 + 1], bg = ly[s3 + 2]; l4[d4] = Math.min(255, ((g + rg) & 255) * ls); l4[d4 + 1] = Math.min(255, (g & 255) * ls); l4[d4 + 2] = Math.min(255, ((g + bg) & 255) * ls); l4[d4 + 3] = sun; }
+          out[c.lAt] = l4;
+        }
+      }
+    }
+    const made = Q.map(q => { const r = grow(q, out[q.at], out[q.at + 1], out[q.at + 2]); out[q.at] = out[q.at + 1] = out[q.at + 2] = null; return r; });
+    postMessage({ id, out, made }, [...out, ...made.flat()].filter(Boolean).map(a => a.buffer));
+  } catch (x) { postMessage({ id, x: String(x) }); }
+};`;
+  const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  const nw = Math.min(3, Math.max(1, navigator.hardwareConcurrency || 2));
+  const pool = Array.from({ length: nw }, () => ({ w: new Worker(url), busy: 0 }));
+  const wait = {}; let k = 0;
+  for (const item of pool) item.w.onmessage = e => {
+    item.busy--; const p = wait[e.data.id]; delete wait[e.data.id];
+    e.data.x ? p[1](new Error(e.data.x)) : p[0](e.data);
+  };
+  return (msg, xfer = []) => new Promise((a, b) => {
+    let best = pool[0]; for (const p of pool) if (p.busy < best.busy) best = p;
+    best.busy++; wait[++k] = [a, b]; best.w.postMessage({ ...msg, id: k }, xfer);
+  });
+})();
+const work = (z, L, Q, V2 = []) => workPool({ op: 'unpack', z, L, Q, V2 }, [z.buffer]);
 const specs = o => { const L = [], f = v => { if (Array.isArray(v) && v.length === 5 && typeof v[4] === 'string') L.push(v); else if (v && typeof v === 'object') for (const k in v) f(v[k]); }; f(o); return L; };
 const kin = o => { const L = [], f = v => { if (v && typeof v === 'object') { if (v.unit) L.push(v); else for (const k in v) f(v[k]); } }; f(o); return L; };
-const unpack = async (z, man) => { const L = specs(man), K = kin(man), o = await work(z, L, K.map(({ unit, un, ulo, uex, sc, lo, ex, nl, ub }) => ({ unit, un, ulo, uex, sc, lo, ex, nl, at: L.indexOf(ub) }))); L.forEach((s, i) => { s.a = o.out[i]; }); K.forEach((q, i) => { const s = a => { const v = [0, a.length, a.BYTES_PER_ELEMENT, 1, 'g']; v.a = a; return v; }, r = o.made[i]; q.p = s(r[0]); q.nr = s(r[1]); q.uv = s(r[2]); q.ue = [1, 1]; q.l = s(r[3]); q.i = s(r[4]); if (r[5]) q.x = s(r[5]); delete q.ub; delete q.ua; delete q.ul; }); }, arr = (s, C) => new C(s.a.buffer);
-// ------------------------------------------------------------------ textures: a light set first, the full ones replace it later
-const T = {}, TU = {}; const REP = ['wood', 'stone', 'conc', 'asph', 'teal', 'rust', 'sand'], KEYS = [...REP, 'sky0', 'sky1', 'sky2', 'puddle', 'sign', 'signJP2']; for (const k of KEYS) TU[k] = { value: null };
+const v2Chunks = o => { const L = [], f = v => { if (v && typeof v === 'object') { if (v.v === 2 && v.i) L.push(v); else for (const k in v) f(v[k]); } }; f(o); return L; };
+const unpack = async (z, man) => {
+  const L = specs(man), K = kin(man), V2 = v2Chunks(man);
+  const idxOf = s => s ? L.indexOf(s) : -1;
+  const o = await work(z, L, K.map(({ unit, un, ulo, uex, sc, lo, ex, nl, ub, ust }) => ({ unit, un, ulo, uex, sc, lo, ex, nl, ust, at: L.indexOf(ub) })),
+    V2.map(c => ({ nv: c.n, iAt: idxOf(c.i), pAt: idxOf(c.p), pwAt: idxOf(c.pw), nrAt: idxOf(c.nr), uvAt: idxOf(c.uv), lAt: idxOf(c.l), st: c.st, su: c.su, nq: c.nq, ls: c.ls, sun: c.sun })));
+  L.forEach((s, i) => { s.a = o.out[i]; });
+  K.forEach((q, i) => { const s = a => { const v = [0, a.length, a.BYTES_PER_ELEMENT, 1, 'g']; v.a = a; return v; }, r = o.made[i]; q.p = s(r[0]); q.nr = s(r[1]); q.uv = s(r[2]); q.ue = [1, 1]; q.l = s(r[3]); q.i = s(r[4]); if (r[5]) q.x = s(r[5]); delete q.ub; delete q.ua; delete q.ul; });
+}, arr = (s, C) => new C(s.a.buffer);
+// ------------------------------------------------------------------ textures: decode all FIRST textures in parallel while geometry downloads & unpacks
+const T = {}, TU = {}; const FAR_ = {}, REP = ['wood', 'stone', 'conc', 'asph', 'teal', 'rust', 'sand'], KEYS = [...REP, 'sky0', 'sky1', 'sky2', 'puddle', 'sign', 'signJP2']; for (const k of KEYS) TU[k] = { value: null };
+// Start 3D Perlin noise generation in background worker immediately while FIRST downloads run
+const noiseP = workPool({ op: 'noise' }).then(({ out }) => {
+  const N = 96, t = T.noise = new THREE.Data3DTexture(out, N, N, N);
+  t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 4; t.needsUpdate = true; R.initTexture(t); return t;
+});
 async function tex(file) { const n = file.replace(/_s$/, ''), blob = new Blob([await (load[file] || get(file))], { type: 'image/webp' }); delete load[file]; const o = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
     let bmp = await createImageBitmap(blob, o); const lim = LOW ? (n.startsWith('sky') || n === 'puddle' || n.startsWith('sign') ? 4096 : REP.includes(n) ? 1024 : 2048) : maxTex;
     if (Math.max(bmp.width, bmp.height) > lim && !n.startsWith('sp')) { const s = lim / Math.max(bmp.width, bmp.height); const b2 = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * s), resizeHeight: Math.round(bmp.height * s), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); bmp.close(); bmp = b2; }
     const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = n === 'puddle' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.wrapS = n.startsWith('sky') ? THREE.ClampToEdgeWrapping : REP.includes(n) ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = REP.includes(n) || n === 'puddle' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = n.startsWith('sky') ? 1 : LOW ? 4 : 16; t.needsUpdate = true; R.initTexture(t); bmp.close(); const old = TU[n].value; TU[n].value = T[n] = t; if (old) old.dispose(); await nap(); }
-for (const n of FIRST) if (FILES[n][0].includes('.webp')) await tex(n);
-// tiling gradient noise: value + its slope, used by water, puddles, light shafts
-{ const N = 96, C = 24, S = N / C, g = [[1,1,0],[-1,1,0],[1,-1,0],[-1,-1,0],[1,0,1],[-1,0,1],[1,0,-1],[-1,0,-1],[0,1,1],[0,-1,1],[0,1,-1],[0,-1,-1]], pr = new Uint8Array(C * C * C); let sd = 9; for (let i = 0; i < pr.length; i++) { sd = (sd * 1103515245 + 12345) & 0x7fffffff; pr[i] = (sd >> 12) % 12; }
-  const v = new Float32Array(N * N * N), f = t => t * t * t * (t * (t * 6 - 15) + 10), at = (x, y, z, a, b, c) => { const q = g[pr[(x % C) + C * ((y % C) + C * (z % C))]]; return q[0] * a + q[1] * b + q[2] * c; };
-  for (let k = 0, i = 0; k < N; k++) { const z0 = k / S | 0, c = k / S - z0, w = f(c); for (let j = 0; j < N; j++) { const y0 = j / S | 0, b = j / S - y0, vv = f(b); for (let l = 0; l < N; l++, i++) { const x0 = l / S | 0, a = l / S - x0, u = f(a);
-    v[i] = mix(mix(mix(at(x0, y0, z0, a, b, c), at(x0 + 1, y0, z0, a - 1, b, c), u), mix(at(x0, y0 + 1, z0, a, b - 1, c), at(x0 + 1, y0 + 1, z0, a - 1, b - 1, c), u), vv), mix(mix(at(x0, y0, z0 + 1, a, b, c - 1), at(x0 + 1, y0, z0 + 1, a - 1, b, c - 1), u), mix(at(x0, y0 + 1, z0 + 1, a, b - 1, c - 1), at(x0 + 1, y0 + 1, z0 + 1, a - 1, b - 1, c - 1), u), vv), w); } } if (k % 24 === 23) await nap(); }
-  const h = THREE.DataUtils.toHalfFloat, d = new Uint16Array(N * N * N * 4); for (let k = 0, i = 0; k < N; k++) for (let j = 0; j < N; j++) for (let l = 0; l < N; l++, i++) { const I = (a, b, c) => ((a + N) % N) + N * (((b + N) % N) + N * ((c + N) % N)), s = S / 2; d[i * 4] = h(v[i]); d[i * 4 + 1] = h((v[I(l + 1, j, k)] - v[I(l - 1, j, k)]) * s); d[i * 4 + 2] = h((v[I(l, j + 1, k)] - v[I(l, j - 1, k)]) * s); d[i * 4 + 3] = h((v[I(l, j, k + 1)] - v[I(l, j, k - 1)]) * s); }
-  const t = T.noise = new THREE.Data3DTexture(d, N, N, N); t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 4; t.needsUpdate = true; R.initTexture(t); await nap(); }
+const texFirstP = Promise.all(FIRST.filter(n => FILES[n][0].includes('.webp')).map(n => tex(n)));
 // ------------------------------------------------------------------ materials
-const TOWN = JSON.parse(new TextDecoder().decode(await load.town)), M = TOWN.base, HX = SEA.H, PZ = HX.PZ, SEAZ = HX.SEAZ, ZR = HX.ZR, STZ = HX.STZ, RY = HX.RY;
+const townRaw = await load.town; delete load.town;
+const townBytes = townRaw[0] === 0x1f && townRaw[1] === 0x8b ? (await workPool({ op: 'gunzip', z: townRaw }, [townRaw.buffer])).out : townRaw;
+const TOWN = JSON.parse(new TextDecoder().decode(townBytes)), M = TOWN.base, HX = SEA.H, PZ = HX.PZ, SEAZ = HX.SEAZ, ZR = HX.ZR, STZ = HX.STZ, RY = HX.RY;
+await noiseP;
 const lin = h => { const r = parseInt(h.slice(1), 16), f = v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; return new V3(f(r >> 16), f(r >> 8 & 255), f(r & 255)); };
 const v4 = (a, b, c, d) => new THREE.Vector4(a, b, c, d), M4 = () => new THREE.Matrix4(), V2 = (x = 0, y = 0) => new THREE.Vector2(x, y);
 const palT = (() => { const n = M.pal.length, d = new Float32Array(n * 12); M.pal.forEach((p, i) => d.set(p, i * 12)); const t = new THREE.DataTexture(d, 3, n, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
@@ -161,8 +559,9 @@ let pvs = null, pcell = -2; const PV = new Map(); // what can be seen from each 
 async function addPvs(b) { const d = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), n = new DataView(d.buffer).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(d.subarray(4, 4 + n))), nb = Math.ceil(h.n / 8), w = d.subarray(4 + n), L = []; for (let i = nb; i < w.length; i++) w[i] ^= w[i - nb]; for (const [k, c] of h.names) for (let i = 0; i < c; i++) { const it = PV.get(k + ':' + i); if (!it) { console.warn('pvs is for another build', k, i); return; } L.push(it); } h.at = new Map(h.rows.map((c, i) => [c, i])); h.w = w; h.nb = nb; h.L = L; pvs = h; pcell = -2; }
 function hide() { const h = pvs; if (!h) return; const i = Math.floor((ey.x - h.x0) / h.cs), j = Math.floor((ey.y - h.y0) / h.cs), u = j * h.nx + i + (ey.y > 95 && ey.z > -4 ? h.nx * h.ny : 0), c = i < 0 || j < 0 || i >= h.nx || j >= h.ny || !h.at.has(u) ? -1 : h.at.get(u); if (c === pcell) return; pcell = c; for (let q = 0; q < h.L.length; q++) h.L[q].hid = c >= 0 && !(h.w[c * h.nb + (q >> 3)] >> (q & 7) & 1); }
 for (const r in TOWN) if (TOWN[r] && TOWN[r].chunks) TOWN[r].chunks.forEach((c, i) => { c.pk = r + ':' + i; });
-function addRegion(man) { for (const c of man.chunks) { prep(c); const it = addItem(c); PV.set(c.pk, it); it.half = c.half; it.quarter = c.quarter; }
+function addRegion(man) { for (const c of man.chunks) { prep(c); const it = addItem(c); if (c.of) { (FAR_[c.of] = FAR_[c.of] || []).push(it); continue; } if (FAR_[c.pk.split(':')[0]]) { it.off = true; it.late = 1; } PV.set(c.pk, it); it.half = c.half; it.quarter = c.quarter; }
   for (const s of man.shadow || []) { const g = geom(s), d = hook(new THREE.Mesh(g, mat('wood', {}, 1)), s); d.visible = false; dscene.add(d); hidden.push({ d, tri: s.i[1] / 3, lr: lrect(new THREE.Box3(new V3(...s.lo), new V3(...s.lo).add(new V3(...s.ex)))) }); } }
+function swap(r) { const L = FAR_[r]; if (!L) return; delete FAR_[r]; for (const it of stat) if (it.late && it.c.pk.split(':')[0] === r) { it.off = false; it.late = 0; } const S_ = new Set(L); for (const it of L) { scene.remove(it.me); if (it.d) dscene.remove(it.d); it.g.dispose(); it.c.at_ = null; } for (let i = stat.length - 1; i >= 0; i--) if (S_.has(stat[i])) stat.splice(i, 1); for (const j of jobs) j.L = null; NEAR.cx = 1e9; wideJob(); topJob(); }
 function addBase(M_) {
   for (const c of M_.moving) { const G_ = { GROUP: 1, TWO: 1 };
     if (c.g === 'cloth') addItem(c); else if (c.g === 'train') { const it = addItem(c, { ...G_, TRAIN: 1 }, { nosh: 1, gr: M4(), piv: new V3(...c.piv), part: c.part, box: new THREE.Box3() }); TR.items.push(it); if (c.part.startsWith('door')) it.slide = c.part.endsWith('L') ? -1 : 1; }
@@ -176,7 +575,13 @@ function addBase(M_) {
     const W_ = 300, H_ = 312, a = new Float32Array(W_ * H_); for (const k of ['cA', 'cB', 'cC']) if (M_.places[k]) { const A = arr(M_.places[k].m, Float32Array); for (let i = 0; i < M_.places[k].n; i++) { const s = Math.hypot(A[i * 12], A[i * 12 + 1], A[i * 12 + 2]), x = (A[i * 12 + 9] + 1.0 + 40) * 2, y = (A[i * 12 + 10] + .7 + 92) * 2, R_ = 5.5; for (let v = Math.max(0, Math.ceil(y - R_)); v <= Math.min(H_ - 1, y + R_); v++) for (let u = Math.max(0, Math.ceil(x - R_)); u <= Math.min(W_ - 1, x + R_); u++) a[v * W_ + u] += s * .16 * Math.exp(-((u - x) ** 2 + (v - y) ** 2) / 9); } }
     const d = new Uint8Array(W_ * H_); for (let i = 0; i < d.length; i++) d[i] = 255 * (1 - Math.exp(-a[i])); const t = new THREE.DataTexture(d, W_, H_, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uPet.value = t; SEA.petals = d; }
 }
-await unpack(await load.g_a, TOWN.a); step(.87); await unpack(await load.g_base, M); step(.89); await nap(); addRegion(TOWN.a); addBase(M); for (const r of ['a', 'base']) if (load['n_' + r]) await dusk(r, await load['n_' + r]); step(.91); await nap();
+const hasFar = !!load.g_far;
+await Promise.all([
+  load.g_a.then(z => { delete load.g_a; return unpack(z, TOWN.a).then(() => step(.87)); }),
+  load.g_base.then(z => { delete load.g_base; return unpack(z, M).then(() => step(.89)); }),
+  hasFar ? load.g_far.then(z => { delete load.g_far; return unpack(z, TOWN.far).then(() => step(.91)); }) : Promise.resolve()
+]);
+await nap(); addRegion(TOWN.a); addBase(M); if (hasFar) addRegion(TOWN.far); for (const r of ['a', 'base', 'far']) if (load['n_' + r]) { const z = load['n_' + r]; delete load['n_' + r]; await dusk(r, await z); } step(.91); await nap();
 function trainShadow() { // the train's own shadow
   if (TR.rt) TR.rt.dispose();
   const b = new THREE.Box3(new V3(-13.6, -1.7, -.4), new V3(13.6, 1.7, 4.9)), r = lrect(b), w = LOW ? 1536 : 3072, h = Math.round(w * (r[3] - r[2]) / (r[1] - r[0])), rt_ = depthRT(w, h), c = ortho(r, -60, 60); for (const it of TR.items) if (it.d) { it.gr.makeTranslation(it.piv); it.d.visible = true; it.g.setDrawRange(0, it.lod[2] * 3); } R.setRenderTarget(rt_); R.clear(); R.render(dscene, c); for (const it of TR.items) if (it.d) it.d.visible = false; TR.rt = rt_; U.uST.value = rt_.depthTexture; TR.uv = toUV(c); U.uPxT.value.set(.0085 / (r[1] - r[0]), .0085 / (r[3] - r[2])); }
@@ -194,23 +599,42 @@ const inst = (base, idx, n, at) => { const g = new THREE.InstancedBufferGeometry
     for (let j = 0; j < n; j++) { const a = y + .06 + (y1 + .06 - y) * j / n, b = y + .06 + (y1 + .06 - y) * (j + 1) / n, A = hw(a), B = hw(b); quad4([[cx(a) - A, a, z], [cx(a) + A, a, z], [cx(b) + B, b, z], [cx(b) - B, b, z]], [[0, a - y, 0], [0, a - y, 3.2], [0, b - y, 3.2], [0, b - y, 0]]); } z0 = z; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('kk', new THREE.BufferAttribute(new Float32Array(K), 3)); g.setIndex(I); const m = still(new THREE.Mesh(g, shader(G.brookV, G.brookF, {}))); m.renderOrder = 60; scene.add(m); SEA.brook = m; }
 const air = new THREE.Group(); scene.add(air); const addAir = (g, m, o = 9900) => { const x = still(new THREE.Mesh(g, m)); x.renderOrder = o; air.add(x); return x; };
-// ------------------------------------------------------------------ grass on every open patch of earth, grown around the walker
-const LAWN = await (async () => { if (!load.lawn) return null; const X0 = -60, Y0 = -92, C = .3, w = 584, h = 470, n = w * h, K = 7, TS = K * C, b = new Uint8Array(await new Response(new Blob([await load.lawn]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), Z = new Float32Array(n), P_ = [new Uint8Array(n * 4), new Uint8Array(n * 4)]; delete load.lawn;
-  for (let j = 0, i = 0; j < h; j++) for (let x = 0, v = 0; x < w; x++, i++) { v = v + (b[i] | b[n + i] << 8) & 65535; Z[i] = v / 65535 * 60 - 12; } P_.forEach((T_, q) => { for (let k = 0; k < 4; k++) { const o = n * (2 + q * 4 + k); for (let j = 0, i = 0; j < h; j++) for (let x = 0, v = 0; x < w; x++, i++) { v = v + b[o + i] & 255; T_[i * 4 + k] = v; } } });
-  const mk = (d, f, t, l) => { const x = new THREE.DataTexture(d, w, h, f, t); x.minFilter = x.magFilter = l; x.needsUpdate = true; return x; }; U.uLz.value = mk(Z, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter); U.uLa.value = mk(P_[0], THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter); U.uLn.value = mk(P_[1], THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
-  const nx = w / K | 0, ny = h / K | 0, tz = new Float32Array(nx * ny * 2); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let a = 1e9, z = -1e9; for (let v = 0; v < K; v++) for (let u = 0; u < K; u++) { const q = (j * K + v) * w + i * K + u; if (P_[0][q * 4 + 3] > 30) { a = Math.min(a, Z[q]); z = Math.max(z, Z[q]); } } tz[(j * nx + i) * 2] = a; tz[(j * nx + i) * 2 + 1] = z; }
-  const NB = LOW ? 620 : 1700, RCH = LOW ? 20 : 32, bl = new Float32Array(NB * 20), ix = new Uint16Array(NB * 9), g0 = new THREE.BufferAttribute(bl, 4), gi = new THREE.BufferAttribute(ix, 1); let sd = 7; const rd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; for (let i = 0; i < NB; i++) { const v = [rd() * TS, rd() * TS, rd() * 6.283, i / NB]; for (let j = 0; j < 5; j++) bl.set(v, (i * 5 + j) * 4); [0, 1, 2, 0, 2, 3, 3, 2, 4].forEach((k, j) => { ix[i * 9 + j] = i * 5 + k; }); }
-  const m = mat('grassm', { LAWN: 1 }); m.uniforms.uLg = { value: v4(X0, Y0, 1 / C, RCH) }; m.uniforms.uLt = { value: V2(TS, 1) }; const share = d => Math.min(1, Math.pow(7 / Math.max(d, 1), 1.5)), BK = [0, 8.5, 12, 17, 23].map(d => { const g = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(1400), 2); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('bl', g0); g.setAttribute('at', at); g.setIndex(gi); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new V3(), 1e9); const me = still(new THREE.Mesh(g, m)); me.renderOrder = 6; me.frustumCulled = false; air.add(me); return { d, g, at, me, n: 0 }; }), bx = new THREE.Box3();
-  return { m, on: true, tick() { const DD = Math.max(.35, DET); m.uniforms.uLt.value.y = DD; for (const q of BK) q.n = 0; if (this.on && U.uExt.value > 0) { const a = Math.max(0, Math.floor((ey.x - RCH - X0) / TS)), b = Math.min(nx - 1, Math.floor((ey.x + RCH - X0) / TS)), c = Math.max(0, Math.floor((ey.y - RCH - Y0) / TS)), d = Math.min(ny - 1, Math.floor((ey.y + RCH - Y0) / TS)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const z0 = tz[(j * nx + i) * 2]; if (z0 > 1e8) continue; const x = X0 + i * TS, y = Y0 + j * TS, dx = Math.max(x - ey.x, 0, ey.x - x - TS), dy = Math.max(y - ey.y, 0, ey.y - y - TS), D = Math.hypot(dx, dy); if (D > RCH) continue; bx.min.set(x - .1, y - .1, z0 - .1); bx.max.set(x + TS + .1, y + TS + .1, tz[(j * nx + i) * 2 + 1] + .3); if (!fr0.intersectsBox(bx)) continue; let k = 4; while (D < BK[k].d) k--; const q = BK[k]; if (q.n < 700) { q.at.array[q.n * 2] = x; q.at.array[q.n * 2 + 1] = y; q.n++; } } }
-      for (const q of BK) { q.me.visible = q.n > 0; q.g.instanceCount = q.n; if (q.n) { q.at.needsUpdate = true; q.g.setDrawRange(0, Math.ceil(NB * Math.min(1, share(q.d) * DD)) * 9); } } }, count: () => BK.map(q => q.n) }; })();
+// ------------------------------------------------------------------ grass on every open patch of earth, grown around the walker (worker-decoded, supports split day/night & late arrival)
+let LAWN = null;
+async function initLawn(raw) {
+  if (LAWN || !raw) return LAWN;
+  const X0 = -60, Y0 = -92, C = .3, w = 584, h = 470, K = 7, TS = K * C, nx = w / K | 0, ny = h / K | 0;
+  const { Z, P0, P1, tz } = (await workPool({ op: 'lawn', z: raw }, [raw.buffer])).out;
+  const mk = (d, f, t, l) => { const x = new THREE.DataTexture(d, w, h, f, t); x.minFilter = x.magFilter = l; x.needsUpdate = true; return x; };
+  U.uLz.value = mk(Z, THREE.RedFormat, THREE.FloatType, THREE.NearestFilter);
+  U.uLa.value = mk(P0, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
+  if (P1) U.uLn.value = mk(P1, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
+  else if (!U.uLn.value) { const z1 = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); z1.needsUpdate = true; U.uLn.value = z1; }
+  const NB = LOW ? 620 : 1700, RCH = LOW ? 20 : 32, bl = new Float32Array(NB * 20), ix = new Uint16Array(NB * 9), g0 = new THREE.BufferAttribute(bl, 4), gi = new THREE.BufferAttribute(ix, 1);
+  let sd = 7; const rd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < NB; i++) { const v = [rd() * TS, rd() * TS, rd() * 6.283, i / NB]; for (let j = 0; j < 5; j++) bl.set(v, (i * 5 + j) * 4); [0, 1, 2, 0, 2, 3, 3, 2, 4].forEach((k, j) => { ix[i * 9 + j] = i * 5 + k; }); }
+  const m = mat('grassm', { LAWN: 1 }); m.uniforms.uLg = { value: v4(X0, Y0, 1 / C, RCH) }; m.uniforms.uLt = { value: V2(TS, 1) };
+  const share = d => Math.min(1, Math.pow(7 / Math.max(d, 1), 1.5)), BK = [0, 8.5, 12, 17, 23].map(d => { const g = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(1400), 2); at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('bl', g0); g.setAttribute('at', at); g.setIndex(gi); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new V3(), 1e9); const me = still(new THREE.Mesh(g, m)); me.renderOrder = 6; me.frustumCulled = false; air.add(me); return { d, g, at, me, n: 0 }; }), bx = new THREE.Box3();
+  LAWN = SEA.LAWN = { m, on: true, tick() { const DD = Math.max(.35, DET); m.uniforms.uLt.value.y = DD; for (const q of BK) q.n = 0; if (this.on && U.uExt.value > 0) { const a = Math.max(0, Math.floor((ey.x - RCH - X0) / TS)), b = Math.min(nx - 1, Math.floor((ey.x + RCH - X0) / TS)), c = Math.max(0, Math.floor((ey.y - RCH - Y0) / TS)), d = Math.min(ny - 1, Math.floor((ey.y + RCH - Y0) / TS)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const z0 = tz[(j * nx + i) * 2]; if (z0 > 1e8) continue; const x = X0 + i * TS, y = Y0 + j * TS, dx = Math.max(x - ey.x, 0, ey.x - x - TS), dy = Math.max(y - ey.y, 0, ey.y - y - TS), D = Math.hypot(dx, dy); if (D > RCH) continue; bx.min.set(x - .1, y - .1, z0 - .1); bx.max.set(x + TS + .1, y + TS + .1, tz[(j * nx + i) * 2 + 1] + .3); if (!fr0.intersectsBox(bx)) continue; let k = 4; while (D < BK[k].d) k--; const q = BK[k]; if (q.n < 700) { q.at.array[q.n * 2] = x; q.at.array[q.n * 2 + 1] = y; q.n++; } } }
+      for (const q of BK) { q.me.visible = q.n > 0; q.g.instanceCount = q.n; if (q.n) { q.at.needsUpdate = true; q.g.setDrawRange(0, Math.ceil(NB * Math.min(1, share(q.d) * DD)) * 9); } } }, count: () => BK.map(q => q.n) };
+  return LAWN;
+}
+async function addLawnNight(raw) {
+  if (!raw) return;
+  const P1 = (await workPool({ op: 'lawnN', z: raw }, [raw.buffer])).out;
+  const t = new THREE.DataTexture(P1, 584, 470, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  const old = U.uLn.value; U.uLn.value = t; if (old) old.dispose();
+}
+if (load.lawn) { const lb = load.lawn; delete load.lawn; await initLawn(await lb); }
 // ------------------------------------------------------------------ mist lies where a district is still on its way, and lifts when it has come
 const MIST = (() => { const w = 96, h = 112, D = [], T_ = new Uint8Array(w * h), t = new THREE.DataTexture(T_, w, h, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; U.uMiss.value = t;
-  for (const n of SEA.then) { const r = n.slice(2), man = n.startsWith('g_') && TOWN[r]; if (!man || !man.chunks || !man.chunks.length || !FILES[n]) continue; const c = new Uint8Array(w * h), z = new Float32Array(w * h).fill(1e9); for (const k of man.chunks) { if (k.ex[0] > 40 || k.ex[1] > 40) continue; const a = Math.max(0, (k.lo[0] + 64) / 2 | 0), b = Math.min(w - 1, (k.lo[0] + k.ex[0] + 64) / 2 | 0), e = Math.max(0, (k.lo[1] + 100) / 2 | 0), f = Math.min(h - 1, (k.lo[1] + k.ex[1] + 100) / 2 | 0); for (let j = e; j <= f; j++) for (let i = a; i <= b; i++) { c[j * w + i]++; z[j * w + i] = Math.min(z[j * w + i], k.lo[2]); } }
+  if (!TOWN.far) for (const n of SEA.then) { const r = n.slice(2), man = n.startsWith('g_') && TOWN[r]; if (!man || !man.chunks || !man.chunks.length || !FILES[n]) continue; const c = new Uint8Array(w * h), z = new Float32Array(w * h).fill(1e9); for (const k of man.chunks) { if (k.ex[0] > 40 || k.ex[1] > 40) continue; const a = Math.max(0, (k.lo[0] + 64) / 2 | 0), b = Math.min(w - 1, (k.lo[0] + k.ex[0] + 64) / 2 | 0), e = Math.max(0, (k.lo[1] + 100) / 2 | 0), f = Math.min(h - 1, (k.lo[1] + k.ex[1] + 100) / 2 | 0); for (let j = e; j <= f; j++) for (let i = a; i <= b; i++) { c[j * w + i]++; z[j * w + i] = Math.min(z[j * w + i], k.lo[2]); } }
     if (r !== 'b') for (let q = 0; q < 1; q++) { const o = c.slice(), y = z.slice(); for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const k = j * w + i; if (!o[k]) for (const e of [1, -1, w, -w]) if (o[k + e]) { c[k] = 1; z[k] = y[k + e]; } } } // blossom hangs over the edge
     const m = new Float32Array(w * h), P = []; for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { let s = 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) s += c[(j + v) * w + i + u] >= (r === 'b' ? 3 : 1) ? 1 : 0; m[j * w + i] = s / 9; if (s > 6 && (i * 7 + j * 13) % 17 === 0) P.push([i * 2 - 63, j * 2 - 99, z[j * w + i]]); }
     const q = P.filter((_, i) => i % Math.max(1, Math.ceil(P.length / 26)) === 0), u = { uA: { value: 1 } }; let me = null; if (q.length) { me = addAir(inst(Qd, Qi, q.length, { at: q.flatMap(p => [p[0] + rnd(-2, 2), p[1] + rnd(-2, 2), p[2] + rnd(2, 5), rnd(7, 11)]), rnd: R4(q.length) }), shader(G.puffV, G.puffF, u, {}, { p: { transparent: true, depthWrite: false } }), 9890); } D.push({ n, m, k: 1, to: 1, u, me }); }
   const paint = () => { let on = 0; T_.fill(0); for (const d of D) { if (d.me) { d.me.visible = d.k > 0; d.u.uA.value = d.k; } if (d.k <= 0) continue; on = 1; for (let i = 0; i < T_.length; i++) T_[i] = Math.max(T_[i], d.m[i] * d.k * 255); } U.uMissK.value = on; t.needsUpdate = true; }; paint();
-  return { D, got: new Set(), come(n) { this.got.add(n); if (this.got.has('g_more')) for (const d of D) if (this.got.has(d.n)) d.to = 0; }, clear() { for (const d of D) d.to = d.k = 0; paint(); }, tick(dt) { let ch = false; for (const d of D) if (d.k > d.to) { d.k = Math.max(d.to, d.k - dt / 1.6); ch = true; } if (ch) paint(); } }; })();
+  return { D, got: new Set(), come(n) { this.got.add(n); swap(n.slice(2)); if (this.got.has('g_more')) for (const d of D) if (this.got.has(d.n)) d.to = 0; }, clear() { for (const d of D) d.to = d.k = 0; paint(); }, tick(dt) { let ch = false; for (const d of D) if (d.k > d.to) { d.k = Math.max(d.to, d.k - dt / 1.6); ch = true; } if (ch) paint(); } }; })();
 // ------------------------------------------------------------------ the inside of the hill
 const TUN = (() => { const u = { uTrn: { value: v4(0, 0, 0, 1) } }, two = [[-27.5, -1, 0], [93.5, 1, 0]].map(([x0, s]) => { const P = [], N = [], K = [], I = [], cut = {}; const add = (p, n, k, u_ = 0) => { P.push(p[0], p[1] + RY, p[2] + ZR); N.push(...n); K.push(u_, k); return P.length / 3 - 1; }, quad_ = (a, b, c, d, n, k, U_ = [0, 0, 0, 0]) => { const q = [a, b, c, d].map((p, i) => add(p, n, k, U_[i])), e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], g = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2]; I.push(...(g > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(i => q[i])); }, box = (x, y, z, a, b, c, k) => { for (const [n, i] of [[[1, 0, 0], 0], [[-1, 0, 0], 0], [[0, 1, 0], 1], [[0, -1, 0], 1], [[0, 0, 1], 2]]) { const h = [a / 2, b / 2, c / 2], o = [x, y, z], j = (i + 1) % 3, l = (i + 2) % 3, pt = (e, f) => { const q = o.slice(); q[i] += n[i] * h[i]; q[j] += e * h[j]; q[l] += f * h[l]; return q; }; quad_(pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1), n, k); } };
     const R_ = 2.15, prof = [[R_, -.56, 0, -1, 0]]; for (let i = 0; i <= 24; i++) { const a = Math.PI * i / 24; prof.push([Math.cos(a) * R_, 3.4 + Math.sin(a) * R_, 3.96 + a * R_, -Math.cos(a), -Math.sin(a)]); } prof.push([-R_, -.56, 3.96 * 2 + Math.PI * R_, 1, 0]);
@@ -336,10 +760,10 @@ class Bird { constructor(zone) { this.zone = zone; this.p = new V3(); this.v = n
     b.call -= dt; if (b.call < 0) { b.call = rnd(9, 26); if (live && D < 75 && U.uW.value.z < .5) play('crow' + (Math.random() * 3 | 0), l.clone(), .42, rnd(.94, 1.07), 11, D); } } }
 // ------------------------------------------------------------------ the train: out of one tunnel, over the crossing, into the station, away through the other
 const HID = [-60, 126], STOP = 59, VM = 10, ACC = .72, DEC = .62;
-function train(dt) { const o = TR, ride = me.car; o.dx = 0; o.near = Math.abs(ey.y - RY) + Math.max(0, Math.abs(ey.x - o.x) - 13); let warn = false;
-  if (o.st === 'hid') { if (ride) { U.uTunO.value -= VM * dt * o.dir; const k = hub.next(o.dir); if (k >= 0 && !o.fresh) { o.wait = (o.wait || 0) + dt; if (hub.ready(k)) { if (o.t < 2.4) { o.wait = 0; hub.go(k, { dir: o.dir, t: o.t, x: o.x, lx: me.x - o.x, ly: me.y - RY, yaw: me.yaw, pitch: me.pitch, ty: me.ty, tp: me.tp, tun: U.uTunO.value, T: U.uT.value, ph: me.ph, muted, key: { ...key }, scale, DET }); return; } } else if (o.wait < 75) o.t = Math.max(o.t, 2.4); } } if (live && o.items.length) o.t -= dt; if (o.dir > 0 && o.t < 8.5) warn = true; if (o.t <= 0) { o.st = 'in'; o.v = VM; o.fresh = 0; if (Math.random() < .5) o.horn = 1; } }
+const way = $('way'), way_ = way && way.firstElementChild; function train(dt) { const o = TR, ride = me.car; o.dx = 0; if (way) { const k = hub.next(o.dir), on = ride && k >= 0 && !o.fresh && (o.st === 'out' || o.st === 'hid') && !hub.ready(k); way.classList.toggle('on', on); if (on) way_.style.transform = `scaleX(${hub.share(k).toFixed(3)})`; } o.near = Math.abs(ey.y - RY) + Math.max(0, Math.abs(ey.x - o.x) - 13); let warn = false;
+  if (o.st === 'hid') { if (ride) { U.uTunO.value -= VM * dt * o.dir; const k = hub.next(o.dir); if (k >= 0 && !o.fresh) { o.wait = (o.wait || 0) + dt; if (hub.ready(k)) { if (o.t < 2.4) { o.wait = 0; hub.go(k, { dir: o.dir, t: o.t, x: o.x, lx: me.x - o.x, ly: me.y - RY, yaw: me.yaw, pitch: me.pitch, ty: me.ty, tp: me.tp, tun: U.uTunO.value, T: U.uT.value, ph: me.ph, muted, key: { ...key }, scale, DET }); return; } } else if (o.wait < 260) o.t = Math.max(o.t, 2.4); } } if (live && o.items.length) o.t -= dt; if (o.dir > 0 && o.t < 8.5) warn = true; if (o.t <= 0) { o.st = 'in'; o.v = VM; o.fresh = 0; if (Math.random() < .5) o.horn = 1; } }
   else if (o.st === 'in') { const left = (STOP - o.x) * o.dir, v = Math.sqrt(Math.max(0, 2 * DEC * left)); o.v = Math.min(VM, Math.max(v, .06)); const d = Math.min(left, o.v * dt); o.dx = d * o.dir; if (o.v < 6.5 && !o.brk) { o.brk = 1; snd3('brake', o.x, 1.2, 9); } if (left - d < .004) { o.dx = left * o.dir; o.v = 0; o.st = 'stop'; o.t = 17; o.brk = 0; snd3('door', o.x, .9, 5); } }
-  else if (o.st === 'stop') { o.t -= dt; o.door = clamp(o.door + (o.t > 2.6 ? dt : -dt) / 1.5, 0, 1); if (o.t < 4.6 && !o.ch) { o.ch = 1; snd3('chime', o.x, .8, 7); } if (o.t < 2.6 && !o.cl) { o.cl = 1; snd3('door', o.x, .9, 5); } if (o.dir < 0 && o.t < 2.2) warn = true; const inDoor = ride && Math.abs(me.y - RY) > .9; if (inDoor && o.t < 3) o.t = 3; if (o.t <= 0) { o.st = 'out'; o.door = o.ch = o.cl = 0; o.v = 0; o.wait = 0; if (ride) hub.want(hub.next(o.dir)); } }
+  else if (o.st === 'stop') { o.t -= dt; o.door = clamp(o.door + (o.t > 2.6 ? dt : -dt) / 1.5, 0, 1); if (o.t < 4.6 && !o.ch) { o.ch = 1; snd3('chime', o.x, .8, 7); } if (o.t < 2.6 && !o.cl) { o.cl = 1; snd3('door', o.x, .9, 5); } if (o.dir < 0 && o.t < 2.2) warn = true; const inDoor = ride && Math.abs(me.y - RY) > .9; if (inDoor && o.t < 3) o.t = 3; if (ride && !o.ask && o.t < 16) { o.ask = 1; hub.fetch(hub.next(o.dir), true); } if (ride && !o.want && o.t < 2.6 && !inDoor) { o.want = 1; hub.want(hub.next(o.dir)); } if (o.t <= 0) { o.st = 'out'; o.door = o.ch = o.cl = o.ask = o.want = 0; o.v = 0; o.wait = 0; if (ride) { hub.fetch(hub.next(o.dir), true); hub.want(hub.next(o.dir)); } } }
   else { o.v = Math.min(VM, o.v + ACC * dt); o.dx = o.v * dt * o.dir; const end = o.dir > 0 ? HID[1] : HID[0]; if (o.dir < 0 && o.x > -17.5) warn = true; if ((o.x + o.dx - end) * o.dir >= 0) { o.v = ride ? o.v : 0; o.dx = 0; o.st = 'hid'; o.t = ride ? 3.2 : rnd(24, 36); const nx = ride ? HID[o.dir > 0 ? 0 : 1] : end; if (ride) { me.x += nx - o.x; U.uTunO.value += nx - o.x; } else o.dir = -o.dir; o.x = nx; } }
   if (o.st === 'in' && o.dir > 0 && o.x < 17.5) warn = true; o.x += o.dx; if (ride) { me.x += o.dx; } o.shut = warn ? 1 : 0;
   const seen = ride || o.st !== 'hid' && o.x > HID[0] + 6 && o.x < HID[1] - 6, sw = .012 * Math.min(1, o.v / 5), rl = Math.sin(U.uT.value * 2.3) * sw * .35, bz = Math.sin(U.uT.value * 7.1) * sw * .25; tm.makeRotationX(rl); const tx_ = M4().makeTranslation(o.x, RY, ZR + bz).multiply(tm);
@@ -387,7 +811,7 @@ let sndP = null;
 let ac = null, bus, wetBus, S = {}, amb = {}, muted = false;
 async function sound() { if (ac) { ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = boss && boss.SEA.ears_() || new A(); ac.resume(); const cp = ac.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 4; bus = ac.createGain(); bus.gain.value = 0; bus.connect(cp).connect(ac.destination); SEA.voice = on => { if (!ac) return; const g = bus.gain, t = ac.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on && !muted ? 1 : 0, t + .35); clearTimeout(SEA.vt); if (on) cp.connect(ac.destination); else SEA.vt = setTimeout(() => cp.disconnect(), 900); }; bus.gain.linearRampToValueAtTime(muted ? 0 : 1, ac.currentTime + 1.4);
   const n = ac.sampleRate * .7 | 0, ir = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = n * .017 | 0; i < n; i++) { lp += ((Math.random() * 2 - 1) - lp) * .42; d[i] = lp * Math.exp(-i / ac.sampleRate / .15); } } const cv_ = ac.createConvolver(); cv_.buffer = ir; wetBus = ac.createGain(); wetBus.gain.value = .5; wetBus.connect(cv_).connect(bus);
-  const pk = await (sndP = sndP || get('snd').catch(() => null)); await Promise.all(Object.keys(SEA.snd).map(async k => { if (!pk) return; const [o, n] = SEA.snd[k]; S[k] = await ac.decodeAudioData(pk.slice(o, o + n).buffer); }));
+  const pk = await (sndP = sndP || get('snd', 3.5, 0).catch(() => null)); await Promise.all(Object.keys(SEA.snd).map(async k => { if (!pk) return; const [o, n] = SEA.snd[k]; S[k] = await ac.decodeAudioData(pk.slice(o, o + n).buffer); }));
   for (const k in SEA.loops) { const s = ac.createBufferSource(); s.buffer = S[k]; s.loop = true; s.loopStart = SEA.pad * .5; s.loopEnd = SEA.pad * .5 + SEA.loops[k]; const g = ac.createGain(), p = ac.createStereoPanner(); g.gain.value = 0; s.connect(g).connect(p).connect(bus); s.start(0, SEA.pad * .5 + rnd(0, 3)); amb[k] = { g, p }; } }
 function play(name, at, vol = 1, rate = 1, ref = 2, D = 0) { if (!ac || !S[name] || muted) return; const s = ac.createBufferSource(), g = ac.createGain(), p = ac.createPanner(); s.buffer = S[name]; s.playbackRate.value = rate; g.gain.value = vol; p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1; p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; let o = s; if (D > 14) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = D < 30 ? 7500 : 5000; s.connect(f); o = f; } o.connect(g).connect(p).connect(bus); const w = ac.createGain(); w.gain.value = clamp(D / 40 + .25, 0, .8); p.connect(w).connect(wetBus); s.start(); return { s, g }; }
 let fi = 0; function foot(v) { const k = me.zone.k === 'snow' ? 'snow' : me.zone.k === 'stone' ? 'hard' : me.zone.k === 'wood' && S.wood0 ? 'wood' : me.zone.k === 'iron' && S.iron0 ? 'iron' : me.zone.k === 'iron' ? 'hard' : me.zone.k || 'hard', c = Math.cos(me.yaw), s = Math.sin(me.yaw), e = ++fi % 2 ? .16 : -.16; play(k + (Math.random() * 4 | 0), new V3(me.x + c * e, me.y + s * e, me.z), (k === 'snow' ? .30 : k === 'wood' ? .2 : k === 'iron' ? .13 : .16) * (.75 + .16 * Math.min(v, 4)), rnd(.9, 1.1), 1.6); }
@@ -472,19 +896,61 @@ async function warm() {
   const kids = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine) kids.push(o); }); const was = kids.map(o => o.visible); try { if (R.compileAsync) { for (const o of kids) o.visible = true; await R.compileAsync(scene, cam); } } catch (e) {} kids.forEach((o, i) => o.visible = was[i]);
   const up = kids.filter(o => !o.isInstancedMesh || o.count); for (let i = 0; i < up.length && away; i += 6) { const L = up.slice(i, i + 6), v = kids.map(o => o.visible), c = L.map(o => o.frustumCulled); for (const o of kids) o.visible = false; for (const o of L) { o.visible = true; o.frustumCulled = false; } R.setRenderTarget(rt); R.render(scene, cam); R.setRenderTarget(null); kids.forEach((o, j) => o.visible = v[j]); L.forEach((o, j) => o.frustumCulled = c[j]); await new Promise(r => setTimeout(r, 8)); }
   for (let i = 0; i < 400 && away && jobs.length; i++) { pump(4e5); await nap(); } R.setRenderTarget(null); }
-function more() { return going = going || (async () => { sndP = sndP || get('snd').catch(() => null);
-  const q = SEA.then.filter(n => FILES[n] && !have.has(n) && !(LOW && n.length < 6 && REP.includes(n))), here = new Set(), feed = q.slice(); let tell = () => {};
-  for (let i = 0; i < (LOW ? 3 : 4); i++) (async () => { while (feed.length) { const n = feed.shift(); load[n] = n === 'snd' ? sndP : get(n); try { await load[n]; } catch (e) {} here.add(n); tell(); } })();
-  while (q.length) { const geo = q.some(k => k.startsWith('g_')), n = q.find(k => here.has(k) && !(geo && (k === 'pvs' || k.startsWith('n_') && !have.has('g_' + k.slice(2))))); if (!n) { await new Promise(r => { tell = r; }); continue; } q.splice(q.indexOf(n), 1);
-    try { const b = load[n]; if (n === 'snd') await b; else if (n === 'pvs') { if (!Q.has('nopvs')) await addPvs(await b); } else if (n.startsWith('n_')) { await dusk(n.slice(2), await b); MIST.come('g_' + n.slice(2)); } else if (n === 'g_gull') await addGulls(TOWN.gull, await b); else if (n === 'g_cat') await addCats(TOWN.cat, await b); else if (n.startsWith('g_')) { const man = TOWN[n.slice(2)]; await unpack(await b, man); if (man.moving) { addBase(man); trainShadow(); } const L = man.chunks; for (let i = 0; i < L.length; i += 12) { addRegion({ chunks: L.slice(i, i + 12) }); await nap(); } addRegion({ chunks: [], shadow: man.shadow }); NEAR.cx = 1e9; wideJob(); topJob(); if (!FILES['n_' + n.slice(2)]) MIST.come(n); } else await tex(n); have.add(n); if (!q.some(k => k.startsWith('g_') || k.startsWith('sky') || k.startsWith('n_'))) { if (boss && away && !SEA.whole) await warm(); SEA.whole = true; } } catch (e) { console.warn(n, e); MIST.come(n); } delete load[n]; }
+function more() { return going = going || (async () => {
+  const q = SEA.then.filter(n => FILES[n] && !have.has(n) && !(LOW && n.length < 6 && REP.includes(n)));
+  const here = new Set(), feed = q.slice(); let tell = () => {}, inFlightBytes = 0, inFlightN = 0, seqIdx = 0;
+  const BUDGET = LOW ? 5e6 : 8e6, MAX_FILES = LOW ? 3 : 5;
+  const pumpFeed = () => {
+    while (feed.length && (inFlightN < 2 || (inFlightN < MAX_FILES && inFlightBytes < BUDGET))) {
+      const n = feed.shift(), ord = (100 + seqIdx++) * 10000;
+      inFlightN++; inFlightBytes += FILES[n][1];
+      const p = n === 'snd' ? (sndP = sndP || get('snd', 2.2, ord).catch(() => null)) : (load[n] || (load[n] = get(n, n === 'lawn' ? 3.5 : 2, ord)));
+      load[n] = p;
+      p.then(() => { here.add(n); tell(); }, () => { here.add(n); tell(); });
+    }
+  };
+  const canProcess = k => {
+    if (!here.has(k)) return false;
+    if (k === 'pvs') return !q.some(x => x.startsWith('g_'));
+    if (k === 'n_lawn') return !!LAWN || !q.includes('lawn');
+    if (k.startsWith('n_')) { const gName = 'g_' + k.slice(2); return !FILES[gName] || have.has(gName) || !q.includes(gName); }
+    return true;
+  };
+  pumpFeed();
+  while (q.length) {
+    const n = q.find(canProcess);
+    if (!n) { await new Promise(r => { tell = r; }); continue; }
+    q.splice(q.indexOf(n), 1);
+    try {
+      const b = load[n]; delete load[n];
+      if (n === 'snd') await b;
+      else if (n === 'lawn') await initLawn(await b);
+      else if (n === 'n_lawn') await addLawnNight(await b);
+      else if (n === 'pvs') { if (!Q.has('nopvs')) await addPvs(await b); }
+      else if (n.startsWith('n_')) { await dusk(n.slice(2), await b); MIST.come('g_' + n.slice(2)); }
+      else if (n === 'g_gull') await addGulls(TOWN.gull, await b);
+      else if (n === 'g_cat') await addCats(TOWN.cat, await b);
+      else if (n.startsWith('g_')) {
+        const man = TOWN[n.slice(2)]; await unpack(await b, man);
+        if (man.moving) { addBase(man); trainShadow(); }
+        const L = man.chunks; for (let i = 0; i < L.length; i += 12) { addRegion({ chunks: L.slice(i, i + 12) }); await nap(); }
+        addRegion({ chunks: [], shadow: man.shadow }); NEAR.cx = 1e9; wideJob(); topJob(); if (!FILES['n_' + n.slice(2)]) MIST.come(n);
+      } else await tex(n);
+      have.add(n);
+      if (!q.some(k => k.startsWith('g_') || k.startsWith('sky') || k.startsWith('n_'))) { if (boss && away && !SEA.whole) await warm(); SEA.whole = true; }
+    } catch (e) { console.warn(n, e); MIST.come(n); }
+    inFlightN = Math.max(0, inFlightN - 1); inFlightBytes = Math.max(0, inFlightBytes - FILES[n][1]);
+    pumpFeed();
+  }
   if (Q.has('test')) MIST.clear();
   if (SEA.then.every(n => have.has(n) || !(n.startsWith('n_') || n.startsWith('sky')))) { TOD.ok = true; $('tod').style.display = ''; if (live) wake(); }
-  SEA.full = SEA.whole = true; })(); }
+  SEA.full = SEA.whole = true; if (!away) hub.fetch(hub.next(1), false);
+})(); }
 // ------------------------------------------------------------------ go
-size(); tod(0); world(0, 0); aim(0); await nap(); if (R.compileAsync) { for (const m of [...stat, ...bush.flatMap(b => b.lods.flatMap(l => l.ms))]) m.me.visible = true; try { await R.compileAsync(scene, cam); } catch (e) {} } step(.97); await nap();
-if (!Q.has('fix')) { const px = new Uint8Array(4), t1 = performance.now(); let m = 1e9; for (let i = 0; i < 24 && performance.now() - t1 < 700; i++) { const t0 = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) m = Math.min(m, performance.now() - t0); await nap(); } if (m < 1e9 && m > 55) { scale = clamp(Math.sqrt(32 / m), .42, 1); alloc(); } } // clearly weak graphics start lighter instead of stuttering first
+await texFirstP; size(); tod(0); world(0, 0); aim(0); await nap(); if (R.compileAsync) { for (const m of [...stat, ...bush.flatMap(b => b.lods.flatMap(l => l.ms))]) m.me.visible = true; try { await R.compileAsync(scene, cam); } catch (e) {} } step(.97); await nap();
+if (!Q.has('fix')) { const px = new Uint8Array(4), t1 = performance.now(); let m = 1e9; for (let i = 0; i < 8 && performance.now() - t1 < 280; i++) { const t0 = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) m = Math.min(m, performance.now() - t0); await nap(); } if (m < 1e9 && m > 55) { scale = clamp(Math.sqrt(32 / m), .42, 1); alloc(); } } // clearly weak graphics start lighter instead of stuttering first
 Object.assign(SEA, { DASH, wake, LAWN, MIST, TUN, HOLD, spots, sit, leave, TOD, hour, SHOW, CARO, MOUNT, MOVE, topJob, setTod(k) { TOD.k = TOD.to = k; tod(0); }, CATS, Cat, DUEL, me, cam, perched, birds, U, R, draw, size, alloc, world, aim, FT, zoneAt: zone, sim(dt) { U.uT.value += dt; tod(dt); train(dt); move(dt); aim(U.uT.value); world(dt, U.uT.value); }, poke, play, begin, scene, dscene, stat, bush, TR, NEAR, jobs, pump, nearJob, wideJob, train, more, ey, key, tally() { cull(cam, ey, 1); const o = {}; for (const it of stat) if (it.me.visible) o[it.m] = (o[it.m] || 0) + it.g.drawRange.count / 3; for (const b of bush) for (const l of b.lods) if (l.n) o[b.k] = (o[b.k] || 0) + l.n * l.tri; return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ' ' + Math.round(v / 1e3) + 'k').join('  '); }, setDet(v) { DET = v; }, things() { const N = {}, box = []; for (const [k, it] of PV) { const i = k.lastIndexOf(':'), a = k.slice(0, i); (N[a] = N[a] || []).push(it); } const names = Object.keys(N).sort().map(k => [k, N[k].length]); for (const [k] of names) for (const it of N[k]) { if (it.box) box.push(...it.box.min.toArray(), ...it.box.max.toArray()); else { const r = it.r * .8; box.push(it.p.x - r, it.p.y - r, it.p.z - r, it.p.x + r, it.p.y + r, it.p.z + r); } } return { names, box: box.map(v => +v.toFixed(2)) }; }, info: () => ({ W, H, scale, DET, ft, tri: triN, mesh: meshN, calls: R.info.render.calls, jobs: jobs.length, have: [...have], LOW, W0: cw }), film(c, t = 1) { freeze = c; if (t !== undefined) U.uT.value = t; }, setScale(s) { scale = s; alloc(); },
   async gpu(n = 20) { const x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!x) return null; const L = []; SEA.pause = true; for (let i = 0; i < n; i++) { const q = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, q); const t0 = performance.now(); draw(); const cpu = performance.now() - t0; gl.endQuery(x.TIME_ELAPSED_EXT); while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await new Promise(r => setTimeout(r, 2)); L.push([gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6, cpu]); } SEA.pause = false; L.sort((a, b) => a[0] - b[0]); return { gpu: +L[n >> 1][0].toFixed(2), cpu: +L.map(l => l[1]).sort((a, b) => a - b)[n >> 1].toFixed(2) }; },
   async shot(name, w, h) { const p = SEA.pause; SEA.pause = true; aim(U.uT.value); draw(); draw(); const px = new Uint8Array(cw * ch * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = new OffscreenCanvas(cw, ch), x = c.getContext('2d'); x.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), cw, ch), 0, 0); const o = new OffscreenCanvas(w || cw, h || ch), y = o.getContext('2d'); y.imageSmoothingQuality = 'high'; y.translate(0, o.height); y.scale(1, -1); y.drawImage(c, 0, 0, o.width, o.height); const b = await o.convertToBlob({ type: 'image/jpeg', quality: .93 }); await fetch('/' + name, { method: 'POST', body: b }); SEA.pause = p; return [cw, ch, b.size]; } });
-last = performance.now(); R.info.reset(); requestAnimationFrame(tick); setTimeout(() => { step(1); cv.classList.add('on'); $('bg').classList.add('gone'); $('go').classList.add('ok'); SEA.ready = true; try { delete sessionStorage.again; delete sessionStorage.fresh; } catch (e) {} if (boss) { SEA.pause = true; more(); } else if (hashed) { history.replaceState(null, '', location.pathname + location.search); more(); const d = hashed.dir, y = d > 0 ? -Math.PI / 2 : Math.PI / 2; SEA.enter({ dir: d, t: 2.4, x: HID[d > 0 ? 0 : 1], lx: 0, ly: 0, ph: 0, yaw: y, pitch: 0, ty: y, tp: 0, key: {}, muted, T: U.uT.value, tun: 0, scale, DET }); } else if (!touch && !Q.has('test')) more(); }, 250);
+last = performance.now(); R.info.reset(); requestAnimationFrame(tick); setTimeout(() => { step(1); cv.classList.add('on'); $('bg').classList.add('gone'); $('go').classList.add('ok'); SEA.ready = true; try { delete sessionStorage.again; delete sessionStorage.fresh; } catch (e) {} if (boss) { SEA.pause = true; more(); } else if (hashed) { history.replaceState(null, '', location.pathname + location.search); more(); const d = hashed.dir, y = d > 0 ? -Math.PI / 2 : Math.PI / 2; SEA.enter({ dir: d, t: 2.4, x: HID[d > 0 ? 0 : 1], lx: 0, ly: 0, ph: 0, yaw: y, pitch: 0, ty: y, tp: 0, key: {}, muted, T: U.uT.value, tun: 0, scale, DET }); } else if (!touch && !Q.has('test')) more(); else if (touch && FILES.lawn && !have.has('lawn') && !Q.has('test')) get('lawn', 3.5).then(b => { have.add('lawn'); return initLawn(b); }).catch(() => {}); }, 50);
 })().catch(e => { console.error(e); try { if (!sessionStorage.again) { sessionStorage.again = 1; return location.reload(); } } catch (_) {} document.getElementById('oops').textContent = '没能打开，刷新再试一次'; document.getElementById('oops').style.display = 'grid'; document.getElementById('go').style.display = 'none'; });

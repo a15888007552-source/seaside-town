@@ -13,7 +13,7 @@ window.CHAPTERS = [
     me.on = false; const p0 = me.p.clone(), e0 = me.eye; me.look = { yaw: Math.PI, pitch: 0, t: 1.6 }; yield K.tween(1.6, k => { me.p.x = p0.x * (1 - k); me.p.z = p0.z + (-5.15 - p0.z) * k; me.eye = e0 + (1.12 - e0) * k; });
     yield 7; yield* K.say('ch40b', .4); me.free = true; const t = G.T; yield K.wait(12, () => G.key.KeyW || G.key.KeyS || G.key.KeyA || G.key.KeyD || G.key.Space); if (G.T - t > 11.5) yield* K.say('ch40d', 1); me.eye = e0; yield* K.home('ch40e'); } },
   // the only man who ever disagreed with Wright: a chair in a coat, who says two and two is four
-  { n: 39, draft: 1, name: ['莱特的死对头', "WRIGHT'S WORST ENEMY"], *play(K) {
+  { n: 39, name: ['莱特的死对头', "WRIGHT'S WORST ENEMY"], *play(K) {
     const { T3, M, box, label, me, G, FX, tween, run } = K, g = K.room(10, 13, 4.4), here = () => G.stage === 'chapter' && G.chapter === 39, black = new T3.MeshStandardMaterial({ color: 0x1b1a1c, roughness: .92, side: T3.DoubleSide }), red = new T3.MeshStandardMaterial({ color: 0xb3382a, roughness: .38 }), stem = new T3.MeshStandardMaterial({ color: 0x4d3a28, roughness: .9 }), zb = -10.93;
     // the board and its two buttons
     box(4.5, 1.5, .08, M.frame, 0, 2.55, zb - .03, g); let bd = null; const write = n => { const l = label([['2 + 2 = ' + (n > 99 ? '很多' : n < 0 ? '−' + -n : n), .53, .62, '#f1eee4', 500]], 4.3, 1.3, { bg: '#34423b' }); l.position.set(0, 2.55, zb + .015); if (bd) { g.remove(bd); bd.material.map.dispose(); bd.material.dispose(); bd.geometry.dispose(); } g.add(bd = l); };

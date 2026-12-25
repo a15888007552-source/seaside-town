@@ -4320,7 +4320,7 @@ window.BOOKLET = (() => {
     const t0 = performance.now(); let last = t0 + 350, phase = 0, at = -1, t1 = 0, done = 0, skip = 0; const tap = () => { if (phase === 1 && performance.now() - t1 > 900) skip = 1; }; addEventListener('pointerdown', tap); addEventListener('keydown', tap);
     const out = () => { if (done) return; done = 1; removeEventListener('pointerdown', tap); removeEventListener('keydown', tap); d.classList.add('out'); o.hold(false); setTimeout(() => { d.remove(); st.remove(); }, 1500); };
     const tick = () => { if (done) return; requestAnimationFrame(tick); const t = performance.now();
-      if (!phase) { const k = o.ready(), w = t - t0; if (t > last && turning < 3) { last = t + (n < 5 ? 330 : 230); n = Math.min(11, n + 1); turn(prose(n === 11 ? 5 + Math.floor(seed(t) * 6) : n), 620); } if (w > 2700 && k >= 1 && IM[0].complete || w > 24000) { phase = 1; t1 = t; o.go(); o.hold(true); } return; }
+      if (!phase) { const k = o.ready(), w = t - t0; if (t > last && turning < 3) { last = t + (n < 5 ? 330 : 230); n = Math.min(11, n + 1); turn(prose(n === 11 ? 5 + Math.floor(seed(t) * 6) : n), 620); } if ((w > 2700 && k >= 1 || w > 9000 && k >= .5) && IM[0].complete || w > 24000) { phase = 1; t1 = t; o.go(); o.hold(true); } return; }
       if (skip) return out(); const v = o.voice(); if (!v) { if (at >= 0 || t - t1 > 9000) out(); return; } if (v.id !== 'a1') return out(); const i = Math.min(2, v.n || 0); if (v.shown && i > at) { at = i; turn(plate(i), 900); } };
     requestAnimationFrame(tick); return { out };
   };

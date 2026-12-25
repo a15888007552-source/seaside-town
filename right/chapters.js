@@ -9,7 +9,7 @@ window.CHAPTERS = [
     const { T3, M, box, me, G } = K; if (G.L && G.L.four && !G.L.packed) { yield* G.LO.chairs(); return; } const g = K.room(9, 12, 4.2);
     const seat = new T3.Group(); box(.52, .06, .52, M.door, 0, .46, 0, seat); box(.52, .56, .05, M.door, 0, .80, .235, seat); for (const x of [-.22, .22]) for (const z of [-.22, .22]) box(.05, .45, .05, M.door, x, .225, z, seat); seat.position.set(0, 0, -5.2); seat.rotation.y = Math.PI; g.add(seat);
     let sat = false; K.hit(seat, 4, () => { sat = true; }); yield .8; yield* K.say('ch40a'); yield K.wait(16, () => sat || Math.hypot(me.p.x, me.p.z + 5.2) < .75 || (G.L && G.L.sulkCh40No));
-    if (G.L && G.L.sulkCh40No) return; if (!sat && Math.hypot(me.p.x, me.p.z + 5.2) >= .75) { yield* K.say('ch40c', .8); yield* K.home('ch40e'); return; }
+    yield () => !(G.L && G.L.sulkCh40T > 0 && !G.L.sulkCh40No); if (G.L && G.L.sulkCh40No) return; if (!sat && Math.hypot(me.p.x, me.p.z + 5.2) >= .75) { yield* K.say('ch40c', .8); yield* K.home('ch40e'); return; }
     me.on = false; const p0 = me.p.clone(), e0 = me.eye; me.look = { yaw: Math.PI, pitch: 0, t: 1.6 }; yield K.tween(1.6, k => { me.p.x = p0.x * (1 - k); me.p.z = p0.z + (-5.15 - p0.z) * k; me.eye = e0 + (1.12 - e0) * k; });
     yield 7; yield* K.say('ch40b', .4); me.free = true; const t = G.T; yield K.wait(12, () => G.key.KeyW || G.key.KeyS || G.key.KeyA || G.key.KeyD || G.key.Space); if (G.T - t > 11.5) yield* K.say('ch40d', 1); me.eye = e0; yield* K.home('ch40e'); } },
   // the only man who ever disagreed with Wright: a chair in a coat, who says two and two is four
@@ -11479,6 +11479,2574 @@ window.PLAY_long = K => {
   return { ready, run: enter, when: () => false };
 };
 
+// 旁白脾气核心与主走廊小动作模块 —— 对应 temper.txt 第一部分、小事 1/4/5/6/11/9(主走廊)、"不" 1/4
+// 接口：window.PLAY_mood = K => ({ watch: dt => {} })
+// 对外暴露：G.mood（fav、hold、state、en、rate、sulkStyle、ledger、add/note/is 等，供 sulk.js 与测试使用）
+window.PLAY_mood = K => {
+  if (!K || !K.G || !K.me || !K.T3 || !K.T3.Vector3 || !K.T3.Matrix4 || !K.T3.Quaternion) {
+    return { watch: () => {} };
+  }
+
+  const { T3, M, box, label, tone, FX, me, run, tween, say, busy, G, X, tile } = K;
+  const V3 = T3.Vector3;
+  const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const mem = () => G.L || (G.L = {});
+  const TEST = (typeof location !== 'undefined' && /[?&]test/.test(location.search)) || !!G.K;
+
+  // 允许参与的常规舞台；小镇、白纸章、四个结局(end_*)、alone、bye 以及独立玩法一律不动手
+  const ACTIVE_STAGES = { hall: 1, room: 1, pages: 1, chapter: 1, sixteen: 1 };
+  const isForbiddenStage = s => (
+    !s ||
+    s === 'town' ||
+    s === 'paper' ||
+    s === 'margin' ||
+    s === 'void' ||
+    s === 'alone' ||
+    s === 'bye' ||
+    s.indexOf('end_') === 0
+  );
+  const hasBeen = () => {
+    const b = G.L && G.L.been;
+    if (!b) return false;
+    for (const k in b) {
+      if (b[k]) return true;
+    }
+    return false;
+  };
+  const inSubMiniGame = () => {
+    const L = G.L;
+    if (!L) return false;
+    if (G.stage === 'chapter' && G.chapter === 40 && L.push && L.push.up) return true;
+    if (G.stage === 'room' && L.praised && X && X.H && X.H.stars && X.H.stars.done) return true;
+    if (G.stage === 'pages' && L.in) return true;
+    return false;
+  };
+
+  // 红门后挪硬上限：最多 1 次、总距离不超过 3.0m、玩家直走最多多走 4.0s
+  const DOOR_SLIDE_MAX_COUNT = 1;
+  const DOOR_SLIDE_MAX_DIST = 3.0;
+  const DOOR_SLIDE_MAX_EXTRA_TIME = 4.0;
+
+  let fadeEl = null;
+  let bigEl = null;
+  const isFading = () => {
+    if (!fadeEl && typeof document !== 'undefined') fadeEl = document.querySelector('#fade');
+    return !!(fadeEl && parseFloat(fadeEl.style.opacity || '0') > .06);
+  };
+  const isBigShowing = () => {
+    if (!bigEl && typeof document !== 'undefined') bigEl = document.querySelector('#big');
+    return !!(bigEl && bigEl.classList && bigEl.classList.contains('on'));
+  };
+
+  // ---- 预分配临时向量/矩阵与调试缓冲（保证每帧 watch 不新建对象）
+  const _vA = new V3();
+  const _vB = new V3();
+  const _m4 = new T3.Matrix4();
+  const _p4 = new V3();
+  const _q4 = new T3.Quaternion();
+  const _s4 = new V3(1, 1, 1);
+  const _s0 = new V3(0, 0, 0);
+  const LAMP_DIR = new V3(.10, 1, .16).normalize();
+  const debugLedgerKeys = [];
+
+  const sharedMats = new Set();
+  if (M) {
+    for (const k in M) {
+      if (M[k]) sharedMats.add(M[k]);
+    }
+  }
+
+  // ---- 情绪定义与英文别名映射
+  const MOOD_META = {
+    '心虚':   { en: 'guilty',  prio: 5, minDur: 18, maxDur: 25, defDur: 22 },
+    '怕你走': { en: 'clingy',  prio: 4, minDur: 35, maxDur: 50, defDur: 42 },
+    '吃醋':   { en: 'jealous', prio: 3, minDur: 45, maxDur: 65, defDur: 55 },
+    '赌气':   { en: 'sulking', prio: 2, minDur: 50, maxDur: 80, defDur: 65 },
+    '高兴':   { en: 'happy',   prio: 1, minDur: 40, maxDur: 70, defDur: 55 },
+    '平时':   { en: 'calm',    prio: 0, minDur: 0,  maxDur: 0,  defDur: 0 }
+  };
+  const MOOD_ALIAS = {
+    '心虚': '心虚', guilty: '心虚',
+    '怕你走': '怕你走', clingy: '怕你走', cling: '怕你走',
+    '吃醋': '吃醋', jealous: '吃醋',
+    '赌气': '赌气', sulking: '赌气', sulk: '赌气',
+    '高兴': '高兴', happy: '高兴',
+    '平时': '平时', calm: '平时', normal: '平时'
+  };
+  const NO_DROP_MAP = {
+    door: -30,
+    star6: -35,
+    chair40: -28,
+    apple: -32,
+    plate: -35
+  };
+
+  // ---- 情绪核心状态（挂载在 G.mood 与 G.ledger）
+  const ledger = Array.isArray(G.ledger) ? G.ledger : (G.ledger = []);
+  const core = {
+    fav: 20,
+    hold: 10,
+    state: '平时',
+    en: 'calm',
+    rate: 1.0,
+    sulkStyle: 0,
+    ledger,
+
+    // 内部计时器与状态锁
+    stateTimer: 0,
+    stateDur: 0,
+    switchLock: 0,
+    favHoldTimer: 10,
+    guiltyTimer: 0,
+    guiltyDur: 22,
+    guiltyAwayT: 0,
+    guiltyObj: null,
+    clingTimer: 0,
+    clingDur: 42,
+    clingBackT: 0,
+    jealousTimer: 0,
+    jealousDur: 55,
+    jealousAwayT: 0,
+    jealousSrc: '',
+    sulkTimer: 0,
+    sulkDur: 65,
+    sulkQuietT: 0,
+    sulkCalmed: false,
+    happyTimer: 0,
+    happyDur: 55,
+    pendingNoHoldAt: -999,
+    pendingNoZ: 0,
+    pendingNoX: 0,
+    pendingNoRound: -1,
+    lastActT: -999,
+    lastReason: '',
+    activeAct: '',
+    activeOwner: '',
+    doorSlideCount: 0,
+    doorSlideTotalDist: 0
+  };
+  const doneActs = Object.create(null);
+  const isActDone = id => !!(id && doneActs[id]);
+  const markActDone = id => { if (id) doneActs[id] = 1; };
+  const resetAllDoneActs = () => {
+    for (const k in doneActs) delete doneActs[k];
+    core.doorSlideCount = 0;
+    core.doorSlideTotalDist = 0;
+  };
+
+  const syncRate = () => {
+    if (core.state === '心虚') {
+      core.rate = 1.25;
+    } else if (core.state === '赌气') {
+      core.rate = core.sulkStyle === 1 ? 1.35 : 1.0;
+    } else {
+      core.rate = 1.0;
+    }
+  };
+
+  const setMoodState = (next, dur, forceInstant) => {
+    if (!MOOD_META[next]) next = '平时';
+    if (next === core.state) {
+      if (dur && dur > core.stateDur - core.stateTimer) {
+        core.stateTimer = 0;
+        core.stateDur = dur;
+      }
+      syncRate();
+      return;
+    }
+    if (!forceInstant && core.switchLock > 0) return;
+    core.state = next;
+    core.en = MOOD_META[next].en;
+    core.stateTimer = 0;
+    core.stateDur = dur || MOOD_META[next].defDur;
+    core.switchLock = next === '平时' ? 2 : 12; // 情绪切换之间留至少 12 秒缓冲，回落平时仅留 2 秒防抖
+    syncRate();
+  };
+
+  const noteLedger = (key, detail) => {
+    if (!key) return;
+    const now = G.T || 0;
+    const idx = ledger.findIndex(item => item && item.key === key);
+    if (idx >= 0) {
+      const it = ledger[idx];
+      it.at = now;
+      if (detail !== undefined) it.detail = detail;
+      ledger.splice(idx, 1);
+      ledger.push(it);
+      return;
+    }
+    if (ledger.length >= 4) {
+      ledger.shift();
+    }
+    ledger.push({ key, at: now, lastTold: -999, detail: detail || '' });
+  };
+
+  const hasLedger = key => ledger.some(it => it && it.key === key);
+
+  const findDueLedger = key => {
+    const now = G.T || 0;
+    for (let i = ledger.length - 1; i >= 0; i--) {
+      const it = ledger[i];
+      if (!it) continue;
+      if (key && it.key !== key) continue;
+      if (now - (it.lastTold || -999) >= 120) return it;
+    }
+    return null;
+  };
+
+  const addMood = (dFav, dHold, reason) => {
+    if (typeof dFav === 'number' && dFav !== 0) {
+      const prevFav = core.fav;
+      core.fav = clamp(core.fav + dFav, -100, 100);
+      if (core.fav >= 35 || core.fav <= -10 || Math.abs(core.fav - prevFav) >= 12) {
+        core.favHoldTimer = 12;
+      }
+      if (core.fav <= -15 && core.state === '赌气') {
+        core.sulkQuietT = 0;
+      }
+    }
+    if (typeof dHold === 'number' && dHold !== 0) {
+      core.hold = clamp(core.hold + dHold, -100, 100);
+    }
+    if (reason) core.lastReason = reason;
+  };
+
+  const triggerGuilty = (actTag, objPos) => {
+    core.guiltyTimer = 0;
+    core.guiltyDur = 22;
+    core.guiltyAwayT = 0;
+    core.guiltyObj = objPos || null;
+    setMoodState('心虚', 22, true);
+    noteLedger('caught_act', actTag || '');
+  };
+
+  const triggerClingy = () => {
+    core.clingTimer = 0;
+    core.clingDur = 42;
+    core.clingBackT = 0;
+    if (core.state !== '心虚') {
+      setMoodState('怕你走', 42, core.switchLock <= 0);
+    }
+  };
+
+  const triggerJealous = (src, dropFav = true) => {
+    if (dropFav) addMood(-15, 0, 'jealous_' + (src || ''));
+    core.jealousTimer = 0;
+    core.jealousDur = 55;
+    core.jealousAwayT = 0;
+    core.jealousSrc = src || '';
+    if (core.state !== '心虚' && core.state !== '怕你走') {
+      setMoodState('吃醋', 55, core.switchLock <= 0);
+    }
+  };
+
+  const evaluateMood = (force = false) => {
+    let curCalmed = false;
+
+    // 1. 心虚：瞬时覆盖，维持 18~25 秒
+    if (core.state === '心虚') {
+      if (core.guiltyTimer >= core.guiltyDur || core.guiltyAwayT >= 12) {
+        core.guiltyTimer = 0;
+        core.guiltyAwayT = 0;
+        core.guiltyObj = null;
+        core.switchLock = 0;
+        curCalmed = true;
+      } else {
+        return;
+      }
+    }
+
+    // 2. 怕你走：维持 35~50 秒
+    if (core.state === '怕你走') {
+      if (core.clingTimer >= core.clingDur || core.clingBackT >= 2) {
+        core.clingTimer = 0;
+        core.clingBackT = 0;
+        core.switchLock = 0;
+        curCalmed = true;
+      } else if (core.switchLock > 0 && !force) {
+        return;
+      }
+    }
+
+    // 3. 吃醋：维持 45~65 秒
+    if (core.state === '吃醋') {
+      if (core.jealousTimer >= core.jealousDur || core.jealousAwayT >= 25) {
+        core.jealousTimer = 0;
+        core.jealousAwayT = 0;
+        core.switchLock = 0;
+        curCalmed = true;
+      }
+    }
+
+    // 4. 赌气：fav <= -15 且未在心虚，维持 50~80 秒（消气需 fav > -5 或满时）
+    if (core.state === '赌气') {
+      if (core.sulkTimer >= core.sulkDur || core.fav > -5) {
+        core.sulkTimer = 0;
+        core.switchLock = 0;
+        curCalmed = true;
+      }
+    }
+
+    // 5. 高兴：fav >= 45（回落需 fav < 25 或满时）
+    if (core.state === '高兴') {
+      if (core.happyTimer >= core.happyDur || core.fav < 25) {
+        core.happyTimer = 0;
+        core.switchLock = 0;
+        curCalmed = true;
+      }
+    }
+
+    // 按优先级挑选目标情绪：心虚 > 怕你走 > 吃醋 > 赌气 > 高兴 > 平时
+    let target = '平时';
+    let dur = 0;
+    const towardDoor = G.stage === 'hall' && (
+      (me.v && me.v.z < -0.4) ||
+      (me.p && me.p.z > 1.5 && me.v && me.v.z > 0.4)
+    );
+
+    if (core.clingTimer > 0 && core.clingTimer < core.clingDur) {
+      target = '怕你走';
+      dur = core.clingDur;
+    } else if (core.hold >= 45 && towardDoor) {
+      target = '怕你走';
+      dur = 42;
+      core.clingTimer = 0;
+      core.clingDur = 42;
+      core.clingBackT = 0;
+    } else if (core.jealousTimer > 0 && core.jealousTimer < core.jealousDur) {
+      target = '吃醋';
+      dur = core.jealousDur;
+    } else if (core.fav <= -15 || (core.state === '赌气' && !curCalmed)) {
+      target = '赌气';
+      dur = 65;
+      if (core.state !== '赌气') {
+        core.sulkTimer = 0;
+        core.sulkDur = 65;
+        core.sulkQuietT = 0;
+      }
+    } else if (core.fav >= 45 || (core.state === '高兴' && !curCalmed)) {
+      target = '高兴';
+      dur = 55;
+      if (core.state !== '高兴') {
+        core.happyTimer = 0;
+        core.happyDur = 55;
+      }
+    }
+
+    if (target !== core.state) {
+      const targetPrio = MOOD_META[target].prio;
+      const curPrio = MOOD_META[core.state].prio;
+      if (force || curCalmed || (core.switchLock <= 0 && (targetPrio > curPrio || core.state === '平时'))) {
+        setMoodState(target, dur, force || curCalmed);
+      }
+    }
+  };
+
+  // ---- 对外事件接口 note(event, detail)
+  let sit40GivenRound = -1;
+  let ch40VisitSat = false;
+  let ch40VisitSkipped = false;
+  let lineBonusRound = -1;
+  let ch39FiveRound = -1;
+  let ch39FourNoted = false;
+  let avoidPlatePaidW = null;
+  let catPetCount = 0;
+  let catLedgerDone = false;
+
+  const noteEvent = (event, detail) => {
+    const loopId = G.loop || 0;
+    switch (event) {
+      case 'red_door':
+        addMood(15, 0, 'red_door');
+        core.hold = Math.min(core.hold, 20);
+        core.clingTimer = 0;
+        core.clingBackT = 0;
+        if (core.state === '怕你走') {
+          core.switchLock = 0;
+          setMoodState('平时', 0, true);
+        }
+        break;
+      case 'rate': {
+        const stars = Number(detail) || 0;
+        if (stars >= 4) {
+          if (core.state === '赌气') {
+            addMood(30, 0, 'rate_calm_' + stars);
+          } else {
+            addMood(25, 0, 'rate_' + stars);
+          }
+          if (core.state === '吃醋') {
+            core.jealousTimer = core.jealousDur;
+            noteLedger('left_for_cat', core.jealousSrc || 'swallowed');
+          }
+        } else if (stars > 0 && stars <= 2) {
+          addMood(-30, 0, 'rate_' + stars);
+          noteLedger('cut_star', 'stars_' + stars);
+        }
+        break;
+      }
+      case 'sit_40':
+        ch40VisitSat = true;
+        if (detail === 'full_10') {
+          addMood(0, -10, 'sit_40_full');
+          core.clingTimer = 0;
+          if (core.state === '怕你走') core.switchLock = 0;
+        } else if (sit40GivenRound !== loopId) {
+          sit40GivenRound = loopId;
+          addMood(core.state === '赌气' ? 30 : 18, 0, 'sit_40');
+          if (core.state === '怕你走') {
+            core.clingTimer = 0;
+            core.switchLock = 0;
+          }
+        }
+        break;
+      case 'skip_40':
+        if (!ch40VisitSkipped) {
+          ch40VisitSkipped = true;
+          noteLedger('skipped_chair', 'ch40');
+        }
+        break;
+      case 'avoid_plate':
+        if (avoidPlatePaidW !== (X ? X.W : null)) {
+          avoidPlatePaidW = X ? X.W : null;
+          addMood(10, 0, 'avoid_plate');
+        }
+        break;
+      case 'ch39_five':
+        if (ch39FiveRound !== loopId) {
+          ch39FiveRound = loopId;
+          addMood(12, 0, 'ch39_five');
+        }
+        break;
+      case 'ch39_four':
+        if (!ch39FourNoted) {
+          ch39FourNoted = true;
+          addMood(-15, 0, 'ch39_four');
+          noteLedger('sided_four', 'ch39');
+          triggerJealous('four', true);
+        }
+        break;
+      case 'cat_pet':
+        catPetCount++;
+        if ((catPetCount >= 2 || detail === 'jealous') && !catLedgerDone) {
+          catLedgerDone = true;
+          addMood(-12, 0, 'cat_pet');
+          noteLedger('left_for_cat', 'ch41');
+        }
+        if (detail === 'jealous') {
+          triggerJealous('cat', true);
+        }
+        break;
+      case 'coat_poke':
+        triggerJealous('coat', true);
+        break;
+      case 'finish_line':
+        if (lineBonusRound !== loopId) {
+          lineBonusRound = loopId;
+          addMood(6, 0, 'finish_line');
+        }
+        break;
+      case 'interrupt_jump':
+        addMood(-8, 0, 'interrupt_jump');
+        if (core.state === '高兴') {
+          core.fav = Math.min(core.fav, 18);
+          core.happyTimer = core.happyDur;
+        }
+        break;
+      case 'interrupt_back':
+        addMood(-10, 0, 'interrupt_back');
+        if (core.state === '高兴') {
+          core.fav = Math.min(core.fav, 18);
+          core.happyTimer = core.happyDur;
+        }
+        break;
+      case 'caught':
+      case 'caught_act': {
+        const tag = typeof detail === 'string' ? detail : (detail && detail.tag) || 'act';
+        const pos = detail && detail.pos ? detail.pos : null;
+        addMood(-10, 0, 'caught_' + tag);
+        triggerGuilty(tag, pos);
+        break;
+      }
+      case 'no': {
+        const key = typeof detail === 'string' ? detail : 'act';
+        const drop = NO_DROP_MAP[key] || -30;
+        addMood(drop, 20, 'no_' + key);
+        noteLedger('said_no', key);
+        if (key === 'star6') noteLedger('cut_star', 'star6');
+        else if (key === 'chair40') noteLedger('skipped_chair', 'ch40');
+        core.pendingNoHoldAt = (G.T || 0) + 6.0;
+        core.pendingNoX = me.p ? me.p.x : 0;
+        core.pendingNoZ = me.p ? me.p.z : 0;
+        core.pendingNoRound = loopId;
+        break;
+      }
+      case 'still_10':
+        addMood(0, 12, 'still_10');
+        break;
+      case 'tab_away':
+        addMood(0, 18, 'tab_away');
+        triggerClingy();
+        break;
+      case 'look_back_door':
+        addMood(0, 14, 'look_back_door');
+        break;
+      case 'hesitate_red_door':
+        addMood(0, 20, 'hesitate_red_door');
+        break;
+      case 'fast_round':
+        addMood(0, 16, 'fast_round');
+        break;
+      case 'center_walk_20':
+        if (core.state === '赌气' && !core.sulkCalmed) {
+          core.sulkCalmed = true;
+          addMood(30, 0, 'center_walk_20');
+        }
+        break;
+      case 'calm_jealous':
+        core.jealousAwayT = 26;
+        break;
+      case 'star6_reject':
+        addMood(-35, 20, 'no_star6');
+        noteLedger('cut_star', 'star6');
+        noteLedger('said_no', 'star6');
+        core.pendingNoHoldAt = (G.T || 0) + 6.0;
+        core.pendingNoX = me.p ? me.p.x : 0;
+        core.pendingNoZ = me.p ? me.p.z : 0;
+        core.pendingNoRound = loopId;
+        break;
+      case 'star6_keep':
+        addMood(10, 0, 'star6_keep');
+        break;
+      // 兼容 sulk.js / 外部直接传旧账键名
+      case 'cut_star':
+      case 'said_no':
+      case 'skipped_chair':
+      case 'left_for_cat':
+      case 'sided_four':
+        noteLedger(event, typeof detail === 'string' ? detail : '');
+        break;
+      case 'ledger':
+        if (typeof detail === 'string') noteLedger(detail);
+        else if (detail && detail.key) noteLedger(detail.key, detail.detail);
+        break;
+      default:
+        break;
+    }
+    evaluateMood(event === 'caught' || event === 'caught_act');
+  };
+
+  // ---- 安全不抢话播报系统（不打断正在说的句子、不抢主线、兼容 sulk 语速/样式轮转）
+  let sceneSession = 0;
+  let talkSession = 0;
+  let talkQueue = [];
+  let talkRunning = false;
+  let quietFor = 0;
+
+  const isMoodLine = id => /^(tm|no)\d+$/.test(id || '');
+
+  const applySpeakStyle = id => {
+    if (!isMoodLine(id)) return;
+    if (core.state === '赌气') {
+      core.sulkStyle = (core.sulkStyle + 1) % 3;
+    }
+    syncRate();
+  };
+
+  const resetTalkQueue = () => {
+    talkSession++;
+    talkQueue.length = 0;
+    talkRunning = false;
+  };
+
+  const queueTalk = (id, delay = 0, gap = .35, onSpoken, canSpeakFn) => {
+    if (!id || !X || !X.L || !X.L[id]) return;
+    if (isForbiddenStage(G.stage) || !ACTIVE_STAGES[G.stage]) return;
+    for (let i = 0; i < talkQueue.length; i++) {
+      if (talkQueue[i].id === id) return;
+    }
+    const stage0 = G.stage;
+    const world0 = X ? X.W : null;
+    talkQueue.push({
+      id,
+      at: (G.T || 0) + delay,
+      gap,
+      onSpoken,
+      canSpeakFn,
+      stage: stage0,
+      world: world0
+    });
+    if (talkRunning) return;
+    talkRunning = true;
+    const myTid = talkSession;
+    run(function* () {
+      try {
+        while (myTid === talkSession && talkQueue.length) {
+          const item = talkQueue[0];
+          if (isForbiddenStage(G.stage) || item.stage !== G.stage || (X && X.W !== item.world)) {
+            talkQueue.shift();
+            continue;
+          }
+          if ((G.T || 0) < item.at) { yield 0; continue; }
+          if (busy() || G.quiet || G.hold || G.done || isFading() || isBigShowing() || quietFor < .85) {
+            yield 0;
+            continue;
+          }
+          if (item.canSpeakFn && !item.canSpeakFn()) { yield 0; continue; }
+          // 再确认一帧，避开主线 say 句间换气和刚切出的瞬间
+          yield 0;
+          if (myTid !== talkSession) return;
+          if (isForbiddenStage(G.stage) || item.stage !== G.stage || (X && X.W !== item.world)) {
+            talkQueue.shift();
+            continue;
+          }
+          if (busy() || G.quiet || G.hold || G.done || isFading() || isBigShowing() || quietFor < .85) {
+            continue;
+          }
+          if (item.canSpeakFn && !item.canSpeakFn()) continue;
+          talkQueue.shift();
+          applySpeakStyle(item.id);
+          if (item.onSpoken) item.onSpoken();
+          yield* say(item.id, item.gap);
+        }
+      } finally {
+        if (myTid === talkSession) talkRunning = false;
+      }
+    });
+  };
+
+  const canMischiefGlobal = (ignoreCooldown = false) => {
+    if (isForbiddenStage(G.stage) || !ACTIVE_STAGES[G.stage]) return false;
+    if (G.hold || G.done || G.quiet) return false;
+    if (G.stage === 'hall' && G.route) return false;
+    if (hasBeen() || inSubMiniGame()) return false;
+    if (isFading() || isBigShowing()) return false;
+    if (core.activeAct) return false;
+    return ignoreCooldown || ((G.T || 0) - core.lastActT >= 25);
+  };
+
+  const beginAct = (tag, owner = 'mood') => {
+    if (!tag) return false;
+    if (core.activeAct && core.activeAct !== tag) return false;
+    core.activeAct = tag;
+    core.activeOwner = owner;
+    core.lastActT = G.T || 0;
+    core.lastReason = tag;
+    return true;
+  };
+
+  const endAct = (tag, owner) => {
+    if (!core.activeAct) return;
+    if (tag && core.activeAct === tag) {
+      core.activeAct = '';
+      core.activeOwner = '';
+    } else if (!tag && owner && core.activeOwner === owner) {
+      core.activeAct = '';
+      core.activeOwner = '';
+    }
+  };
+
+  const markMischief = tag => {
+    core.lastActT = G.T || 0;
+    if (tag) core.lastReason = tag;
+  };
+
+  // ---- 挂载 G.mood 对外 API
+  const moodApi = {
+    get fav() { return +core.fav.toFixed(2); },
+    set fav(v) { core.fav = clamp(Number(v) || 0, -100, 100); evaluateMood(); },
+    get hold() { return +core.hold.toFixed(2); },
+    set hold(v) { core.hold = clamp(Number(v) || 0, -100, 100); evaluateMood(); },
+    get state() { return core.state; },
+    get en() { return core.en; },
+    get rate() { return core.rate; },
+    get sulkStyle() { return core.sulkStyle; },
+    get ledger() { return ledger; },
+    get activeAct() { return core.activeAct; },
+    get activeOwner() { return core.activeOwner; },
+    get lastActT() { return core.lastActT; },
+    add: (a = 0, b = 0, c = '') => {
+      if (typeof a === 'string') {
+        const delta = Number(b) || 0;
+        if (a === 'fav') addMood(delta, 0, c || 'sulk_fav');
+        else if (a === 'hold') addMood(0, delta, c || 'sulk_hold');
+      } else {
+        addMood(a, b, c);
+      }
+      evaluateMood();
+    },
+    note: noteEvent,
+    is: name => {
+      const target = MOOD_ALIAS[name];
+      return !!target && core.state === target;
+    },
+    hasLedger,
+    dueLedger: key => {
+      const it = findDueLedger(key);
+      if (it) it.lastTold = G.T || 0;
+      return it;
+    },
+    peekLedger: findDueLedger,
+    talk: (id, delay = 0, gap = .35, onSpoken, canSpeakFn) => queueTalk(id, delay, gap, onSpoken, canSpeakFn),
+    canMischief: canMischiefGlobal,
+    beginAct,
+    endAct,
+    markMischief,
+    isDone: isActDone,
+    markDone: markActDone,
+    isForbiddenStage
+  };
+  G.mood = moodApi;
+
+  // ==========================================================================
+  // 场景资源管理与清理（绝不残留自建几何体、材质、贴图、旧引用或残留世界修改）
+  // ==========================================================================
+  let activeW = null;
+  let lastStage = '';
+  let lastChapter = 0;
+  const ownObjs = [];
+  const ownGeos = [];
+  const ownMats = [];
+  const ownTexs = [];
+  const ownHits = [];
+  const hallUpdaters = [];
+  const restoreHooks = [];
+  const no4LampIndices = new Set();
+  let clampWrapped = false;
+
+  const trackGeo = g => { if (g && !ownGeos.includes(g)) ownGeos.push(g); return g; };
+  const trackMat = m => { if (m && !sharedMats.has(m) && !ownMats.includes(m)) ownMats.push(m); return m; };
+  const trackTex = t => { if (t && !ownTexs.includes(t)) ownTexs.push(t); return t; };
+
+  const addHit = (o, r, fn) => {
+    if (!o || !K.hit) return;
+    const mySid = sceneSession;
+    const myW = X ? X.W : null;
+    K.hit(o, r, () => {
+      if (mySid !== sceneSession || (X && X.W !== myW) || isForbiddenStage(G.stage)) return;
+      fn && fn();
+    });
+    if (ownHits.indexOf(o) < 0) ownHits.push(o);
+  };
+
+  // 安全补间与协程：离场、clearWorld 或进入禁手舞台时自动停机，绝不触碰旧物件或新世界
+  const safeTween = (dur, fn, ease, end) => {
+    const mySid = sceneSession;
+    const myW = X ? X.W : null;
+    return tween(dur, k => {
+      if (mySid !== sceneSession || (X && X.W !== myW) || isForbiddenStage(G.stage)) return;
+      fn && fn(k);
+    }, ease, () => {
+      if (mySid !== sceneSession || (X && X.W !== myW) || isForbiddenStage(G.stage)) return;
+      end && end();
+    });
+  };
+
+  const safeRun = genFn => {
+    const mySid = sceneSession;
+    const myW = X ? X.W : null;
+    return run(function* () {
+      const it = genFn(() => mySid === sceneSession && (!X || X.W === myW) && !isForbiddenStage(G.stage));
+      let next = it.next();
+      while (!next.done) {
+        if (mySid !== sceneSession || (X && X.W !== myW) || isForbiddenStage(G.stage)) return;
+        yield next.value;
+        if (mySid !== sceneSession || (X && X.W !== myW) || isForbiddenStage(G.stage)) return;
+        next = it.next();
+      }
+    });
+  };
+
+  const registerObj = (o, parent) => {
+    if (!o) return o;
+    const p = parent || (X && X.W);
+    if (p && o.parent !== p) p.add(o);
+    ownObjs.push({ o, parent: p });
+    o.traverse(n => {
+      if (n.geometry) trackGeo(n.geometry);
+      if (n.material && !sharedMats.has(n.material)) {
+        if (Array.isArray(n.material)) {
+          for (let i = 0; i < n.material.length; i++) {
+            const mt = n.material[i];
+            if (mt && !sharedMats.has(mt)) {
+              trackMat(mt);
+              if (mt.map) trackTex(mt.map);
+            }
+          }
+        } else {
+          trackMat(n.material);
+          if (n.material.map) trackTex(n.material.map);
+        }
+      }
+    });
+    return o;
+  };
+
+  // worldChanged === true 表示 clearWorld() 已销毁旧世界并新建了 X.W：
+  // 此时严禁再调用 X.clamp / X.unhit / 改 X.hemi 与 X.sun，只释放全部旧引用与自建 GPU 资源。
+  const cleanupHall = (worldChanged = false) => {
+    sceneSession++;
+    hallUpdaters.length = 0;
+    no4LampIndices.clear();
+    core.guiltyObj = null;
+    endAct(null, 'mood');
+    no1WideGap = false;
+
+    if (!worldChanged) {
+      for (let i = restoreHooks.length - 1; i >= 0; i--) {
+        try { restoreHooks[i](); } catch (e) {}
+      }
+      for (let i = ownHits.length - 1; i >= 0; i--) {
+        if (X && typeof X.unhit === 'function') {
+          try { X.unhit(ownHits[i]); } catch (e) {}
+        }
+      }
+      for (let i = ownObjs.length - 1; i >= 0; i--) {
+        const it = ownObjs[i];
+        if (it.o) {
+          if (X && typeof X.unhit === 'function') {
+            try { X.unhit(it.o); } catch (e) {}
+          }
+          if (it.o.parent) it.o.parent.remove(it.o);
+        }
+      }
+    }
+    restoreHooks.length = 0;
+    ownHits.length = 0;
+    ownObjs.length = 0;
+
+    for (let i = 0; i < ownTexs.length; i++) {
+      try { ownTexs[i].dispose(); } catch (e) {}
+    }
+    ownTexs.length = 0;
+
+    for (let i = 0; i < ownGeos.length; i++) {
+      try { ownGeos[i].dispose(); } catch (e) {}
+    }
+    ownGeos.length = 0;
+
+    for (let i = 0; i < ownMats.length; i++) {
+      try { ownMats[i].dispose(); } catch (e) {}
+    }
+    ownMats.length = 0;
+
+    if (!worldChanged && clampWrapped && X && typeof X.clamp === 'function' && G.stage === 'hall' && !G.route) {
+      X.clamp(baseHallClamp);
+    }
+    clampWrapped = false;
+    activeW = X ? X.W : null;
+  };
+
+  // 默认等价主走廊边界（与 game.js hallClamp 一致，兼容 after.js 左侧白洞与不 #1 侧廊，确保牌子绝不把人推出墙外）
+  const baseHallClamp = p => {
+    const H = X && X.H;
+    if (!H || !H.solid) return null;
+    let hit = null;
+    const HX = 6, r = .32, e = H.Ln || 50, inDoor = Math.abs(p.x) < .42;
+    const L = mem();
+    const hasDgHole = !!(L.dug && L.dgWord === 'wall');
+    if (p.z > -e + .02) {
+      if (p.x > HX - r) { p.x = HX - r; hit = 'E'; }
+      if (p.x < -HX + r) {
+        if (hasDgHole && Math.abs(p.z - (-12.5)) < .85) {
+          if (p.x < -7.15) p.x = -7.15;
+          if (p.x < -HX + .06) p.z = clamp(p.z, -13.07, -11.93);
+        } else if (no1WideGap && p.z <= -34.7 && p.z >= -45.3) {
+          if (p.x < -9.05) p.x = -9.05;
+          if (p.x < -HX + .06) p.z = clamp(p.z, -44.68, -35.32);
+        } else {
+          p.x = -HX + r;
+          hit = 'W';
+        }
+      }
+      if (p.z > 5 - r) { p.z = 5 - r; hit = 'S'; }
+      if (p.z < -e + r && !(H.doorOpen && inDoor)) {
+        p.z = -e + r;
+        hit = Math.abs(p.x) < .75 ? 'D' : 'N';
+      }
+      if (H.board) {
+        const b = H.board.position, x = p.x - b.x, z = p.z - b.z, q = Math.hypot(x, z * 1.6);
+        if (q < .8 && Math.hypot(x, z) > .001) {
+          p.x = b.x + x / q * .8;
+          p.z = b.z + z / q * .8;
+          if (G.quiet) hit = 'B';
+          // 推离牌子后再收紧回走廊墙内，防止被推出墙外或推进墙里
+          if (p.x > HX - r) p.x = HX - r;
+          if (p.x < -HX + r && !(no1WideGap && p.z <= -34.7 && p.z >= -45.3) && !(hasDgHole && Math.abs(p.z - (-12.5)) < .85)) {
+            p.x = -HX + r;
+          }
+          if (p.z > 5 - r) p.z = 5 - r;
+          if (p.z < -e + r && !(H.doorOpen && Math.abs(p.x) < .42)) p.z = -e + r;
+        }
+      }
+    } else {
+      if (p.z > -e - .5) p.x = clamp(p.x, -.42, .42);
+      else {
+        p.x = clamp(p.x, -2.9, 2.9);
+        if (p.z > -e - .8 && !(H.doorOpen && inDoor)) p.z = -e - .8;
+      }
+      p.z = Math.max(p.z, -e - 5.2);
+    }
+    return hit;
+  };
+
+  // ==========================================================================
+  // 视野与朝向辅助函数（全部零分配）
+  // ==========================================================================
+  const isVisible = (wx, wy, wz, maxDist = 18, minDot = .42) => {
+    if (!me.p || !me.on) return false;
+    const dx = wx - me.p.x;
+    const dy = wy - (me.p.y + (me.eye || 1.62));
+    const dz = wz - me.p.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist > maxDist || dist < .2) return false;
+    const cp = Math.cos(me.pitch || 0);
+    const fx = -Math.sin(me.yaw || 0) * cp;
+    const fy = Math.sin(me.pitch || 0);
+    const fz = -Math.cos(me.yaw || 0) * cp;
+    const dot = (dx * fx + dy * fy + dz * fz) / dist;
+    return dot >= minDot;
+  };
+
+  const isLookingAt = (wx, wy, wz, maxDist = 12, minDot = .84) => isVisible(wx, wy, wz, maxDist, minDot);
+
+  const canRunHallMischief = () => {
+    if (G.stage !== 'hall' || G.route || G.quiet || G.hold || G.done) return false;
+    if (!me.on || me.look || !X || !X.H || !X.W) return false;
+    if (hasBeen()) return false;
+    if (isFading() || isBigShowing()) return false;
+    return true;
+  };
+
+  // ==========================================================================
+  // 全局行为监测（跨场景第一部分规则：发呆、切页、打断、章节反馈等）
+  // ==========================================================================
+  let prevGT = G.T || 0;
+  let prevSaidLen = G.said ? G.said.length : 0;
+  let prevBusy = false;
+  let prevVoiceId = '';
+  let utterStartT = -99;
+  let utterBaseYaw = 0;
+  let utterJumpBase = G.jumps || 0;
+  let utterJumped = false;
+  let utterBackDone = false;
+  let utterDurEst = 0;
+  let lastIntJumpT = -99;
+  let lastIntBackT = -99;
+
+  let stillT = 0;
+  let stillCooldown = 0;
+  let lookBackT = 0;
+  let lookBackCooldown = 0;
+  let hesitateT = 0;
+  let hesitateDoneRound = -1;
+  let fastDoneRound = -1;
+  let centerWalkDist = 0;
+  let prevHallX = me.p ? me.p.x : 0;
+  let prevHallZ = me.p ? me.p.z : 0;
+  let hallEnterT = G.T || 0;
+  let moonPlayT = 0;
+  let moonLastKickSeen = -9;
+  let moonKickCount = 0;
+  let moonJealousFired = false;
+  let pagesVisits = 0;
+  let townStayT = 0;
+  let townJealousFired = false;
+  let happyOffCooldown = 0;
+
+  // 切页监测（visibilitychange）：进入小镇、白纸章、结局、alone、bye 时完全不动手
+  let hiddenAt = 0;
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        hiddenAt = performance.now();
+      } else if (hiddenAt > 0) {
+        const awayMs = performance.now() - hiddenAt;
+        hiddenAt = 0;
+        if (awayMs > 4000 && !G.done && !G.hold && !G.quiet && ACTIVE_STAGES[G.stage] && !isForbiddenStage(G.stage) && !hasBeen()) {
+          noteEvent('tab_away');
+        }
+      }
+    });
+  }
+
+  // 主走廊每轮小动作状态（每轮切换清理重建，但记录本轮是否已经触发过）
+  const acts = {
+    tm1: 'idle',
+    tm4: 'idle',
+    tm5: 'idle',
+    tm6: 'idle',
+    tm9: 'idle',
+    tm11: 'idle',
+    no1: 'idle',
+    no4: 'idle'
+  };
+  let hallDoneThisRound = 0;
+  let no1Timer = 0;
+  let no1Warned = false;
+  let no1WideGap = false;
+  let no4Warned = false;
+
+  const resetRoundStates = () => {
+    for (const k in acts) acts[k] = 'idle';
+    hallDoneThisRound = 0;
+    no1Timer = 0;
+    no1Warned = false;
+    no1WideGap = false;
+    no4Warned = false;
+    hesitateT = 0;
+    centerWalkDist = 0;
+    moonPlayT = 0;
+    moonKickCount = 0;
+    moonJealousFired = false;
+    hallEnterT = G.T || 0;
+    if (me.p) {
+      prevHallX = me.p.x;
+      prevHallZ = me.p.z;
+    }
+  };
+
+  // ==========================================================================
+  // 小事 1：偷把红门往后挪三米 (tm1 / tm2)
+  // 硬上限：总次数 <= DOOR_SLIDE_MAX_COUNT (1)，总距离 <= DOOR_SLIDE_MAX_DIST (3.0m)，
+  // 且玩家一直往前走最多多走 DOOR_SLIDE_MAX_EXTRA_TIME (4.0s) 就自动送回门口，绝不卡路
+  // ==========================================================================
+  const installTm1DoorSlide = () => {
+    const H = X.H;
+    const W = X.W;
+    if (!H || !H.door || !W) return false;
+    if (isActDone('tm1')) return false;
+    if (core.doorSlideCount >= DOOR_SLIDE_MAX_COUNT) return false;
+    const remainDist = DOOR_SLIDE_MAX_DIST - core.doorSlideTotalDist;
+    if (remainDist < .5) return false;
+    if (!beginAct('tm1', 'mood')) return false;
+
+    acts.tm1 = 'active';
+    markActDone('tm1');
+
+    const d = H.door;
+    const z0 = d.position.z; // 通常 -50.02
+    const slideBack = Math.min(3.0, remainDist);
+    core.doorSlideCount++;
+    core.doorSlideTotalDist += slideBack;
+
+    const targetZ = z0 - slideBack;
+    let curZ = z0;
+    let caught = false;
+    let settledForward = false;
+    let doorTweenGen = 0;
+    let extraWalkT = 0;
+
+    // 地板两条浅色细拖痕 + 门框两侧一截还没铺匀的灰踢脚线（纯视觉，不挡门洞）
+    const dragMat = trackMat(new T3.MeshStandardMaterial({ color: 0xd9d5cc, roughness: .8 }));
+    const dL = registerObj(box(.045, .012, 3.8, dragMat, -.46, .014, z0 - .7), W);
+    const dR = registerObj(box(.045, .012, 3.8, dragMat, .46, .014, z0 - .7), W);
+    dL.castShadow = dR.castShadow = false;
+
+    const skL = registerObj(box(.05, .11, 2.85, M.trim, -.66, .055, z0 - 1.5), W);
+    const skR = registerObj(box(.05, .15, 2.95, M.trim, .66, .075, z0 - 1.45), W);
+    skL.rotation.y = .025;
+    skR.rotation.y = -.02;
+
+    const settleDoorToFrame = () => {
+      if (settledForward) return;
+      settledForward = true;
+      doorTweenGen++;
+      const myGen = doorTweenGen;
+      const fromZ = d.position.z;
+      d.position.x = 0;
+      if (Math.abs(fromZ - z0) > .04) {
+        safeTween(.32, k => {
+          if (doorTweenGen !== myGen) return;
+          curZ = lerp(fromZ, z0, k);
+          d.position.z = curZ;
+        }, undefined, () => {
+          if (doorTweenGen !== myGen) return;
+          curZ = z0;
+          d.position.z = z0;
+        });
+      } else {
+        curZ = z0;
+        d.position.z = z0;
+      }
+      if (acts.tm1 === 'active') acts.tm1 = 'done';
+      endAct('tm1', 'mood');
+    };
+
+    // 轻震一下并向后滑退（受 doorTweenGen 与 safeTween 保护，绝不互相打架或越界残留）
+    FX && FX.creak && FX.creak();
+    const slideGen = ++doorTweenGen;
+    safeTween(.22, k => {
+      if (doorTweenGen !== slideGen || acts.tm1 === 'idle' || settledForward) return;
+      d.position.x = Math.sin(k * 26) * .035 * (1 - k);
+    }, x => x, () => {
+      if (doorTweenGen !== slideGen || settledForward || caught) return;
+      d.position.x = 0;
+      safeTween(1.45, k => {
+        if (doorTweenGen !== slideGen || caught || settledForward) return;
+        curZ = lerp(z0, targetZ, k);
+        d.position.z = curZ;
+      }, x => x * (2 - x));
+    });
+
+    // 动作先开始，半秒后才开口
+    queueTalk('tm1', .5, .35);
+
+    restoreHooks.push(() => {
+      doorTweenGen++;
+      if (d) {
+        d.position.x = 0;
+        d.position.z = z0;
+      }
+    });
+
+    let stareDoorT = 0;
+    const onDragHit = () => {
+      if (!caught && !settledForward && acts.tm1 === 'active') triggerCatch();
+    };
+    addHit(dL, 6, onDragHit);
+    addHit(dR, 6, onDragHit);
+
+    const triggerCatch = () => {
+      if (caught || settledForward) return;
+      caught = true;
+      acts.tm1 = 'caught';
+      FX && FX.bump && FX.bump();
+      const myGen = ++doorTweenGen;
+      const fromZ = d.position.z;
+      const bounceZ = Math.min(z0, fromZ + .55);
+      safeTween(.28, k => {
+        if (doorTweenGen !== myGen || settledForward) return;
+        curZ = lerp(fromZ, bounceZ, k);
+        d.position.z = curZ;
+      }, K.X && K.X.back ? K.X.back : undefined);
+      noteEvent('caught', { tag: 'tm1_door', pos: { x: 0, y: .4, z: curZ } });
+      queueTalk('tm2', .5, .35);
+      endAct('tm1', 'mood');
+    };
+
+    hallUpdaters.push(step => {
+      if (acts.tm1 === 'idle' || acts.tm1 === 'done') return;
+      const p = me.p;
+      const spd = Math.hypot(me.v.x, me.v.z);
+
+      // 玩家一直往前走时计时：最多多走 4 秒强制送回门框，绝不拖延
+      if (!settledForward && me.v.z < -.5) {
+        extraWalkT += step;
+        if (extraWalkT >= DOOR_SLIDE_MAX_EXTRA_TIME) {
+          settleDoorToFrame();
+          return;
+        }
+      }
+
+      // 手机与电脑一致：全速朝门底拖痕追过去(spd > 1.8，手机最高2.7/电脑2.7或4.9)、停步盯门底 1.1s、或点击拖痕都算逮住
+      if (!caught && !settledForward) {
+        const chasingIn = p.z < z0 + 3.4 && Math.abs(p.x) < 1.35 && spd > 1.8 && me.v.z < -1.0;
+        const staringBottom = p.z < z0 + 9.0 && spd < .25 && isLookingAt(0, .25, curZ, 12, .84);
+        if (staringBottom) stareDoorT += step;
+        else stareDoorT = Math.max(0, stareDoorT - step * 1.5);
+        if (chasingIn || stareDoorT >= 1.1) {
+          triggerCatch();
+        }
+      }
+
+      // 靠近门槛前平滑把门送回门框位，保证开门时严丝合缝，绝不在五星房中间悬空或挡路
+      if (!settledForward && p.z < z0 + 2.65 && Math.abs(p.x) < 1.8) {
+        settleDoorToFrame();
+      }
+    });
+    return true;
+  };
+
+  // ==========================================================================
+  // 小事 4：嘴上说随你便，手里把灯关了 (tm7 / tm8)
+  // ==========================================================================
+  const installTm4LightsOut = () => {
+    const H = X.H;
+    const W = X.W;
+    if (!H || !H.lm || !H.lp || !H.pool || !W) return false;
+    if (isActDone('tm4')) return false;
+
+    // 找出每个 z 排，挑出玩家视野前方的 4 排（避开玩家正上方、尽头红门那排、以及不 #4 预留的后门 z=4 排）
+    const lp = H.lp;
+    const zSet = [];
+    for (let i = 0; i < lp.length; i++) {
+      const z = lp[i][1];
+      if (!zSet.includes(z)) zSet.push(z);
+    }
+    const playerZ = me.p.z;
+    const fwdZ = -Math.cos(me.yaw || 0);
+    // 按远到近排序前方灯排
+    const cand = zSet.filter(z => {
+      if (z === 4) return false;
+      if (Math.abs(z - playerZ) < 3.2) return false;
+      if (z < -(H.Ln || 50) + 2.5) return false;
+      return fwdZ <= 0 ? z < playerZ - 2.5 : z > playerZ + 2.5;
+    });
+    if (cand.length < 3) return false;
+    cand.sort((a, b) => (fwdZ <= 0 ? a - b : b - a)); // 从远到近
+    const targetZs = cand.filter(z => Math.abs(z - playerZ) < 22).slice(-4); // 离人最近的四排，抬头就能看见；原来关的是四十米外的
+    if (targetZs.length < 2) return false;
+
+    if (!beginAct('tm4', 'mood')) return false;
+    acts.tm4 = 'active';
+    markActDone('tm4');
+
+    const HH = 4.6;
+    const rowEntries = [];
+    let avgRowZ = 0;
+    for (let r = 0; r < targetZs.length; r++) {
+      const rz = targetZs[r];
+      avgRowZ += rz;
+      const indices = [];
+      const covers = [];
+      for (let i = 0; i < lp.length; i++) {
+        if (lp[i][1] === rz && !no4LampIndices.has(i)) {
+          indices.push(i);
+          const cov = registerObj(box(1.52, .026, .52, M.dim, lp[i][0], HH - .052, lp[i][1]), W);
+          cov.castShadow = false;
+          cov.visible = false;
+          covers.push(cov);
+        }
+      }
+      if (indices.length) rowEntries.push({ rz, indices, covers, off: false });
+    }
+    if (!rowEntries.length) {
+      acts.tm4 = 'done';
+      endAct('tm4', 'mood');
+      return false;
+    }
+    avgRowZ /= rowEntries.length;
+
+    // 红门门缝一缕暖光
+    if (H.door) {
+      const slitMat = trackMat(new T3.MeshBasicMaterial({
+        color: 0xffe9bf, transparent: true, opacity: .55, depthWrite: false
+      }));
+      const slit = registerObj(new T3.Mesh(trackGeo(new T3.PlaneGeometry(.12, 2.2)), slitMat), W);
+      slit.position.set(.54, 1.12, -(H.Ln || 50) + .06);
+    }
+
+    const origHemi = X.hemi ? X.hemi.intensity : 1.95;
+    const origSun = 1.15;
+    let dimmed = true;
+    let caught = false;
+    let lookUpT = 0;
+    let flashCooldown = 0;
+    let holdElapsed = 0;
+
+    const setRowState = (row, off) => {
+      row.off = off;
+      for (let i = 0; i < row.indices.length; i++) {
+        const idx = row.indices[i];
+        const p = lp[idx];
+        if (off) {
+          _m4.compose(_p4.set(p[0], 900, p[1]), _q4, _s0);
+          H.lm.setMatrixAt(idx, _m4);
+          H.pool.setMatrixAt(idx, _m4);
+        } else {
+          _m4.compose(_p4.set(p[0], -.05, p[1]), _q4, _s4);
+          H.lm.setMatrixAt(idx, _m4);
+          _m4.compose(_p4.set(p[0], .034, p[1]), _q4, _s4);
+          H.pool.setMatrixAt(idx, _m4);
+        }
+      }
+      for (let i = 0; i < row.covers.length; i++) {
+        row.covers[i].visible = off;
+      }
+      H.lm.instanceMatrix.needsUpdate = true;
+      H.pool.instanceMatrix.needsUpdate = true;
+    };
+
+    const setWorldLight = dark => {
+      if (X.hemi) X.hemi.intensity = dark ? .62 : origHemi;
+      if (X.sun) X.sun(LAMP_DIR, dark ? .28 : origSun);
+    };
+
+    restoreHooks.push(() => {
+      dimmed = false;
+      for (let r = 0; r < rowEntries.length; r++) {
+        setRowState(rowEntries[r], false);
+      }
+      setWorldLight(false);
+    });
+
+    // 从远到近“啪、啪、啪”连灭四排
+    safeRun(function* (alive) {
+      for (let r = 0; r < rowEntries.length; r++) {
+        if (!alive() || acts.tm4 === 'idle') return;
+        setRowState(rowEntries[r], true);
+        FX && FX.tick && FX.tick();
+        if (r === 0) {
+          safeTween(.7, k => {
+            if (!dimmed) return;
+            if (X.hemi) X.hemi.intensity = lerp(origHemi, .62, k);
+            if (X.sun) X.sun(LAMP_DIR, lerp(origSun, .28, k));
+          });
+        }
+        yield .24;
+      }
+    });
+
+    // 动作先开始，半秒后他才开口
+    queueTalk('tm7', .5, .35);
+
+    const flashCatch = row => {
+      if (flashCooldown > 0) return;
+      flashCooldown = 4.0;
+      const firstCatch = !caught;
+      caught = true;
+      acts.tm4 = 'caught';
+      endAct('tm4', 'mood');
+      // 偷亮一秒照见吊顶板微晃，再飞快灭回去
+      setRowState(row, false);
+      if (X.hemi) X.hemi.intensity = 1.45;
+      if (X.sun) X.sun(LAMP_DIR, .85);
+      FX && FX.tick && FX.tick();
+      if (H.ceil) {
+        safeTween(.45, k => {
+          if (H.ceil) H.ceil.position.y = 4.6 + Math.sin(k * 20) * .025 * (1 - k);
+        }, x => x, () => { if (H.ceil) H.ceil.position.y = 4.6; });
+      }
+      if (firstCatch) {
+        noteEvent('caught', { tag: 'tm4_lights', pos: { x: 0, y: HH, z: row.rz } });
+        queueTalk('tm8', .5, .35);
+      }
+      safeRun(function* (alive) {
+        yield .95;
+        if (!alive() || acts.tm4 === 'idle') return;
+        setRowState(row, true);
+        FX && FX.tick && FX.tick();
+        setWorldLight(true);
+      });
+    };
+
+    // 手机与电脑都可通过点击任意灰掉的灯条触发偷亮
+    for (let r = 0; r < rowEntries.length; r++) {
+      const row = rowEntries[r];
+      for (let i = 0; i < row.covers.length; i++) {
+        addHit(row.covers[i], 14, () => {
+          if (acts.tm4 !== 'idle') flashCatch(row);
+        });
+      }
+    }
+
+    hallUpdaters.push(step => {
+      if (acts.tm4 === 'idle' || acts.tm4 === 'done') return;
+      if (flashCooldown > 0) flashCooldown = Math.max(0, flashCooldown - step);
+      if (acts.tm4 === 'active') {
+        holdElapsed += step;
+        if (holdElapsed >= 12.0 || Math.abs(me.p.z - avgRowZ) > 16.0) {
+          endAct('tm4', 'mood');
+        }
+      }
+      if (caught) return;
+
+      // 抬头盯暗掉的灯条满 1.4 秒
+      let bestRow = null;
+      if ((me.pitch || 0) > .32) {
+        for (let r = 0; r < rowEntries.length; r++) {
+          const row = rowEntries[r];
+          if (!row.off) continue;
+          if (isLookingAt(0, HH - .05, row.rz, 18, .78)) {
+            bestRow = row;
+            break;
+          }
+        }
+      }
+      if (bestRow) {
+        lookUpT += step;
+        if (lookUpT >= 1.4) flashCatch(bestRow);
+      } else {
+        lookUpT = Math.max(0, lookUpT - step * 1.5);
+      }
+    });
+    return true;
+  };
+
+  // ==========================================================================
+  // 小事 5：把“4380”牌偷偷歪过来挡路 (tm9 / tm10)
+  // ==========================================================================
+  const installTm5BoardSlide = () => {
+    const H = X.H;
+    const W = X.W;
+    if (!H || !H.board || !W) return false;
+    if (isActDone('tm5')) return false;
+    if (!beginAct('tm5', 'mood')) return false;
+
+    acts.tm5 = 'active';
+    markActDone('tm5');
+
+    const b = H.board;
+    const x0 = b.position.x; // 2.35
+    const z0 = b.position.z; // -4.2
+    const ry0 = b.rotation.y; // -.42
+    const targetX = clamp(x0 - 1.2, 1.15, x0); // 1.15（距中轴与侧墙留足宽路，绝不堵门也不挤人贴墙）
+    const targetRy = -.12;
+    let caught = false;
+    let nkBase = G.nk || 0;
+    let footClick = 0;
+
+    // 脚下两条浅灰拖痕
+    const dragMat = trackMat(new T3.MeshStandardMaterial({ color: 0xd0ccc3, roughness: .85 }));
+    const tr1 = registerObj(box(1.25, .01, .045, dragMat, (x0 + targetX) / 2, .013, z0 - .32), W);
+    const tr2 = registerObj(box(1.25, .01, .045, dragMat, (x0 + targetX) / 2, .013, z0 + .32), W);
+    tr1.castShadow = tr2.castShadow = false;
+
+    const safeMoveBoardX = nextX => {
+      const clampedX = clamp(nextX, 1.15, x0);
+      // 躲开玩家当前位置，绝不把玩家推进或推出墙体
+      if (Math.hypot(me.p.x - clampedX, (me.p.z - z0) * 1.6) < .98) return false;
+      b.position.x = clampedX;
+      return true;
+    };
+
+    FX && FX.creak && FX.creak();
+    safeTween(.95, k => {
+      if (caught) return;
+      if (safeMoveBoardX(lerp(x0, targetX, k))) {
+        b.rotation.y = lerp(ry0, targetRy, k);
+      }
+    });
+
+    queueTalk('tm9', .5, .35);
+
+    restoreHooks.push(() => {
+      if (b) {
+        b.position.x = x0;
+        b.rotation.y = ry0;
+      }
+    });
+
+    const triggerCatch = () => {
+      if (caught) return;
+      caught = true;
+      acts.tm5 = 'caught';
+      endAct('tm5', 'mood');
+      const curX = b.position.x;
+      const curRy = b.rotation.y;
+      const backX = Math.min(x0, curX + .55);
+      FX && FX.flip && FX.flip();
+      safeTween(.32, k => {
+        safeMoveBoardX(lerp(curX, backX, k));
+        b.rotation.y = lerp(curRy, ry0, k);
+      });
+      // 牌面数字抖一下多跳一天
+      if (typeof G.days === 'number' && (G.nk || 0) <= 2 && b.set) {
+        G.days++;
+        b.set(G.days.toLocaleString('en'));
+      }
+      noteEvent('caught', { tag: 'tm5_board', pos: { x: backX, y: 1.5, z: z0 } });
+      queueTalk('tm10', .5, .35);
+    };
+
+    const onFootHit = () => {
+      if (caught || acts.tm5 !== 'active') return;
+      footClick++;
+      if (footClick >= 2) triggerCatch();
+    };
+    addHit(tr1, 6, onFootHit);
+    addHit(tr2, 6, onFootHit);
+
+    hallUpdaters.push(() => {
+      if (caught || acts.tm5 !== 'active') return;
+      if (me.p.z < z0 - 6.0) {
+        acts.tm5 = 'done';
+        endAct('tm5', 'mood');
+        return;
+      }
+      // 方式一：连点两下牌子（game.js 中点击 H.board 会让 G.nk++）
+      if ((G.nk || 0) >= nkBase + 2) {
+        triggerCatch();
+        return;
+      }
+      // 方式二：贴着侧面硬绕过去
+      const d = Math.hypot(me.p.x - b.position.x, me.p.z - b.position.z);
+      if (d < 1.95 && Math.abs(me.p.z - z0) < 1.3 && Math.hypot(me.v.x, me.v.z) > .5) {
+        if (me.p.z < z0 - .35 || Math.abs(me.p.x - b.position.x) < 1.05) {
+          triggerCatch();
+        }
+      }
+    });
+    return true;
+  };
+
+  // ==========================================================================
+  // 小事 6：把地上滚过来的苹果偷偷踢进墙角藏起来 (tm11 / tm12)
+  // ==========================================================================
+  const findTargetApple = () => {
+    if (!G.LO || typeof G.LO.balls !== 'function') return null;
+    try {
+      const bs = G.LO.balls();
+      if (!bs || !bs.length) return null;
+      let best = null, bestD = 99;
+      for (let i = 0; i < bs.length; i++) {
+        const b = bs[i];
+        if (!b || b.moon || b.orbit || b._tm6Hid) continue;
+        if (b.z > 2.4 || b.z < -36) continue;
+        const d = Math.hypot(b.x - me.p.x, b.z - me.p.z);
+        if (d > .75 && d < 5.5 && Math.abs(b.x) < 4.3 && isVisible(b.x, b.y || .08, b.z, 7.5, .45)) {
+          if (d < bestD) { bestD = d; best = b; }
+        }
+      }
+      return best;
+    } catch (e) { return null; }
+  };
+
+  const installTm6HideApple = appleBall => {
+    const W = X.W;
+    if (!appleBall || !W) return false;
+    if (isActDone('tm6')) return false;
+    if (!beginAct('tm6', 'mood')) return false;
+
+    acts.tm6 = 'active';
+    markActDone('tm6');
+
+    appleBall._tm6Hid = 1;
+    const side = appleBall.x >= 0 ? 1 : -1;
+    const wallX = side * 5.35;
+    // 严格避开后门(z=4.9)与红门(z=-50)门口区域
+    let hideZ = clamp(appleBall.z, -35, 2.5);
+    const bornT = G.T;
+    let caughtT = 0;
+    let dodges = 0;
+    let caught = false;
+
+    // 墙角小灰板，挡住苹果一半（纯视觉，不挡人也不挡门）
+    const board = registerObj(box(.68, .44, .06, M.dim, wallX - side * .28, .22, hideZ + .34), W);
+    board.rotation.y = side * .24;
+    board.scale.y = .01;
+    safeTween(.3, k => { board.scale.y = Math.max(.01, k); });
+
+    FX && FX.tick && FX.tick();
+    appleBall.vx = (wallX - appleBall.x) * 2.6;
+    appleBall.vz = (hideZ - appleBall.z) * 2.2;
+    appleBall.vy = 1.4;
+
+    queueTalk('tm11', .5, .35);
+
+    const doCatch = () => {
+      if (caught) return;
+      if (dodges === 0) {
+        // 连续躲两次才装死停下（限定在墙边安全带 [-35, 2.5]，远离两扇门）
+        dodges = 1;
+        const shiftZ = clamp(hideZ > -18 ? hideZ - 2.2 : hideZ + 2.2, -35, 2.5);
+        hideZ = shiftZ;
+        FX && FX.tick && FX.tick();
+        appleBall.vz = (shiftZ - appleBall.z) * 2.4;
+        appleBall.vx = (wallX - appleBall.x) * 1.5;
+        appleBall.vy = 1.2;
+        const bz0 = board.position.z;
+        safeTween(.35, k => {
+          board.position.z = lerp(bz0, shiftZ + .34, k);
+        });
+        return;
+      }
+      caught = true;
+      acts.tm6 = 'caught';
+      endAct('tm6', 'mood');
+      FX && FX.bump && FX.bump();
+      // 小灰板被撞翻，苹果弹回走廊中间
+      safeTween(.35, k => {
+        board.rotation.x = 1.48 * k;
+        board.position.y = lerp(.22, .04, k);
+      });
+      appleBall.vx = -side * 3.2;
+      appleBall.vy = 1.5;
+      noteEvent('caught', { tag: 'tm6_apple', pos: { x: appleBall.x, y: .1, z: appleBall.z } });
+      queueTalk('tm12', .5, .35);
+    };
+
+    addHit(board, 6, () => {
+      if (acts.tm6 === 'active') doCatch();
+    });
+
+    hallUpdaters.push(step => {
+      if (acts.tm6 !== 'idle' && (caught ? (caughtT += step) < 9 : G.T - bornT < 40)) G.off = 0; // 去墙边找苹果不算走偏，抓到以后也等他把话说完
+      if (caught || acts.tm6 !== 'active') return;
+      if (!appleBall.o || appleBall.o.parent !== W) {
+        acts.tm6 = 'done';
+        endAct('tm6', 'mood');
+        return;
+      }
+      if (Math.hypot(me.p.x - board.position.x, me.p.z - board.position.z) > 14.0) {
+        acts.tm6 = 'done';
+        endAct('tm6', 'mood');
+        return;
+      }
+      // 若玩家把苹果踢往后门准备做“不 #4”，立刻放手不再往墙角拉扯
+      if (appleBall.z > 1.5 && (appleBall.vz > .3 || no4Warned)) {
+        acts.tm6 = 'done';
+        endAct('tm6', 'mood');
+        return;
+      }
+      // 苹果在还未被彻底掀翻前轻轻贴进墙角阴影
+      if (dodges <= 1) {
+        const dx = wallX - appleBall.x;
+        const dz = hideZ - appleBall.z;
+        if (Math.hypot(dx, dz) > .35) {
+          appleBall.vx += dx * step * 3.5;
+          appleBall.vz += dz * step * 3.5;
+        }
+      }
+      // 玩家靠近撞到小灰板，或小月球砸到小灰板
+      const pd = Math.hypot(me.p.x - board.position.x, me.p.z - board.position.z);
+      if (pd < .95 && Math.hypot(me.v.x, me.v.z) > .35) {
+        doCatch();
+        return;
+      }
+      if (G.LO && typeof G.LO.balls === 'function') {
+        try {
+          const bs = G.LO.balls();
+          for (let i = 0; i < bs.length; i++) {
+            const b = bs[i];
+            if (b && b.moon && Math.hypot(b.x - board.position.x, b.z - board.position.z) < 1.0) {
+              doCatch();
+              return;
+            }
+          }
+        } catch (e) {}
+      }
+    });
+    return true;
+  };
+
+  // ==========================================================================
+  // 小事 11：偷偷把低重力小月球用白线拽向吊顶 (tm21 / tm22)
+  // ==========================================================================
+  const findMoonBall = () => {
+    if (G.LO && typeof G.LO.balls === 'function') {
+      try {
+        const bs = G.LO.balls();
+        if (bs) {
+          for (let i = 0; i < bs.length; i++) {
+            if (bs[i] && bs[i].moon) return bs[i];
+          }
+        }
+      } catch (e) {}
+    }
+    return null;
+  };
+
+  const installTm11PullMoon = moonBall => {
+    const W = X.W;
+    if (!moonBall || !W) return false;
+    if (isActDone('tm11')) return false;
+    if (!beginAct('tm11', 'mood')) return false;
+
+    acts.tm11 = 'active';
+    markActDone('tm11');
+
+    const HH = 4.6;
+    const stringMesh = registerObj(box(.016, 1, .016, M.white, moonBall.x, HH, moonBall.z), W);
+    stringMesh.castShadow = false;
+
+    let liftY = moonBall.y || .34;
+    const targetY = 2.15;
+    let retracting = false;
+    let caught = false;
+    let stareT = 0;
+    let jumpBase = G.jumps || 0;
+
+    FX && FX.rise && FX.rise();
+    queueTalk('tm21', .5, .35);
+
+    const dropMoon = () => {
+      if (caught) return;
+      caught = true;
+      retracting = true;
+      acts.tm11 = 'caught';
+      endAct('tm11', 'mood');
+      // 咚地砸回地面滚两圈
+      moonBall.vy = -3.8;
+      moonBall.vx += (me.p.x - moonBall.x > 0 ? -1.4 : 1.4);
+      moonBall.vz -= 2.2;
+      FX && FX.thud && FX.thud();
+      safeTween(.22, k => {
+        stringMesh.scale.y = Math.max(.001, (HH - liftY) * (1 - k));
+        stringMesh.position.y = HH - stringMesh.scale.y / 2;
+      }, x => x, () => { stringMesh.visible = false; });
+      noteEvent('caught', { tag: 'tm11_moon', pos: { x: moonBall.x, y: 1.5, z: moonBall.z } });
+      queueTalk('tm22', .5, .35);
+    };
+
+    addHit(stringMesh, 11, () => { if (acts.tm11 === 'active') dropMoon(); });
+    if (moonBall.o) addHit(moonBall.o, 11, () => { if (acts.tm11 === 'active') dropMoon(); });
+
+    hallUpdaters.push(step => {
+      if (acts.tm11 === 'active' && Math.abs(moonBall.x) > 1.5) G.off = 0; // 追月球不算走偏
+      if (caught || acts.tm11 !== 'active') return;
+      if (!moonBall.o || moonBall.o.parent !== W) {
+        acts.tm11 = 'done';
+        stringMesh.visible = false;
+        endAct('tm11', 'mood');
+        return;
+      }
+      if (Math.hypot(me.p.x - moonBall.x, me.p.z - moonBall.z) > 18.0) {
+        acts.tm11 = 'done';
+        endAct('tm11', 'mood');
+        return;
+      }
+      if (!retracting) {
+        liftY = lerp(liftY, targetY, Math.min(1, step * 1.4));
+        moonBall.y = liftY;
+        moonBall.vy = 0;
+        moonBall.vx *= .88;
+        moonBall.vz *= .88;
+        moonBall.o.position.set(moonBall.x, liftY, moonBall.z);
+
+        const len = Math.max(.05, HH - (liftY + .32));
+        stringMesh.scale.y = len;
+        stringMesh.position.set(moonBall.x, HH - len / 2, moonBall.z);
+
+        // 抬头死盯那根线 1.1 秒，或靠近起跳顶它
+        const looking = (me.pitch || 0) > .20 && isLookingAt(moonBall.x, liftY + .55, moonBall.z, 13, .86);
+        if (looking) stareT += step;
+        else stareT = Math.max(0, stareT - step * 1.5);
+
+        const nearUnder = Math.hypot(me.p.x - moonBall.x, me.p.z - moonBall.z) < 1.5;
+        const jumpedUnder = nearUnder && ((G.jumps || 0) > jumpBase || me.p.y > .4);
+        jumpBase = G.jumps || 0;
+
+        if (stareT >= 1.1 || jumpedUnder) {
+          dropMoon();
+        }
+      }
+    });
+    return true;
+  };
+
+  // ==========================================================================
+  // 小事 9（只做主走廊那半）：犯懒，地板铺到一半改成细线贴“同上” (tm17 / tm18)
+  // ==========================================================================
+  const installTm9LazyFloor = () => {
+    const H = X.H;
+    const W = X.W;
+    if (!H || !H.path || !W) return false;
+    if (isActDone('tm9')) return false;
+
+    // 找主走廊 z 在 [-28, -42] 区间里的 4 块地毯（M.path）
+    const tiles = [];
+    for (let i = 0; i < H.path.children.length; i++) {
+      const c = H.path.children[i];
+      if (c && c.position && c.position.z <= -28 && c.position.z >= -42) {
+        tiles.push(c);
+      }
+    }
+    if (tiles.length < 3) return false;
+    tiles.sort((a, b) => b.position.z - a.position.z);
+    const chosen = tiles.slice(0, 4);
+
+    let zMax = -999, zMin = 999;
+    for (let i = 0; i < chosen.length; i++) {
+      const z = chosen[i].position.z;
+      if (z > zMax) zMax = z;
+      if (z < zMin) zMin = z;
+    }
+    const zCenter = (zMax + zMin) / 2;
+    const spanZ = Math.max(4.4, zMax - zMin + 2.2);
+
+    if (!beginAct('tm9', 'mood')) return false;
+    acts.tm9 = 'active';
+    markActDone('tm9');
+
+    for (let i = 0; i < chosen.length; i++) chosen[i].visible = false;
+    restoreHooks.push(() => {
+      for (let i = 0; i < chosen.length; i++) chosen[i].visible = true;
+    });
+
+    // 缩成细长边线（box 细条），中间露出光底灰 + 平放“同上 / AS ABOVE”
+    registerObj(box(.07, .016, spanZ, M.path, -1.06, .01, zCenter), W).castShadow = false;
+    registerObj(box(.07, .016, spanZ, M.path, 1.06, .01, zCenter), W).castShadow = false;
+    registerObj(box(2.19, .016, .07, M.path, 0, .01, zCenter + spanZ / 2 - .035), W).castShadow = false;
+    registerObj(box(2.19, .016, .07, M.path, 0, .01, zCenter - spanZ / 2 + .035), W).castShadow = false;
+
+    const bare = registerObj(tile(box(2.05, .012, spanZ - .14, M.floor, 0, .004, zCenter), 2.05, spanZ - .14), W);
+    bare.castShadow = false;
+
+    const tag = registerObj(label([['同上', .38, .44, '#2b2a28', 700], ['AS ABOVE', .78, .22, '#6d6860', 600]], 1.45, .56), W);
+    tag.rotation.x = -Math.PI / 2;
+    tag.position.set(0, .016, zCenter);
+
+    // 预建两块大小没对齐、用 K.tile 贴图的灰块，初始藏在地底
+    const slabA = registerObj(tile(box(1.38, .08, 1.75, M.floor, -.26, -.06, zCenter + .95), 1.38, 1.75), W);
+    const slabB = registerObj(tile(box(1.62, .08, 1.55, M.floor, .22, -.06, zCenter - .95), 1.62, 1.55), W);
+    slabA.rotation.y = .08;
+    slabB.rotation.y = -.11;
+    slabA.visible = slabB.visible = false;
+
+    FX && FX.tick && FX.tick();
+    queueTalk('tm17', .5, .35);
+
+    let caught = false;
+    let checkT = 0;
+    let jumpBase = G.jumps || 0;
+
+    const popSlabs = () => {
+      if (caught) return;
+      caught = true;
+      acts.tm9 = 'caught';
+      endAct('tm9', 'mood');
+      slabA.visible = slabB.visible = true;
+      FX && FX.bump && FX.bump();
+      safeTween(.28, k => {
+        slabA.position.y = lerp(-.06, -.02, k);
+        slabB.position.y = lerp(-.06, 0, k); // 顶面高出地面约 4 厘米
+      }, K.X && K.X.back ? K.X.back : undefined, () => {
+        FX && FX.bump && FX.bump();
+      });
+      noteEvent('caught', { tag: 'tm9_floor', pos: { x: 0, y: .04, z: zCenter } });
+      queueTalk('tm18', .5, .35);
+    };
+
+    addHit(tag, 5.5, () => { if (acts.tm9 === 'active') popSlabs(); });
+    addHit(bare, 5.5, () => { if (acts.tm9 === 'active') popSlabs(); });
+
+    hallUpdaters.push(step => {
+      if (caught || acts.tm9 !== 'active') return;
+      if (me.p.z < zCenter - spanZ / 2 - 4.0) {
+        acts.tm9 = 'done';
+        endAct('tm9', 'mood');
+        return;
+      }
+      const onPatch = Math.abs(me.p.x) < 1.35 && Math.abs(me.p.z - zCenter) < spanZ / 2 + .4;
+      const jumpedOn = onPatch && (G.jumps || 0) > jumpBase;
+      jumpBase = G.jumps || 0;
+      const lookingDown = onPatch && (me.pitch || 0) < -.32;
+      if (lookingDown) checkT += step;
+      else checkT = Math.max(0, checkT - step * 1.5);
+      if (jumpedOn || checkT >= 1.1) {
+        popSlabs();
+      }
+    });
+    return true;
+  };
+
+  // ==========================================================================
+  // “不” 第 1 个：门开了，你不进去 (no1 / no2)
+  // ==========================================================================
+  const handleNo1DoorRefusal = step => {
+    const H = X.H;
+    const W = X.W;
+    if (!H || !H.door || !H.doorOpen || !W) return;
+    if (acts.no1 === 'done' || isActDone('no1')) return;
+    if (core.activeAct && core.activeAct !== 'no1') return;
+
+    const e = H.Ln || 50;
+    const p = me.p;
+    // 红门已敞开：若在门槛外 1.5m~5m 范围内停步、后退或背对红门
+    const nearOpenDoor = p.z > -e - .2 && p.z < -e + 7.0;
+    const facingAway = Math.cos(me.yaw || 0) < -.40; // 背对 -Z 红门
+    const walkingAway = me.v && me.v.z > .35;
+    const sidestepping = Math.abs(me.v.x) > .4 && Math.abs(p.x) > 1.2;
+
+    if (acts.no1 === 'idle') {
+      if (nearOpenDoor && (facingAway || walkingAway || sidestepping)) {
+        no1Timer += step;
+        if (no1Timer >= 2.0 && !no1Warned) {
+          no1Warned = true;
+          queueTalk('no1', 0, .35);
+        }
+        if (no1Timer >= 5.0 || (no1Warned && p.z > -e + 7.5)) {
+          // 触发 “不” #1
+          acts.no1 = 'done';
+          markActDone('no1');
+          markMischief('no1_door');
+
+          // 1) 红门“砰”地甩上再留一条窄缝（H.doorOpen 仍为 true，靠近或点击立即可重开，绝不堵死）
+          const leaf = H.door.leaf;
+          if (leaf) {
+            const a0 = leaf.rotation.y;
+            safeTween(.32, k => { leaf.rotation.y = lerp(a0, .18, k); }, x => x * x, () => {
+              FX && FX.slam && FX.slam(.75);
+              me.shake = Math.max(me.shake || 0, .06);
+            });
+          }
+          // 挂载一个温和重开门交互：走近红门或点击红门依旧能再推开
+          let reOpened = false;
+          const reopen = () => {
+            if (reOpened || !H.door) return;
+            reOpened = true;
+            H.door.open(1.8, .7);
+          };
+          addHit(H.door, 5, reopen);
+          hallUpdaters.push(() => {
+            if (!reOpened && H.door && me.p.z < -e + 1.4 && Math.abs(me.p.x) < 1.0) {
+              reopen();
+            }
+          });
+
+          // 2) 记入“不”事件并掉 fav、先升后摔 hold
+          noteEvent('no', 'door');
+          queueTalk('no2', .5, .35);
+
+          // 3) 左侧灰墙往外让出一块空档（z = -35 .. -45），用 K.tile 铺宽路
+          if (H.walls && !no1WideGap) {
+            no1WideGap = true;
+            const gapSegs = [];
+            for (let i = 0; i < H.walls.length; i++) {
+              const w = H.walls[i];
+              if (w && w.s === -1 && w.z <= -35 && w.z >= -45 && w.p) {
+                gapSegs.push({ p: w.p, x0: w.p.position.x });
+              }
+            }
+            if (gapSegs.length) {
+              const shiftX = -3.4;
+              const HH = 4.6;
+              // 封好侧廊两边墙、顶面与 K.tile 地面
+              const alcoveFloor = registerObj(tile(box(3.4, .04, 10.0, M.path, -7.7, .006, -40.0), 3.4, 10.0), W);
+              alcoveFloor.castShadow = false;
+              registerObj(box(3.4, .08, 10.0, M.panel, -7.7, HH, -40.0), W).castShadow = false;
+              registerObj(box(3.4, HH, .2, M.wall, -7.7, HH / 2, -34.9), W);
+              registerObj(box(3.4, HH, .2, M.wall, -7.7, HH / 2, -45.1), W);
+              registerObj(box(3.4, .14, .05, M.trim, -7.7, .07, -35.02), W);
+              registerObj(box(3.4, .14, .05, M.trim, -7.7, .07, -44.98), W);
+
+              FX && FX.creak && FX.creak();
+              safeTween(1.1, k => {
+                for (let i = 0; i < gapSegs.length; i++) {
+                  gapSegs[i].p.position.x = gapSegs[i].x0 + shiftX * k;
+                }
+              });
+
+              restoreHooks.push(() => {
+                for (let i = 0; i < gapSegs.length; i++) {
+                  gapSegs[i].p.position.x = gapSegs[i].x0;
+                }
+              });
+
+              // 更新走廊边界，让玩家能真正走进让出的侧廊宽路
+              clampWrapped = true;
+              X.clamp(baseHallClamp);
+            }
+          }
+        }
+      } else {
+        no1Timer = Math.max(0, no1Timer - step * .5);
+      }
+    }
+  };
+
+  // ==========================================================================
+  // “不” 第 4 个：把多出来的那颗苹果踢回后门还回去 (no7 / no8)
+  // ==========================================================================
+  const handleNo4AppleReturn = () => {
+    const H = X.H;
+    const L = mem();
+    if (!H || !H.back || (L.apples || 0) < 5) return;
+    if (!G.LO || typeof G.LO.balls !== 'function') return;
+    if (acts.no4 === 'done' || isActDone('no4')) return;
+    // 若其他非苹果小动作正在进行（如 sulk 正在锁窄后门），不抢占后门
+    if (core.activeAct && core.activeAct !== 'tm6') return;
+
+    let bs = null;
+    try { bs = G.LO.balls(); } catch (e) { return; }
+    if (!bs || !bs.length) return;
+
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i];
+      if (!b || b.moon || b.orbit) continue;
+
+      // 玩家朝后门推/踢多余苹果时先说 no7 劝阻
+      if (!no4Warned && b.z > 0.4 && Math.abs(b.x) < 2.6 && (b.vz > .6 || (me.p.z > 0 && me.v.z > .3 && Math.hypot(me.p.x - b.x, me.p.z - b.z) < 1.8))) {
+        no4Warned = true;
+        queueTalk('no7', 0, .35);
+      }
+
+      // 苹果滚进“前面的章节”后门底缝
+      const nearBackGap = b.z > 4.48 && Math.abs(b.x) < 1.15 && (b.vz > .15 || Math.hypot(me.p.x - b.x, me.p.z - b.z) < 1.25);
+      if (nearBackGap) {
+        if (acts.tm6 === 'active') {
+          acts.tm6 = 'done';
+          endAct('tm6', 'mood');
+        }
+        acts.no4 = 'done';
+        markActDone('no4');
+        markMischief('no4_apple');
+
+        // 仅在后门缝较窄时略张到 -0.52，绝不把已被弹开的后门往回关窄
+        if (H.back.leaf) {
+          const a0 = H.back.leaf.rotation.y;
+          if (a0 > -.52) {
+            safeTween(.25, k => { H.back.leaf.rotation.y = lerp(a0, -.52, k); });
+          }
+        }
+        bs.splice(i, 1);
+        if (b.o && b.o.parent) b.o.parent.remove(b.o);
+        L.apples = Math.max(4, (L.apples || 5) - 1);
+        L.returnedApples = (L.returnedApples || 0) + 1;
+        FX && FX.tick && FX.tick();
+
+        // 头顶两盏灯应声熄灭（找后门附近 z = 4 排的中间两盏灯，与 tm4 互不重叠）
+        if (H.lm && H.lp && H.pool) {
+          let turned = 0;
+          const darkIndices = [];
+          for (let j = 0; j < H.lp.length && turned < 2; j++) {
+            const p = H.lp[j];
+            if (p[1] === 4 && Math.abs(p[0]) === 1) {
+              turned++;
+              darkIndices.push(j);
+              no4LampIndices.add(j);
+              _m4.compose(_p4.set(p[0], 900, p[1]), _q4, _s0);
+              H.lm.setMatrixAt(j, _m4);
+              H.pool.setMatrixAt(j, _m4);
+              registerObj(box(1.52, .026, .52, M.dim, p[0], 4.548, p[1]), X.W).castShadow = false;
+            }
+          }
+          if (turned) {
+            H.lm.instanceMatrix.needsUpdate = true;
+            H.pool.instanceMatrix.needsUpdate = true;
+            restoreHooks.push(() => {
+              for (let k = 0; k < darkIndices.length; k++) {
+                const idx = darkIndices[k];
+                const p = H.lp[idx];
+                _m4.compose(_p4.set(p[0], -.05, p[1]), _q4, _s4);
+                H.lm.setMatrixAt(idx, _m4);
+                _m4.compose(_p4.set(p[0], .034, p[1]), _q4, _s4);
+                H.pool.setMatrixAt(idx, _m4);
+              }
+              H.lm.instanceMatrix.needsUpdate = true;
+              H.pool.instanceMatrix.needsUpdate = true;
+            });
+          }
+        }
+        if (X.hemi && X.hemi.intensity > 1.35 && acts.tm4 !== 'active' && acts.tm4 !== 'caught') {
+          const h0 = X.hemi.intensity;
+          X.hemi.intensity = 1.32;
+          restoreHooks.push(() => { if (X.hemi) X.hemi.intensity = h0; });
+        }
+
+        noteEvent('no', 'apple');
+        queueTalk('no8', .5, .35);
+        return;
+      }
+    }
+  };
+
+  // ==========================================================================
+  // 主走廊小事调度（正常走一轮仅 0~2 件，捣蛋才多；无随机，全由行为与情绪触发）
+  // ==========================================================================
+  const stepHallMischief = step => {
+    if (!canRunHallMischief()) return;
+
+    // 运行已激活的小动作与 “不” 1 / 4 时刻
+    for (let i = 0; i < hallUpdaters.length; i++) {
+      try { hallUpdaters[i](step); } catch (e) {}
+    }
+    handleNo1DoorRefusal(step);
+    handleNo4AppleReturn();
+
+    // 25 秒全局共享冷却 + 同一时刻最多一件小动作 + 说话时不抢戏 + 避开主线 a4/a5(-21) 与 a6(-37) 缓冲区
+    if (!canMischiefGlobal()) return;
+    if (busy() || quietFor < .85) return;
+
+    const p = me.p;
+    const Ln = (X.H && X.H.Ln) || 50;
+    const nearA4 = !G.bad && Math.abs(p.z - (-Ln * .42)) < 2.0;
+    const nearA6 = !G.bad && Math.abs(p.z - (-Ln * .74)) < 2.0;
+    if (nearA4 || nearA6) return;
+
+    // 若这轮已触发 >= 2 件且 player 处于正常顺心/未捣蛋态，不再多加
+    const mischiefCap = (core.state === '赌气' || core.state === '吃醋' || core.state === '怕你走') ? 5 : 2;
+    if (hallDoneThisRound >= mischiefCap) return;
+
+    // 1) 小事 6（吃醋/多苹果）：玩家朝看得到的苹果走去
+    if (acts.tm6 === 'idle' && !isActDone('tm6') && (core.state === '吃醋' || (mem().apples || 0) >= 6)) {
+      const a = findTargetApple();
+      if (a && installTm6HideApple(a)) { hallDoneThisRound++; return; }
+    }
+
+    // 2) 小事 11（吃醋/踢小月球）：踢小月球久了、在视野内准备把月球拽向吊顶
+    if (acts.tm11 === 'idle' && !isActDone('tm11') && (core.state === '吃醋' || moonPlayT >= 12 || moonKickCount >= 3)) {
+      const m = findMoonBall();
+      if (m) {
+        const md = Math.hypot(m.x - p.x, m.z - p.z);
+        if (md > 1.2 && md < 12 && (m.y || .34) < .8 && isVisible(m.x, .34, m.z, 14, .48)) {
+          if (installTm11PullMoon(m)) { hallDoneThisRound++; return; }
+        }
+      }
+    }
+
+    // 3) 小事 4（赌气）：把头顶灯连灭四排
+    if (acts.tm4 === 'idle' && !isActDone('tm4') && core.state === '赌气') {
+      if (installTm4LightsOut()) { hallDoneThisRound++; return; }
+    }
+
+    // 4) 小事 5（怕你走 / 频回头 / 靠侧墙想绕牌子）：把 4380 牌歪过来挡路
+    if (acts.tm5 === 'idle' && !isActDone('tm5') && X.H.board && (core.state === '怕你走' || core.hold >= 26 || Math.abs(p.x) > 1.8)) {
+      const bp = X.H.board.position;
+      if (p.z > bp.z + 1.2 && p.z < 3.5 && isVisible(bp.x, 1.5, bp.z, 12, .50)) {
+        if (installTm5BoardSlide()) { hallDoneThisRound++; return; }
+      }
+    }
+
+    // 5) 小事 9（赌气或二周目以后懒得铺满）：后半段地板改成细线贴“同上”
+    if (acts.tm9 === 'idle' && !isActDone('tm9') && (core.state === '赌气' || core.fav <= 0 || ((G.loop || 0) >= 1 && core.fav < 18))) {
+      if (p.z <= -21.5 && p.z >= -28.0 && Math.cos(me.yaw || 0) > .5 && isVisible(0, .05, -34, 16, .45)) {
+        if (installTm9LazyFloor()) { hallDoneThisRound++; return; }
+      }
+    }
+
+    // 6) 小事 1（怕你走 / hold >= 35）：走到红门前 6~12 米时，红门往后滑退 3 米
+    if (acts.tm1 === 'idle' && !isActDone('tm1') && X.H.door && !X.H.doorOpen && (core.state === '怕你走' || core.hold >= 35)) {
+      const e = Ln;
+      if (p.z < -e + 12.0 && p.z > -e + 5.2 && Math.cos(me.yaw || 0) > .55 && isVisible(0, 1.1, -e, 14, .48)) {
+        if (installTm1DoorSlide()) { hallDoneThisRound++; return; }
+      }
+    }
+  };
+
+  const allPlatesUntouched = plates => {
+    if (!plates || !plates.length) return false;
+    for (let i = 0; i < plates.length; i++) {
+      if (plates[i] && plates[i].k) return false;
+    }
+    return true;
+  };
+
+  // ==========================================================================
+  // 每帧总入口 watch(dt)
+  // ==========================================================================
+  const watch = dt => {
+    if (!dt || dt <= 0 || !Number.isFinite(dt)) return;
+    const step = Math.min(dt, .05);
+    const now = G.T || 0;
+
+    if (now < prevGT - 1.0) {
+      core.lastActT = -999;
+      lastIntJumpT = -99;
+      lastIntBackT = -99;
+      utterStartT = -99;
+      resetAllDoneActs();
+    }
+    prevGT = now;
+
+    // 1. 世界切换（clearWorld）检测：立即释放全部旧引用与排队台词，绝不触碰新世界的灯光/边界
+    const worldChanged = !!(X && X.W !== activeW);
+    if (worldChanged) {
+      cleanupHall(true);
+      resetTalkQueue();
+      if (G.stage === 'hall') {
+        resetRoundStates();
+      }
+    }
+
+    if (G.stage !== lastStage) {
+      const prev = lastStage;
+      const prevCh = lastChapter;
+      lastStage = G.stage;
+      lastChapter = G.chapter || 0;
+      resetTalkQueue();
+
+      if (G.stage === 'chapter' && G.chapter === 40) {
+        ch40VisitSat = false;
+        ch40VisitSkipped = false;
+      }
+
+      // 离开小镇回到走廊时再结算猫船长吃醋记忆（在小镇内完全不动手）
+      if (prev === 'town' && G.stage === 'hall' && (mem().cat || 0) >= 2 && !catLedgerDone) {
+        noteEvent('cat_pet', 'jealous');
+      }
+
+      // 仅在目标阶段属于允许的常规阶段时结算跨场转换事件
+      if (!isForbiddenStage(G.stage) && ACTIVE_STAGES[G.stage]) {
+        if (prev === 'hall' && G.stage === 'room' && !G.route) {
+          noteEvent('red_door');
+        }
+        if (G.stage === 'hall' && prev && prev !== 'hall') {
+          resetRoundStates();
+        }
+        if (G.stage === 'pages') {
+          pagesVisits++;
+          if (pagesVisits >= 2) triggerJealous('pages', true);
+        }
+        if (prev === 'chapter' && prevCh === 40 && !ch40VisitSat && !ch40VisitSkipped && !(G.L && G.L.push)) {
+          noteEvent('skip_40');
+        }
+        if (prev === 'pages' && G.stage === 'hall' && allPlatesUntouched(G.plates)) {
+          noteEvent('avoid_plate');
+        }
+        if (G.stage === 'hall' && core.state === '心虚') {
+          core.guiltyTimer = core.guiltyDur;
+          evaluateMood(true);
+        }
+      }
+
+      // 离开 hall 或进入禁手/特殊阶段时，如果在同一世界里则恢复现场
+      if (G.stage !== 'hall' && !worldChanged && (ownObjs.length || restoreHooks.length || ownHits.length || core.activeOwner === 'mood')) {
+        cleanupHall(false);
+      }
+    } else if (G.stage === 'chapter' && (G.chapter || 0) !== lastChapter) {
+      lastChapter = G.chapter || 0;
+      if (lastChapter === 40) {
+        ch40VisitSat = false;
+        ch40VisitSkipped = false;
+      }
+    }
+
+    // 禁手舞台（小镇、白纸章、四个结局 end_*、alone、bye）与玩法路由中：完全不动手
+    const stopped = (
+      isForbiddenStage(G.stage) ||
+      !ACTIVE_STAGES[G.stage] ||
+      G.hold ||
+      G.done ||
+      G.quiet ||
+      hasBeen() ||
+      inSubMiniGame() ||
+      (G.stage === 'hall' && !!G.route)
+    );
+    if (stopped) {
+      if (!worldChanged && (ownObjs.length || restoreHooks.length || ownHits.length || core.activeOwner === 'mood')) {
+        cleanupHall(false);
+      }
+      if (talkQueue.length) resetTalkQueue();
+      prevBusy = !!busy();
+      prevSaidLen = G.said ? G.said.length : 0;
+      stillT = 0;
+      lookBackT = 0;
+      hesitateT = 0;
+      no1Timer = 0;
+      return;
+    }
+
+    // 2. 监听 G.said 新增台词，用于自动捕捉各章节行为（五星评价、39/40 章结果、完句奖励、打断判定）
+    const curBusy = !!busy();
+    const curSaidLen = G.said ? G.said.length : 0;
+    let curVoiceId = '';
+    if (X && typeof X.voice === 'function') {
+      try {
+        const v = X.voice();
+        if (v) curVoiceId = v.id || '';
+      } catch (e) {}
+    }
+
+    if (curSaidLen > prevSaidLen) {
+      for (let i = prevSaidLen; i < curSaidLen; i++) {
+        const sid = G.said[i];
+        if (sid === 's5') noteEvent('rate', 5);
+        else if (sid === 's4') noteEvent('rate', 4);
+        else if (sid === 'o1' || sid === 'o4') noteEvent('rate', 1);
+        else if (sid === 'ch40b') noteEvent('sit_40');
+        else if (sid === 'ch40d') noteEvent('sit_40', 'full_10');
+        else if (sid === 'ch40c') noteEvent('skip_40');
+        else if (sid === 'ch39n5' || sid === 'ch39n6' || sid === 'ch39n10' || sid === 'ch39n20') noteEvent('ch39_five');
+        else if (sid === 'ch39n4' || sid === 'ch39v4' || sid === 'ch39p3') noteEvent('ch39_four');
+      }
+    }
+
+    const newVoice = curBusy && (!prevBusy || curSaidLen > prevSaidLen || (curVoiceId && curVoiceId !== prevVoiceId));
+    if (newVoice) {
+      utterStartT = now;
+      utterBaseYaw = me.yaw || 0;
+      utterJumpBase = G.jumps || 0;
+      utterJumped = false;
+      utterBackDone = false;
+      utterDurEst = 0;
+    }
+    if (curBusy) {
+      utterDurEst += step;
+      quietFor = 0;
+      if (!utterJumped && (G.jumps || 0) >= utterJumpBase + 2 && now - lastIntJumpT > 15) {
+        utterJumped = true;
+        lastIntJumpT = now;
+        noteEvent('interrupt_jump');
+      }
+      if (!utterBackDone && now - utterStartT < 2.2 && now - lastIntBackT > 15 && G.stage === 'hall') {
+        const dYaw = Math.abs(angDiff(me.yaw || 0, utterBaseYaw));
+        if (dYaw > 1.75 && me.v && me.v.z > .8) {
+          utterBackDone = true;
+          lastIntBackT = now;
+          noteEvent('interrupt_back');
+        }
+      }
+    } else {
+      if (prevBusy && utterDurEst >= 2.2 && !utterJumped && !utterBackDone) {
+        noteEvent('finish_line');
+      }
+      quietFor += step;
+    }
+    prevBusy = curBusy;
+    prevSaidLen = curSaidLen;
+    prevVoiceId = curVoiceId;
+
+    if (G.L && G.L.four && !ch39FourNoted) {
+      noteEvent('ch39_four');
+    }
+
+    // 3. 实时监测留人劲 / 吃醋 / 消气 / 回落
+    if (core.pendingNoHoldAt > 0 && now >= core.pendingNoHoldAt) {
+      core.pendingNoHoldAt = -999;
+      if ((G.loop || 0) === core.pendingNoRound && me.p) {
+        const moved = Math.hypot(me.p.x - core.pendingNoX, me.p.z - core.pendingNoZ);
+        if (moved > 2.2) {
+          core.hold = -20; // 过 6 秒如果玩家真走开再摔到 -20（假装不在乎、赌气赶人）
+        }
+      }
+    }
+
+    const spd = me.v ? Math.hypot(me.v.x, me.v.z) : 0;
+    if (stillCooldown > 0) stillCooldown = Math.max(0, stillCooldown - step);
+    if (lookBackCooldown > 0) lookBackCooldown = Math.max(0, lookBackCooldown - step);
+    if (happyOffCooldown > 0) happyOffCooldown = Math.max(0, happyOffCooldown - step);
+
+    if (me.on && !G.hold && !G.done && spd < .15 && !me.air) {
+      stillT += step;
+      if (stillT >= 10 && stillCooldown <= 0) {
+        stillCooldown = 30;
+        noteEvent('still_10');
+      }
+      if (core.state === '高兴' && stillT >= 8) {
+        core.fav = Math.min(core.fav, 16);
+        core.happyTimer = core.happyDur;
+      }
+    } else {
+      stillT = 0;
+    }
+
+    if (G.stage === 'hall' && me.p && !G.route && !G.hold && !G.done) {
+      const Ln = (X.H && X.H.Ln) || 50;
+      const dx = me.p.x - prevHallX;
+      const dz = me.p.z - prevHallZ;
+      const stepDist = Math.hypot(dx, dz);
+      prevHallX = me.p.x;
+      prevHallZ = me.p.z;
+
+      // 赌气时踩正中路走满 20 米消气（忽略单帧瞬移）
+      if (core.state === '赌气' && !core.sulkCalmed && Math.abs(me.p.x) < 1.15 && stepDist > 0 && stepDist < 2.0) {
+        centerWalkDist += stepDist;
+        if (centerWalkDist >= 20) {
+          noteEvent('center_walk_20');
+        }
+      } else if (Math.abs(me.p.x) >= 1.4) {
+        centerWalkDist = 0;
+      }
+
+      // 高兴过头往侧墙偏出去，迅速掉回平时
+      if (core.state === '高兴' && Math.abs(me.p.x) > 2.4 && happyOffCooldown <= 0) {
+        happyOffCooldown = 8;
+        core.fav = Math.min(core.fav, 18);
+        core.happyTimer = core.happyDur;
+      }
+
+      // 主走廊回头看“前面的章节”后门
+      if (X.H && X.H.back && Math.cos(me.yaw || 0) < -.55 && me.p.z > -12) {
+        lookBackT += step;
+        if (lookBackT >= 1.4 && lookBackCooldown <= 0) {
+          lookBackCooldown = 25;
+          noteEvent('look_back_door');
+        }
+      } else {
+        lookBackT = 0;
+      }
+
+      // 靠近红门却突然停步不进
+      if (hesitateDoneRound !== (G.loop || 0) && X.H && X.H.door && me.p.z < -Ln + 5.0 && me.p.z > -Ln - .2) {
+        if (spd < .15 || (me.v && me.v.z > .3)) {
+          hesitateT += step;
+          if (hesitateT >= 2.2) {
+            hesitateDoneRound = G.loop || 0;
+            noteEvent('hesitate_red_door');
+          }
+        } else {
+          hesitateT = 0;
+        }
+      }
+
+      // 一轮走得太快、不到 25 秒就想冲去结束
+      if (fastDoneRound !== (G.loop || 0) && me.p.z < -Ln + 6.5 && now - hallEnterT < 25) {
+        fastDoneRound = G.loop || 0;
+        noteEvent('fast_round');
+      }
+
+      // 在主走廊光顾着踢小月球超过 15 秒
+      const mb = findMoonBall();
+      if (mb && me.p.z > -Ln + 10) {
+        if ((mb.kick || -9) > moonLastKickSeen) {
+          moonLastKickSeen = mb.kick;
+          moonKickCount++;
+        }
+        const nearMoon = Math.hypot(me.p.x - mb.x, me.p.z - mb.z) < 4.4 || (now - (mb.kick || -9) < 3.0);
+        if (nearMoon) {
+          moonPlayT += step;
+          if (moonPlayT >= 15 && !moonJealousFired) {
+            moonJealousFired = true;
+            triggerJealous('moon', true);
+          }
+        }
+      }
+    }
+
+    // 4. 情绪时间推进、离开第三者消气、fav 保持与缓退
+    if (core.switchLock > 0) core.switchLock = Math.max(0, core.switchLock - step);
+    if (core.favHoldTimer > 0) core.favHoldTimer = Math.max(0, core.favHoldTimer - step);
+
+    core.stateTimer += step;
+    if (core.state === '心虚') {
+      core.guiltyTimer += step;
+      if (core.guiltyObj && !isLookingAt(core.guiltyObj.x, core.guiltyObj.y, core.guiltyObj.z, 16, .60)) {
+        core.guiltyAwayT += step;
+      } else if (!core.guiltyObj) {
+        core.guiltyAwayT += step * .5;
+      } else {
+        core.guiltyAwayT = 0;
+      }
+    } else if (core.state === '怕你走') {
+      core.clingTimer += step;
+      if (spd < .2 && Math.cos(me.yaw || 0) < -.35) {
+        core.clingBackT += step;
+      } else {
+        core.clingBackT = 0;
+      }
+    } else if (core.state === '吃醋') {
+      core.jealousTimer += step;
+      const mb = core.jealousSrc === 'moon' ? findMoonBall() : null;
+      const touching = mb && Math.hypot(me.p.x - mb.x, me.p.z - mb.z) < 3.5;
+      if (!touching && !(G.stage === 'chapter' && G.chapter === 39)) {
+        core.jealousAwayT += step;
+      } else {
+        core.jealousAwayT = 0;
+      }
+    } else if (core.state === '赌气') {
+      core.sulkTimer += step;
+      core.sulkQuietT += step;
+      // 不哄他照样往前走且不再顶嘴时，过 15 秒后每秒回升 0.6
+      if (core.sulkQuietT >= 15 && core.fav < 10) {
+        core.fav = Math.min(10, core.fav + .6 * step);
+      }
+    } else if (core.state === '高兴') {
+      core.happyTimer += step;
+    }
+
+    // 平时每秒往 10 慢慢回靠 0.35（处在高/低值保持期内先不退）
+    if (core.state !== '赌气' && core.favHoldTimer <= 0 && Math.abs(core.fav - 10) > .01) {
+      const dir = core.fav > 10 ? -1 : 1;
+      const delta = .35 * step;
+      if (Math.abs(core.fav - 10) <= delta) core.fav = 10;
+      else core.fav += dir * delta;
+    }
+
+    evaluateMood(false);
+
+    // 5. 运行主走廊 6 件小事 + 2 个“不”
+    stepHallMischief(step);
+
+    // 6. TEST 模式下将判定用数值露在 G.mood 上方便测试（全程零分配）
+    if (TEST) {
+      if (!moodApi.vars) moodApi.vars = {};
+      const v = moodApi.vars;
+      v.fav = +core.fav.toFixed(2);
+      v.hold = +core.hold.toFixed(2);
+      v.state = core.state;
+      v.en = core.en;
+      v.rate = core.rate;
+      v.sulkStyle = core.sulkStyle;
+      v.stateTimer = +core.stateTimer.toFixed(2);
+      v.stateDur = core.stateDur;
+      v.switchLock = +core.switchLock.toFixed(2);
+      v.favHoldTimer = +core.favHoldTimer.toFixed(2);
+      v.actCooldown = +Math.max(0, 25 - (now - core.lastActT)).toFixed(2);
+      v.activeAct = core.activeAct;
+      v.doorSlideCount = core.doorSlideCount;
+      v.doorSlideTotalDist = +core.doorSlideTotalDist.toFixed(2);
+      v.quietFor = +quietFor.toFixed(2);
+      v.stillT = +stillT.toFixed(2);
+      v.lookBackT = +lookBackT.toFixed(2);
+      v.hesitateT = +hesitateT.toFixed(2);
+      v.moonPlayT = +moonPlayT.toFixed(2);
+      v.moonKickCount = moonKickCount;
+      v.centerWalkDist = +centerWalkDist.toFixed(2);
+      v.no1Timer = +no1Timer.toFixed(2);
+      v.hallDoneThisRound = hallDoneThisRound;
+      v.acts = acts;
+      debugLedgerKeys.length = 0;
+      for (let i = 0; i < ledger.length; i++) {
+        if (ledger[i]) debugLedgerKeys.push(ledger[i].key);
+      }
+      v.ledgerKeys = debugLedgerKeys;
+    }
+  };
+
+  return { watch };
+};
+
+/*
+===============================================================================
+一、需要别处文件配合的可选增强钩子（未改任何别的文件，缺失时本文件绝不报错）
+===============================================================================
+1. game.js 第 29 行 speak(id) —— 支持“心虚(1.25x) / 赌气快念(1.35x)”真实音频与语音语速：
+   在 `A.src = VO[id].s; A.play().catch(() => 0);` 前加：
+     const rt = (G.mood && G.mood.rate) || 1; A.playbackRate = rt; if (rt > 1) V.d /= rt;
+   并在 else if (window.speechSynthesis...) 分支中把 `u.rate = 1.0;` 改为：
+     u.rate = (G.mood && G.mood.rate) || 1.0; if (u.rate > 1) V.d /= u.rate;
+   （缺失时不报错，G.mood.rate 仍会正常切换并露在 G.mood 上。）
+
+2. game.js 第 81 行 watch() 与第 171 行 sim(dt) —— 允许在主走廊安全起跳而不被 jumpRoute 劫持（可选）：
+   若希望玩家在主走廊起跳抓小事 4（够灯）/ 小事 9（同上原地蹦两下）/ 小事 11（跳顶小月球）时不立刻切走跳高上月球，
+   可在第 81 行 `if (G.jumps > 0)` 前加 `!(G.mood && G.mood.suppressJump)`（目前本文件已完全兼容不改 game.js：
+   用“抬头/低头盯住 + 点击/点触”作为主触发，电脑与手机无需起跳也能 100% 抓到）。
+
+3. chapters.js 第 33 行 & 第 43 行 / loose.js 第 65 行 —— 与 sulk.js / 全流程联动：
+   本文件已提供 G.mood.note(...) 与 G.mood.dueLedger(...)；其中第 39 章、40 章与 5 星房可通过监听 G.said 自动捕捉大部分事件，
+   若需 41 章单次摸猫精确记数，可在 game.js 第 127 行 taller() 每次命中猫船长时加一行：
+     if (G.mood) G.mood.note('cat_pet');
+
+===============================================================================
+二、每件小事与“不”怎么触发（实操步骤）
+===============================================================================
+1. 小事 1：偷把红门往后挪三米 (tm1 / tm2)
+   - 前置：进入主走廊且 hold >= 35 或处于“怕你走”（例如：站定不动超过 10 秒 + 回头看“前面的章节”后门 + 切出标签页 4 秒回来，或跑太快前冲）。
+   - 触发：正朝红门（-Z）走近到距红门 6~12 米（z 在 -38 ~ -44），盯着前方红门，门框会轻震并贴地往后滑退 3 米，0.5 秒后响起 tm1。
+   - 逮到：按住 Shift 快跑追进拖痕里，或停步盯住门底 1.1 秒，或点击地面拖痕，红门弹回半米并进入“心虚”，0.5 秒后响起 tm2。
+
+2. 小事 4：嘴上说随你便，手里把灯关了 (tm7 / tm8)
+   - 前置：在主走廊处于“赌气”（fav <= -15，例如上一轮五星房给了 1 星，或刚做过“不”）。
+   - 触发：等待当前主线台词落音且距上件小事满 25 秒，前方四排吊顶灯会从远到近连灭，0.5 秒后响起 tm7。
+   - 逮到：抬头盯住熄灭的灯条 1.4 秒，或直接点击/触屏点中灰掉的灯条，那排灯偷亮 1 秒照见吊顶微晃后灭回，进入“心虚”，0.5 秒后响起 tm8。
+
+3. 小事 5：把“4380”牌偷偷歪过来挡路 (tm9 / tm10)
+   - 前置：处于“怕你走”或 hold >= 26，或靠近侧墙（|x| > 1.8）准备绕过牌子。
+   - 触发：站在入口侧朝前看着 4380 牌（z > -3），牌子悄没声往中轴线滑出 1.2 米并留出两条灰拖痕，0.5 秒后响起 tm9。
+   - 逮到：贴着侧面硬绕过去（走到牌子后方紧贴侧边），或连点两下牌子/拖痕，牌子退回半米且数字多跳一天，0.5 秒后响起 tm10。
+
+4. 小事 6：把地上滚过来的苹果偷偷踢进墙角藏起来 (tm11 / tm12)
+   - 前置：39 章留了超过 4 个苹果带回主走廊（L.apples >= 6 或处于“吃醋”）。
+   - 触发：朝前方视野内的一颗苹果走近到 0.75~5.5 米内，苹果自动横滑进最近侧墙踢脚线阴影后并竖起小灰板，0.5 秒后响起 tm11。
+   - 逮到：走过去撞翻小灰板（或点击小灰板、或拿小月球砸过去）；第一次会再躲一次，第二次彻底撞翻灰板把苹果弹出来，0.5 秒后响起 tm12。
+
+5. 小事 11：偷偷把低重力小月球用白线拽向吊顶 (tm21 / tm22)
+   - 前置：跳上过月亮带回小月球，且在主走廊踢/陪小月球超过 12 秒或踢 3 次以上（或处于“吃醋”）。
+   - 触发：离小月球 1.2~12 米且正看着它，头顶吊顶垂下白细线将小月球缓缓拽离地面升到 2.15 米，0.5 秒后响起 tm21。
+   - 逮到：抬头死盯白线 1.1 秒，或直接点击/点触白线或月球，白线瞬间缩回吊顶、月球砸回地面，0.5 秒后响起 tm22。
+
+6. 小事 9（主走廊那半）：犯懒，地板铺到一半改成细线贴“同上” (tm17 / tm18)
+   - 前置：处于“赌气”或 fav <= 0（或第二轮起 fav < 18）。
+   - 触发：走到主走廊后半段前（z 在 -21.5 ~ -28）正朝前方地面看，前方 z = -28 ~ -42 的四块地毯缩成细边线、露出光底灰与“同上”标签，0.5 秒后响起 tm17。
+   - 逮到：走到“同上”位置低头看它满 1.1 秒，或直接点击/点触“同上”标签，空底灰下顶出两块没对齐的灰块（一块高出 4 厘米），0.5 秒后响起 tm18。
+
+7. “不”第 1 个：门开了，你不进去 (no1 / no2)
+   - 前置：走到主走廊尽头触发红门自动打开（H.doorOpen === true）。
+   - 触发：不迈进去，停在门外 1.5~5 米内后退或转身背对敞开的红门站/走；满 2 秒响起 no1 劝诱，满 5 秒后红门“砰”地甩上留窄缝、0.5 秒后响起 no2，左侧灰墙随后往外让出 3.4 米宽侧廊新地面（走近或点击红门仍可随时再推开进五星房）。
+
+8. “不”第 4 个：把多余苹果踢回后门还回去 (no7 / no8)
+   - 前置：39 章带回多余苹果（G.L.apples >= 5）。
+   - 触发：把一颗苹果踢/推向身后的“前面的章节”后门（进入 z > 0.4 时响起 no7 挽留）；滚进后门底缝（z > 4.48, |x| < 1.15）后苹果消失且 L.apples 减 1，后门头顶两盏灯熄灭，0.5 秒后响起 no8。
+
+===============================================================================
+三、我没把握的地方
+===============================================================================
+1. game.js 语速钩子未加时的时间估算：
+   因为不修改 game.js，本文件无法直接修改私有音频对象 `A.playbackRate` 或 `SpeechSynthesisUtterance.rate`。
+   目前只在 `G.mood.rate` 上切出 `1.25 / 1.35`，需按注释一第 1 条在 game.js 加上两行后，真实语音和音效才会跟着变快。
+2. 主走廊“跳跃”被 game.js 第 81 行立即抢走进入 jumpRoute() 的冲突：
+   只要在主走廊按下空格或手机右屏跳起导致 G.jumps > 0，game.js 下一帧就会立刻切入跳高上月球流程。
+   虽然我已给小事 4、9、11 全部加上“抬头/低头盯住 + 点击/点触”免跳替代方式来保证电脑和手机都能稳定触发，
+   但若玩家在未到“同上”之前本来就想靠“原地蹦两下”来抓小事 9，在没有注释一第 2 条保护的情况下仍会先被送上月球。
+3. “不”第 1 个（no1_door）后若玩家继续回到主走廊别处触发 after.js 的左墙白洞（dgWord === 'wall'）：
+   虽然本文件的 `baseHallClamp` 已兼容了 after.js 在 z = -12.5 处的左墙白洞区间，但若未来 game.js 修改了主走廊宽度（HX=6）或 4380 牌碰撞算法，这里的等价 clamp 边界需要同步调整。
+*/
+
 // 错拍节拍器（mt）—— 玩法插件模块
 // 接口：window.PLAY_mt = K => ({ run: function* () {...}, when: L => 布尔 })
 //
@@ -21386,6 +23954,2047 @@ window.PLAY_stay = K => {
   return { run: play, when };
 };
 
+// 旁白脾气 · 房间内私心小事（2, 3, 7, 8, 10, 12）与说“不”时刻（2, 3, 5）
+// 接口：window.PLAY_sulk = K => ({ watch: dt => {} })
+// 脾气核心通过 G.mood.add(名字, 数)、G.mood.note(旧账名)、G.mood.is(情绪名) 接入；缺失时安全跳过，绝不报错。
+
+window.PLAY_sulk = K => {
+  if (!K || !K.G || !K.me || !K.T3) {
+    return { watch: () => {} };
+  }
+
+  const { T3, M, C, box, door, label, tile, tone, FX, me, run, tween, say, busy, G, home, X } = K;
+  const V3 = T3.Vector3;
+  const V2 = T3.Vector2;
+  const TEST = typeof location !== 'undefined' && /[?&]test/.test(location.search);
+  const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const mem = () => G.L || (G.L = {});
+
+  // 允许使用的场景集合（仅房间及相邻走廊接口；小镇、白纸章、四个结局 end_*、alone、bye、玩法一律停手）
+  const ACTIVE_STAGES = { hall: 1, room: 1, pages: 1, chapter: 1, sixteen: 1 };
+  const isForbiddenStage = s => (
+    !s ||
+    s === 'town' ||
+    s === 'paper' ||
+    s === 'margin' ||
+    s === 'void' ||
+    s === 'alone' ||
+    s === 'bye' ||
+    s.indexOf('end_') === 0
+  );
+  const MINOR_COOLDOWN = 25;
+  const RE_CH39_N = /^ch39n/;
+  const RE_CH39_REASON = /^ch39(n4|p)/;
+
+  const hasSaidMatch = re => {
+    const arr = G.said;
+    if (!arr || !arr.length) return false;
+    for (let i = 0; i < arr.length; i++) {
+      if (re.test(arr[i])) return true;
+    }
+    return false;
+  };
+
+  let fadeEl = null;
+  let bigEl = null;
+
+  // 共享材质集合（永不释放 K.M 里的材质）
+  const sharedMats = new Set();
+  if (M) {
+    for (const k in M) {
+      if (M[k]) sharedMats.add(M[k]);
+    }
+  }
+
+  // ---- G.mood 安全桥接（与 mood.js 共享冷却、独占锁、旧账与一次触发记录；缺失时安全降级）
+  const localDone = Object.create(null);
+  const isActDone = id => {
+    if (!id) return false;
+    if (localDone[id]) return true;
+    try {
+      if (G.mood && typeof G.mood.isDone === 'function') return !!G.mood.isDone(id);
+    } catch (e) {}
+    return false;
+  };
+  const markActDone = id => {
+    if (!id) return;
+    localDone[id] = 1;
+    try {
+      if (G.mood && typeof G.mood.markDone === 'function') G.mood.markDone(id);
+    } catch (e) {}
+  };
+  const clearLocalDone = () => {
+    for (const k in localDone) delete localDone[k];
+  };
+
+  const moodAdd = (name, delta) => {
+    try {
+      if (G.mood && typeof G.mood.add === 'function') G.mood.add(name, delta);
+    } catch (e) {}
+  };
+  const moodNote = (key, detail) => {
+    try {
+      if (G.mood && typeof G.mood.note === 'function') G.mood.note(key, detail);
+    } catch (e) {}
+  };
+  const moodIs = (name, fallback = false) => {
+    try {
+      if (G.mood && typeof G.mood.is === 'function') return !!G.mood.is(name);
+    } catch (e) {}
+    return fallback;
+  };
+  const moodCaught = (tag, x, y, z) => {
+    if (G.mood && typeof G.mood.note === 'function') {
+      try {
+        G.mood.note('caught', { tag, pos: { x: x || 0, y: y || 0, z: z || 0 } });
+        return;
+      } catch (e) {}
+    }
+    moodAdd('fav', -10);
+    moodNote('caught_act');
+  };
+  const moodNo = (key, fallbackFav = -30) => {
+    if (G.mood && typeof G.mood.note === 'function') {
+      try {
+        G.mood.note('no', key);
+        return true;
+      } catch (e) {}
+    }
+    moodAdd('fav', fallbackFav);
+    moodAdd('hold', 20);
+    moodNote('said_no');
+    return false;
+  };
+
+  // ---- 查找台词是否存在（仅使用 temper.txt / story.txt 中的编号）
+  const hasLine = id => {
+    if (!id) return false;
+    if (X && X.L && X.L[id]) return true;
+    if (typeof window !== 'undefined' && window.LINES && window.LINES[id]) return true;
+    return false;
+  };
+
+  // ---- 预分配每帧只读探测向量（禁止在 watch(dt) 内每帧 new 对象）
+  const tmpCamDir = new V3();
+  const tmpToTarget = new V3();
+  const tmpTargetWorld = new V3();
+  const tmpWorldPos = new V3();
+
+  // ---- 场景资源管理与彻底清理
+  let sessionId = 0;
+  let activeW = null;
+  let activeStage = '';
+  let lastGT = G.T || 0;
+  let lastMinorT = -999;
+  let quietFor = 0;
+  let prevBusy = false;
+  let localActiveAct = '';
+
+  const ownObjs = [];   // [{ o, parent }]
+  const ownGeos = [];
+  const ownMats = [];
+  const ownTexs = [];
+  const ownHits = [];
+  const animList = [];  // 场景内活跃动画更新函数
+  const restoreHooks = [];
+  const talkQueue = []; // [{ id, at, stage, world, gap, onSay }]
+  let talkRunner = false;
+  let savedHemiIntensity = null;
+  let savedSunIntensity = null;
+  let customClampSet = false;
+  let residualAppliedW = null;
+
+  const trackGeo = g => { if (g && ownGeos.indexOf(g) < 0) ownGeos.push(g); return g; };
+  const trackMat = m => { if (m && !sharedMats.has(m) && ownMats.indexOf(m) < 0) ownMats.push(m); return m; };
+  const trackTex = t => { if (t && ownTexs.indexOf(t) < 0) ownTexs.push(t); return t; };
+
+  const trackTree = root => {
+    if (!root || typeof root.traverse !== 'function') return root;
+    root.traverse(o => {
+      if (o.geometry && (!o.userData || !o.userData.keep)) trackGeo(o.geometry);
+      if (o.material) {
+        if (Array.isArray(o.material)) {
+          for (let i = 0; i < o.material.length; i++) {
+            const m = o.material[i];
+            if (m && !sharedMats.has(m)) {
+              if (m.map) trackTex(m.map);
+              trackMat(m);
+            }
+          }
+        } else if (!sharedMats.has(o.material)) {
+          if (o.material.map) trackTex(o.material.map);
+          trackMat(o.material);
+        }
+      }
+    });
+    return root;
+  };
+
+  const addObj = (o, parent, skipTrack) => {
+    const p = parent || (X && X.W);
+    if (p) p.add(o);
+    ownObjs.push({ o, parent: p });
+    if (!skipTrack) trackTree(o);
+    return o;
+  };
+
+  const addHit = (o, r, fn) => {
+    if (!o) return;
+    const mySid = sessionId;
+    const myW = X ? X.W : null;
+    const wrapped = () => {
+      if (mySid !== sessionId || (X && X.W !== myW) || shouldStop()) return;
+      fn && fn();
+    };
+    if (X && typeof X.hit === 'function') X.hit(o, r, wrapped);
+    else if (typeof K.hit === 'function') K.hit(o, r, wrapped);
+    ownHits.push(o);
+  };
+
+  const removeHit = o => {
+    if (!o) return;
+    if (X && typeof X.unhit === 'function') X.unhit(o);
+    const idx = ownHits.indexOf(o);
+    if (idx >= 0) ownHits.splice(idx, 1);
+  };
+
+  // 安全补间：离场、clearWorld 或进入禁手舞台时自动停机
+  const safeTween = (dur, fn, ease, end) => {
+    const mySid = sessionId;
+    const myW = X ? X.W : null;
+    return tween(dur, k => {
+      if (mySid !== sessionId || (X && X.W !== myW) || shouldStop()) return;
+      fn && fn(k);
+    }, ease, () => {
+      if (mySid !== sessionId || (X && X.W !== myW) || shouldStop()) return;
+      end && end();
+    });
+  };
+
+  // 共享互斥锁：与 mood.js 保证同一时刻最多一件小动作
+  const beginMinor = tag => {
+    if (!tag) return false;
+    if (G.mood && typeof G.mood.beginAct === 'function') {
+      try {
+        if (!G.mood.beginAct(tag, 'sulk')) return false;
+      } catch (e) {}
+    } else if (localActiveAct && localActiveAct !== tag) {
+      return false;
+    }
+    localActiveAct = tag;
+    lastMinorT = G.T || 0;
+    return true;
+  };
+
+  const endMinor = tag => {
+    if (G.mood && typeof G.mood.endAct === 'function') {
+      try {
+        G.mood.endAct(tag || null, 'sulk');
+      } catch (e) {}
+    }
+    if (!tag || localActiveAct === tag) localActiveAct = '';
+  };
+
+  const isHoldingAct = () => {
+    if (localActiveAct) return true;
+    return !!(G.mood && G.mood.activeOwner === 'sulk');
+  };
+
+  // ---- 状态重置（跨场景清零，一轮内记忆放在 G.L / roundFlags）
+  const round = {
+    star6Seen: false,
+    star6Caught: false,
+    star6Refused: false,
+    chairTurned: false,
+    chairCaught: false,
+    chairRefused: false,
+    backNarrowed: false,
+    backCaught: false,
+    cardFlipped: false,
+    cardCaught: false,
+    plateTag: false,
+    plateTagCaught: false,
+    plateRefused: false,
+    goldDoor: false,
+    goldCaught: false
+  };
+
+  // 场景局部状态（每次进出场景清零）
+  const st = {
+    // 公共
+    exiting: false,
+    // room（小事 2 + 不 #2）
+    roomInitedW: null,
+    roomDoneThisVisit: false,
+    roomRatedAt: -99,
+    roomRatingVal: 0,
+    star6Group: null,
+    star6Mesh: null,
+    star6Note: null,
+    star6DarkBg: null,
+    star6T: 0,
+    star6Phase: 0, // 0未出 1已滑出 2被盯缩回一半 3已坠地拒收
+    starLookT: 0,
+    starNo3Said: false,
+    starShakeCount: 0,
+    starShakeLastDir: 0,
+    starShakeRefYaw: 0,
+    starShakeActive: false,
+    roomEscapeOpen: false,
+    roomHoldReleaseAt: -99,
+    praiseDashApplied: false,
+    // ch40（小事 3 + 不 #3）
+    ch40InitedW: null,
+    ch40Seat: null,
+    ch40IdleT: 0,
+    ch40Phase: 0, // 0初始 1已转面墙 2被逮到转90°
+    ch40TurnedAt: -99,
+    ch40No5Said: false,
+    ch40NoT: 0,
+    ch40Door: null,
+    ch40DoorOpen: false,
+    ch40HoldReleaseAt: -99,
+    // hall 后门（小事 7）
+    hallInitedW: null,
+    hallFromSea: false,
+    backWasLooking: false,
+    backLookCount: 0,
+    backPhase: 0, // 0未缩 1已收窄贴纸条 2已拍飞纸条弹开
+    backSlip: null,
+    backPlaque: null,
+    backPlaqueY0: 2.68,
+    backSlipFall: false,
+    backSlipVelY: 0,
+    backBumps: 0,
+    // ch39（小事 8）
+    ch39InitedW: null,
+    ch39Him: null,
+    ch39Card: null,
+    ch39BlankFace: null,
+    ch39Phase: 0, // 0正面4 1翻到空白带横线 2已弹回4
+    ch39LookT: 0,
+    ch39Moved: false,
+    // pages（小事 10 + 不 #5）
+    pagesInitedW: null,
+    pagesTagPhase: 0, // 0未贴 1已贴红好 2已被点掉
+    pagesTagPlate: null,
+    pagesTagGroup: null,
+    pagesStarPlate: null,
+    pagesStarMesh: null,
+    pagesTagLookT: 0,
+    pagesNo9Said: false,
+    pagesNoLookT: 0,
+    pagesNo10Done: false,
+    pagesBypassPaid: false,
+    // sixteen（小事 12）
+    sixteenInitedW: null,
+    sixteenDoor: null,
+    sixteenDoorIdx: -1,
+    sixteenStrip: null,
+    sixteenPhase: 0, // 0未刷金 1已刷金 2已褪回白漆
+    sixteenBackT: 0,
+    sixteenLookT: 0
+  };
+
+  // TEST 下挂在 G.mood.sulk 的零分配只读调试视图
+  const testDebug = {
+    stage: '',
+    coolLeft: 0,
+    quietFor: 0,
+    starLook: 0,
+    starShake: 0,
+    ch40Idle: 0,
+    ch40No: 0,
+    backLooks: 0,
+    cardLook: 0,
+    plateLook: 0,
+    goldBack: 0,
+    doneMask: 0
+  };
+
+  const resetLocalState = () => {
+    st.exiting = false;
+    st.roomInitedW = null;
+    st.roomDoneThisVisit = false;
+    st.roomRatedAt = -99;
+    st.roomRatingVal = 0;
+    st.star6Group = null;
+    st.star6Mesh = null;
+    st.star6Note = null;
+    st.star6DarkBg = null;
+    st.star6T = 0;
+    st.star6Phase = 0;
+    st.starLookT = 0;
+    st.starNo3Said = false;
+    st.starShakeCount = 0;
+    st.starShakeLastDir = 0;
+    st.starShakeRefYaw = 0;
+    st.starShakeActive = false;
+    st.roomEscapeOpen = false;
+    st.no10At = 0;
+    st.roomHoldReleaseAt = -99;
+    st.praiseDashApplied = false;
+
+    st.ch40InitedW = null;
+    st.ch40Seat = null;
+    st.ch40IdleT = 0;
+    st.ch40Phase = 0;
+    st.ch40TurnedAt = -99;
+    st.ch40No5Said = false;
+    st.ch40NoT = 0;
+    st.ch40Door = null;
+    st.ch40DoorOpen = false;
+    st.ch40HoldReleaseAt = -99;
+
+    st.hallInitedW = null;
+    st.hallFromSea = false;
+    st.backWasLooking = false;
+    st.backLookCount = 0;
+    st.backPhase = 0;
+    st.backSlip = null;
+    st.backPlaque = null;
+    st.backSlipFall = false;
+    st.backSlipVelY = 0;
+    st.backBumps = 0;
+
+    st.ch39InitedW = null;
+    st.ch39Him = null;
+    st.ch39Card = null;
+    st.ch39BlankFace = null;
+    st.ch39Phase = 0;
+    st.ch39LookT = 0;
+    st.ch39Moved = false;
+
+    st.pagesInitedW = null;
+    st.pagesTagPhase = 0;
+    st.pagesTagPlate = null;
+    st.pagesTagGroup = null;
+    st.pagesStarPlate = null;
+    st.pagesStarMesh = null;
+    st.pagesTagLookT = 0;
+    st.pagesNo9Said = false;
+    st.pagesNoLookT = 0;
+    st.pagesNo10Done = false;
+    st.pagesBypassPaid = false;
+
+    st.sixteenInitedW = null;
+    st.sixteenDoor = null;
+    st.sixteenDoorIdx = -1;
+    st.sixteenStrip = null;
+    st.sixteenPhase = 0;
+    st.sixteenBackT = 0;
+    st.sixteenLookT = 0;
+  };
+
+  // ---- 安全判断：是否必须立刻停手并收拾干净
+  const inBeenPlay = () => {
+    const L = G.L;
+    if (!L || !L.been) return false;
+    for (const k in L.been) {
+      if (L.been[k]) return true;
+    }
+    return false;
+  };
+
+  const inSubMiniGame = () => {
+    const L = G.L;
+    if (!L) return false;
+    if (G.stage === 'chapter' && G.chapter === 40 && L.push && L.push.up) return true;
+    if (G.stage === 'room' && L.praised && X && X.H && X.H.stars && X.H.stars.done) return true;
+    if (G.stage === 'pages' && L.in) return true;
+    return false;
+  };
+
+  const isFading = () => {
+    if (!fadeEl && typeof document !== 'undefined') fadeEl = document.querySelector('#fade');
+    if (!fadeEl) return false;
+    return parseFloat(fadeEl.style.opacity || '0') > 0.08;
+  };
+
+  const isBigShowing = () => {
+    if (!bigEl && typeof document !== 'undefined') bigEl = document.querySelector('#big');
+    return !!(bigEl && bigEl.classList && bigEl.classList.contains('on'));
+  };
+
+  const shouldStop = () => {
+    if (isForbiddenStage(G.stage)) return true;
+    if (G.hold || G.done || G.quiet) return true;
+    if (!ACTIVE_STAGES[G.stage]) return true;
+    if (inBeenPlay()) return true;
+    if (inSubMiniGame()) return true;
+    if (G.stage === 'hall' && G.route) return true;
+    return false;
+  };
+
+  // 安全默认房间/走廊边界（仅在同世界撤回自定义缺口边界时恢复，绝不设 X.clamp(null) 导致穿墙）
+  const fallbackRoomHallClamp = p => {
+    const H = X && X.H;
+    if (!H || !H.solid) return null;
+    const HX = 6, r = 0.32, e = H.Ln || 50, inDoor = Math.abs(p.x) < 0.42;
+    let hit = null;
+    if (p.z > -e + 0.02) {
+      if (p.x > HX - r) { p.x = HX - r; hit = 'E'; }
+      if (p.x < -HX + r) { p.x = -HX + r; hit = 'W'; }
+      if (p.z > 5 - r) { p.z = 5 - r; hit = 'S'; }
+      if (p.z < -e + r && !(H.doorOpen && inDoor)) {
+        p.z = -e + r;
+        hit = Math.abs(p.x) < 0.75 ? 'D' : 'N';
+      }
+      if (H.board) {
+        const b = H.board.position, x = p.x - b.x, z = p.z - b.z, q = Math.hypot(x, z * 1.6);
+        if (q < 0.8 && Math.hypot(x, z) > 0.001) {
+          p.x = clamp(b.x + x / q * 0.8, -HX + r, HX - r);
+          p.z = clamp(b.z + z / q * 0.8, -e + r, 5 - r);
+        }
+      }
+    } else {
+      if (p.z > -e - 0.5) p.x = clamp(p.x, -0.42, 0.42);
+      else {
+        p.x = clamp(p.x, -2.9, 2.9);
+        if (p.z > -e - 0.8 && !(H.doorOpen && inDoor)) p.z = -e - 0.8;
+      }
+      p.z = Math.max(p.z, -e - 5.2);
+    }
+    return hit;
+  };
+
+  // worldChanged === true 表示 clearWorld() 已销毁旧世界并新建了 X.W：
+  // 此时严禁再碰新世界的 X.hemi / X.sun / X.clamp / X.unhit，只放掉全部旧物件引用与自建 GPU 资源。
+  const cleanupScene = (worldChanged = false) => {
+    sessionId++;
+    endMinor(null);
+    animList.length = 0;
+    talkQueue.length = 0;
+    talkRunner = false;
+    residualAppliedW = null;
+
+    if (!worldChanged) {
+      for (let i = restoreHooks.length - 1; i >= 0; i--) {
+        try { restoreHooks[i](); } catch (e) {}
+      }
+      for (let i = ownHits.length - 1; i >= 0; i--) {
+        if (X && typeof X.unhit === 'function') {
+          try { X.unhit(ownHits[i]); } catch (e) {}
+        }
+      }
+      for (let i = ownObjs.length - 1; i >= 0; i--) {
+        const it = ownObjs[i];
+        if (it.o && it.o.parent) it.o.parent.remove(it.o);
+      }
+      // 仅在同一世界撤回时还原灯光与边界钩子
+      if (savedHemiIntensity !== null && X && X.hemi) {
+        X.hemi.intensity = savedHemiIntensity;
+      }
+      if (savedSunIntensity !== null && X && typeof X.sun === 'function' && X.DAY) {
+        X.sun(X.DAY, savedSunIntensity);
+      }
+      if (customClampSet && X && typeof X.clamp === 'function' && (G.stage === 'room' || G.stage === 'hall')) {
+        X.clamp(fallbackRoomHallClamp);
+      }
+    }
+    restoreHooks.length = 0;
+    ownHits.length = 0;
+    ownObjs.length = 0;
+    savedHemiIntensity = null;
+    savedSunIntensity = null;
+    customClampSet = false;
+
+    for (let i = 0; i < ownGeos.length; i++) {
+      try { ownGeos[i].dispose(); } catch (e) {}
+    }
+    ownGeos.length = 0;
+
+    for (let i = 0; i < ownMats.length; i++) {
+      try { ownMats[i].dispose(); } catch (e) {}
+    }
+    ownMats.length = 0;
+
+    for (let i = 0; i < ownTexs.length; i++) {
+      try { ownTexs[i].dispose(); } catch (e) {}
+    }
+    ownTexs.length = 0;
+
+    if (G.L) {
+      G.L.sulkRoomHold = 0;
+      G.L.sulkCh40No = 0;
+      G.L.sulkCh40T = 0;
+    }
+
+    resetLocalState();
+    activeW = X ? X.W : null;
+    activeStage = G.stage || '';
+  };
+
+  // ---- 不抢主线、不打断正在说的话：优先走 G.mood.talk 统一串行队列，缺失时本地串行降级
+  const canSpeakNow = () => {
+    if (shouldStop()) return false;
+    if (busy()) return false;
+    if (isFading() || isBigShowing()) return false;
+    // 至少安静 1.05s，避开主线 say(id, 0.35~0.8) 的句间换气
+    if (quietFor < 1.05) return false;
+    if (G.stage === 'hall' && G.said && G.said.length && !G.said.includes('a3') && G.loop === 0 && G.T < 14) return false;
+    if (G.stage === 'pages' && G.once && !G.once.c1) return false;
+    if (G.stage === 'pages' && st.no10At && G.said && !G.said.includes('e12') && G.T - st.no10At < 14) return false; // 先让 e12 道完谢
+    if (G.stage === 'sixteen') {
+      if (G.said && !G.said.includes('q5')) return false;
+      if (G.said && G.said.includes('m5') && !G.said.includes('m8')) return false;
+    }
+    if (G.stage === 'chapter' && G.chapter === 39) {
+      const hasD = G.said && G.said.includes('ch39d');
+      const hasN = hasSaidMatch(RE_CH39_N);
+      if (!hasD && !hasN && G.T < 18) return false;
+    }
+    return true;
+  };
+
+  const scheduleSay = (id, delay = 0.5, gap = 0.35, onSpoken) => {
+    if (!hasLine(id) || shouldStop()) return;
+    const mySid = sessionId;
+    const myW = X ? X.W : null;
+    const myStage = G.stage;
+    if (G.mood && typeof G.mood.talk === 'function') {
+      G.mood.talk(
+        id,
+        delay,
+        gap,
+        () => {
+          if (mySid === sessionId && (!X || X.W === myW) && G.stage === myStage) {
+            onSpoken && onSpoken();
+          }
+        },
+        () => mySid === sessionId && (!X || X.W === myW) && G.stage === myStage && canSpeakNow()
+      );
+      return;
+    }
+    // 兜底：当 mood.js 未加载时使用本地串行队列
+    for (let i = 0; i < talkQueue.length; i++) {
+      if (talkQueue[i].id === id) return;
+    }
+    talkQueue.push({
+      id,
+      at: (G.T || 0) + delay,
+      stage: myStage,
+      world: myW,
+      gap,
+      onSpoken
+    });
+    if (talkRunner) return;
+    talkRunner = true;
+    run(function* () {
+      try {
+        while (mySid === sessionId && talkQueue.length) {
+          const item = talkQueue[0];
+          if ((G.T || 0) < item.at) { yield 0; continue; }
+          if (item.stage !== G.stage || (X && X.W !== item.world) || shouldStop()) {
+            talkQueue.shift();
+            continue;
+          }
+          if (!canSpeakNow()) { yield 0; continue; }
+          talkQueue.shift();
+          if (typeof say === 'function') {
+            item.onSpoken && item.onSpoken();
+            yield* say(item.id, item.gap);
+          }
+        }
+      } finally {
+        if (mySid === sessionId) talkRunner = false;
+      }
+    });
+  };
+
+  // ---- 视线判定助手（零分配，判断玩家眼睛是否能看见目标点）
+  let lastAimDist = 0;
+  let lastAimDot = 0;
+  const measureAim = (wx, wy, wz) => {
+    if (X && X.cam) {
+      X.cam.getWorldDirection(tmpCamDir);
+      tmpToTarget.set(wx - X.cam.position.x, wy - X.cam.position.y, wz - X.cam.position.z);
+    } else {
+      const cy = Math.cos(me.yaw), sy = Math.sin(me.yaw), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch);
+      tmpCamDir.set(-sy * cp, sp, -cy * cp);
+      tmpToTarget.set(wx - me.p.x, wy - (me.p.y + (me.eye || 1.62)), wz - me.p.z);
+    }
+    lastAimDist = tmpToTarget.length();
+    if (lastAimDist < 0.001) {
+      lastAimDot = 1;
+    } else {
+      tmpToTarget.divideScalar(lastAimDist);
+      lastAimDot = tmpCamDir.dot(tmpToTarget);
+    }
+  };
+
+  const canMinorFire = () => {
+    if (shouldStop() || isFading() || isBigShowing()) return false;
+    if (G.mood && typeof G.mood.canMischief === 'function') {
+      try { return !!G.mood.canMischief(); } catch (e) {}
+    }
+    if (localActiveAct) return false;
+    return (G.T - lastMinorT) >= MINOR_COOLDOWN;
+  };
+
+  // ============================================================================
+  // 1. 五星房 room：小事 2（多点第 6 颗星）+ 不 #2（拒绝第 6 颗星）
+  // ============================================================================
+  const buildStar6Geometry = () => {
+    // 尽量复用宿主 star() 形状；若已有星星直接借用其几何体参数再创建独立几何体以便安全释放
+    const r = 0.34;
+    const s = new T3.Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI / 5 + Math.PI / 2;
+      const q = i % 2 ? r * 0.46 : r;
+      if (i) s.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+      else s.moveTo(Math.cos(a) * q, Math.sin(a) * q);
+    }
+    return new T3.ExtrudeGeometry(s, {
+      depth: 0.07,
+      bevelEnabled: true,
+      bevelSize: 0.022,
+      bevelThickness: 0.022,
+      bevelSegments: 3
+    });
+  };
+
+  const initRoom = () => {
+    if (!X || !X.W || !X.H || !X.H.room) return;
+    st.roomInitedW = X.W;
+    const L = mem();
+
+    // 若以前触发过小事 2，这轮五星房墙上多一个淡灰星星压痕（x=+2.72, y=1.45）
+    if (L.sulkStarDent) {
+      const dentGeo = trackGeo(buildStar6Geometry());
+      const dent = new T3.Mesh(dentGeo, M.dim);
+      dent.scale.set(0.76, 0.76, 0.06);
+      dent.rotation.z = 0.14;
+      dent.position.set(2.72, 1.45, -6.085);
+      addObj(dent, X.H.room);
+    }
+  };
+
+  const openRoomCornerGap = () => {
+    if (st.roomEscapeOpen || !X || !X.H || !X.H.room) return;
+    st.roomEscapeOpen = true;
+    const rm = X.H.room;
+    const rz = X.H.rz || 0;
+
+    // 找出 room 右侧白墙（local x ≈ +3.4），改成后角让开 1.65 米缺口
+    let rightWall = null;
+    for (let i = 0; i < rm.children.length; i++) {
+      const o = rm.children[i];
+      if (o && o.isMesh && o.material === M.white && o.position.x > 3.0) {
+        rightWall = o;
+        break;
+      }
+    }
+    if (rightWall) {
+      rightWall.visible = false;
+      restoreHooks.push(() => { if (rightWall) rightWall.visible = true; });
+      // 前段保留（z 从 0 到 -4.45），后角 z ∈ [-4.45, -6.2] 退开留出口
+      const frontSeg = box(0.2, 3.4, 4.45, M.white, 3.4, 1.7, -2.225);
+      addObj(frontSeg, rm);
+    }
+
+    // 缺口外用 K.tile 铺一段能走出去的地面条（离开时随 ownGeos 销毁）
+    const gapFloor = box(2.6, 0.1, 2.2, M.path, 4.5, -0.045, -5.3);
+    if (typeof tile === 'function') tile(gapFloor, 2.6, 2.2);
+    gapFloor.castShadow = false;
+    addObj(gapFloor, rm);
+
+    // 缺口处极弱暗色提示缝
+    const gapDarkMat = trackMat(new T3.MeshBasicMaterial({ color: 0x1e1d1a }));
+    const gapEdge = new T3.Mesh(trackGeo(new T3.PlaneGeometry(0.14, 3.4)), gapDarkMat);
+    gapEdge.position.set(3.42, 1.7, -4.45);
+    gapEdge.rotation.y = Math.PI / 2;
+    addObj(gapEdge, rm);
+
+    // 放宽边界，让玩家能沿右下角缺口平滑逃出五星房（若走回主走廊也按完整走廊边界约束，绝不穿墙或卡角）
+    if (typeof X.clamp === 'function') {
+      customClampSet = true;
+      const e = X.H.Ln || 50;
+      X.clamp(p => {
+        if (!X.H || !X.H.solid) return null;
+        if (p.z > -e + 0.02) {
+          return fallbackRoomHallClamp(p);
+        }
+        if (p.z > -e - 0.5) {
+          p.x = clamp(p.x, -0.42, 0.42);
+        } else {
+          const inGap = p.z < rz - 4.35 && p.z > rz - 6.1;
+          if (inGap) {
+            p.x = clamp(p.x, -2.9, 5.2);
+            if (p.x > 2.92) p.z = clamp(p.z, rz - 5.8, rz - 4.68);
+          } else {
+            p.x = clamp(p.x, -2.9, 2.9);
+          }
+          if (p.z > -e - 0.8 && !(X.H.doorOpen && Math.abs(p.x) < 0.42)) p.z = -e - 0.8;
+        }
+        p.z = Math.max(p.z, rz - 5.8);
+        return null;
+      });
+    }
+  };
+
+  const triggerNo2RefuseStar6 = () => {
+    if (st.star6Phase >= 3 || !st.star6Mesh || isActDone('no2_star6')) return;
+    st.star6Phase = 3;
+    round.star6Refused = true;
+    markActDone('no2_star6');
+    endMinor('tm2_star6');
+    const L = mem();
+    L.sulkStarDent = 1;
+    removeHit(st.star6Mesh);
+
+    const starMesh = st.star6Mesh;
+    const noteMesh = st.star6Note;
+    starMesh.material = M.dim;
+    if (st.star6DarkBg) st.star6DarkBg.visible = true;
+
+    const y0 = starMesh.position.y;
+    const z0 = starMesh.position.z;
+    const rz0 = starMesh.rotation.z;
+    if (FX && FX.creak) FX.creak();
+    safeTween(0.45, k => {
+      starMesh.position.y = lerp(y0, 0.14, k * k);
+      starMesh.position.z = lerp(z0, z0 + 0.55, k);
+      starMesh.rotation.x = -Math.PI / 2 * k;
+      starMesh.rotation.z = rz0 + 0.7 * k;
+      if (noteMesh) {
+        noteMesh.position.y = lerp(1.02, 0.03, k * k);
+        noteMesh.rotation.x = -Math.PI / 2 * k;
+      }
+    }, x => x, () => {
+      if (FX && FX.thud) FX.thud();
+      me.shake = Math.max(me.shake || 0, 0.06);
+    });
+
+    openRoomCornerGap();
+    // 统一交由 mood.js note('no', 'star6') 处理 fav/hold/旧账与 6 秒后摔回，避免重复扣值
+    const handled = moodNo('star6', -35);
+    if (!handled) {
+      moodNote('cut_star');
+      const mySid = sessionId;
+      const myW = X ? X.W : null;
+      run(function* () {
+        const t0 = G.T;
+        while (mySid === sessionId && (!X || X.W === myW) && G.stage === 'room' && !shouldStop()) {
+          yield 0;
+          if (G.T - t0 > 6.0 && (me.p.x > 1.2 || Math.cos(me.yaw) < 0.2)) {
+            moodAdd('hold', -40);
+            break;
+          }
+          if (G.T - t0 > 12.0) break;
+        }
+      });
+    }
+
+    scheduleSay('no4', 0.5, 0.4);
+  };
+
+  const catchStar6 = () => {
+    if (st.star6Phase !== 1 || !st.star6Mesh) return;
+    st.star6Phase = 2;
+    round.star6Caught = true;
+    endMinor('tm2_star6');
+
+    const m = st.star6Mesh;
+    const z0 = m.position.z;
+    if (st.star6DarkBg) st.star6DarkBg.visible = true;
+    if (FX && FX.tick) FX.tick();
+    safeTween(0.35, k => {
+      m.position.z = lerp(z0, -6.16, k);
+    });
+
+    moodCaught('tm2_star6', 2.72, 1.45, (X.H && X.H.rz ? X.H.rz : 0) - 6.05);
+    scheduleSay('tm4', 0.5, 0.35, () => {
+      if (!st.starNo3Said && st.star6Phase === 2) {
+        st.starNo3Said = true;
+        scheduleSay('no3', 0.4, 0.35);
+      }
+    });
+  };
+
+  const spawnStar6 = () => {
+    if (!X || !X.H || !X.H.room || st.star6Phase !== 0 || isActDone('tm2_star6')) return;
+    if (!beginMinor('tm2_star6')) return;
+    st.star6Phase = 1;
+    st.star6T = G.T;
+    round.star6Seen = true;
+    markActDone('tm2_star6');
+    const L = mem();
+    L.sulkStarDent = 1;
+    L.sulkRoomHold = 1;
+    st.roomHoldReleaseAt = G.T + 5.5;
+
+    const rm = X.H.room;
+    const g = new T3.Group();
+    addObj(g, rm, true);
+    st.star6Group = g;
+
+    // 背后暗灰底（被缩回墙里一半时露出来）
+    const darkBgMat = trackMat(new T3.MeshBasicMaterial({ color: 0x2e2c29 }));
+    const darkBg = new T3.Mesh(trackGeo(buildStar6Geometry()), darkBgMat); darkBg.scale.set(0.8, 0.8, 0.02); darkBg.rotation.z = 0.14;
+    darkBg.position.set(2.72, 1.45, -6.09);
+    darkBg.visible = false;
+    g.add(darkBg);
+    st.star6DarkBg = darkBg;
+
+    // 第 6 颗金星：缩小 0.78 倍、略歪 0.14 弧度
+    const starGeo = trackGeo(buildStar6Geometry());
+    const starMesh = new T3.Mesh(starGeo, M.star);
+    starMesh.scale.setScalar(0.78);
+    starMesh.rotation.z = 0.14;
+    starMesh.position.set(2.72, 1.45, -6.28);
+    starMesh.castShadow = true;
+    g.add(starMesh);
+    st.star6Mesh = starMesh;
+
+    // 旁边小纸条“6”
+    const note = label([['6', 0.52, 0.72, C ? C.ink : '#2b2a28', 700]], 0.34, 0.34, { bg: '#f4f0e6' });
+    note.position.set(2.72, 1.02, -6.24);
+    note.rotation.z = -0.06;
+    trackTree(note);
+    g.add(note);
+    st.star6Note = note;
+
+    if (FX && FX.ding) FX.ding();
+    safeTween(0.45, k => {
+      starMesh.position.z = lerp(-6.28, -6.05, k);
+      note.position.z = lerp(-6.24, -6.04, k);
+    });
+
+    // 点中它：第一次缩回墙里一半并说 tm4；再点（或已被看破后再点）直接扣暗坠地触发 不 #2
+    addHit(starMesh, 6.5, () => {
+      if (st.star6Phase === 1) {
+        catchStar6();
+        st.roomHoldReleaseAt = Math.max(st.roomHoldReleaseAt, G.T + 7.5);
+      } else if (st.star6Phase === 2) {
+        triggerNo2RefuseStar6();
+        st.roomHoldReleaseAt = Math.max(st.roomHoldReleaseAt, G.T + 14.0);
+      }
+    });
+
+    // 动作先开始，半秒后他才开口
+    scheduleSay('tm3', 0.5, 0.35);
+  };
+
+  const watchRoom = step => {
+    if (G.stage !== 'room' || !X || !X.H || !X.H.room) return;
+    if (st.roomInitedW !== X.W) initRoom();
+
+    // 小事 8 留痕：praise 砖块生成后给灰砖“4”添上歪横线
+    if (!st.praiseDashApplied && mem().sulkCardFlipped && mem().praised && X.W) {
+      for (let i = 0; i < X.W.children.length; i++) {
+        const g = X.W.children[i];
+        if (!g || !g.isGroup || g === X.H.room) continue;
+        for (let j = 0; j < g.children.length; j++) {
+          const c = g.children[j];
+          if (c && c.isMesh && c.material === M.dim && c.geometry && c.geometry.parameters && Math.abs(c.geometry.parameters.width - 0.58) < 0.05) {
+            const dash = box(0.32, 0.032, 0.02, M.dark, 0, 0.02, 0.068);
+            dash.rotation.z = 0.12;
+            addObj(dash, g);
+            st.praiseDashApplied = true;
+            break;
+          }
+        }
+        if (st.praiseDashApplied) break;
+      }
+    }
+
+    const stars = X.H.stars;
+    if (!stars || !stars.length) return;
+
+    // 监测刚刚是否给出了 4 或 5 星
+    if (stars.done && st.roomRatedAt < 0) {
+      st.roomRatedAt = G.T;
+      let lit = 0;
+      for (let i = 0; i < stars.length; i++) {
+        if (stars[i] && stars[i].material === M.star) lit++;
+      }
+      // game.js rated(4) 会瞬间把 5 颗都亮成 M.star，结合 G.said 区分
+      const lastSaid = G.said && G.said.length ? G.said[G.said.length - 1] : '';
+      if (lastSaid === 's4' || lastSaid === 's5' || lit >= 4) {
+        st.roomRatingVal = lastSaid === 's4' ? 4 : 5;
+      } else {
+        st.roomRatingVal = 3;
+      }
+      // 打分的话还没说完，先把人留住，等说完再冒第 6 颗星，不然这几句永远插不上嘴
+      if (st.roomRatingVal === 5 && st.star6Phase === 0 && !st.roomDoneThisVisit && !isActDone('tm2_star6') && !(G.PLAY.rush && G.PLAY.rush.on()) && !moodIs('赌气') && !moodIs('吃醋') && (!G.mood || G.T - G.mood.lastActT >= 25)) {
+        mem().sulkRoomHold = 1;
+        st.roomHoldReleaseAt = G.T + 26;
+      }
+    }
+
+    // 触发小事 2：给完 4 或 5 星，玩家视线还能看见星墙（准备转身或正看墙），且满足冷却与高兴/非赌气条件
+    if (
+      st.star6Phase === 0 &&
+      !st.roomDoneThisVisit &&
+      st.roomRatingVal >= 4 &&
+      G.L && G.L.sulkGate && !busy() &&
+      canMinorFire() &&
+      !moodIs('赌气') &&
+      !moodIs('吃醋') &&
+      (moodIs('高兴', true) || st.roomRatingVal === 5)
+    ) {
+      const rz = X.H.rz || 0;
+      measureAim(2.72, 1.45, rz - 6.05);
+      // 玩家看得见墙面右侧区域时动作先开始
+      if (lastAimDot > 0.25) {
+        st.roomDoneThisVisit = true;
+        spawnStar6();
+      }
+    }
+
+    // 第 6 颗星出来后的盯视 / 摇头拒收判定
+    if (st.star6Phase === 1 || st.star6Phase === 2) {
+      const rz = X.H.rz || 0;
+      measureAim(2.72, 1.45, rz - 6.05);
+      const lookingAtStar6 = lastAimDot > 0.90 && lastAimDist < 7.2;
+
+      if (st.star6Phase === 1) {
+        if (lookingAtStar6) {
+          st.starLookT += step;
+          st.roomHoldReleaseAt = Math.max(st.roomHoldReleaseAt, G.T + 5.0);
+          if (st.starLookT >= 1.0) {
+            catchStar6();
+          }
+        } else {
+          st.starLookT = Math.max(0, st.starLookT - step * 0.5);
+        }
+      }
+
+      // 盯着第 6 颗星方向左右摇头晃视角两次 -> 触发 不 #2
+      if (lastAimDot > 0.65 && lastAimDist < 7.5) {
+        if (!st.starShakeActive) {
+          st.starShakeActive = true;
+          st.starShakeRefYaw = me.yaw;
+          st.starShakeLastDir = 0;
+          st.starShakeCount = 0;
+          if (!st.starNo3Said && st.star6Phase === 1 && G.T - st.star6T > 1.8 && !busy()) {
+            st.starNo3Said = true;
+            scheduleSay('no3', 0.2, 0.35);
+          }
+        } else {
+          const dy = angDiff(me.yaw, st.starShakeRefYaw);
+          const dir = dy > 0.16 ? 1 : dy < -0.16 ? -1 : 0;
+          if (dir !== 0 && dir !== st.starShakeLastDir) {
+            if (st.starShakeLastDir !== 0) st.starShakeCount++;
+            st.starShakeLastDir = dir;
+            st.starShakeRefYaw = me.yaw;
+            st.roomHoldReleaseAt = Math.max(st.roomHoldReleaseAt, G.T + 6.0);
+            if (st.starShakeCount >= 2) {
+              triggerNo2RefuseStar6();
+              st.roomHoldReleaseAt = Math.max(st.roomHoldReleaseAt, G.T + 14.0);
+            }
+          }
+        }
+      } else {
+        st.starShakeActive = false;
+      }
+    }
+
+    // 走出“不 #2”打开的右下角缺口 -> 离开五星房
+    if (st.roomEscapeOpen && !st.exiting && me.p.x > 3.35 && me.p.z < (X.H.rz || 0) - 4.3) {
+      st.exiting = true;
+      if (G.L) G.L.sulkRoomHold = 0;
+      if (X && typeof X.next === 'function') run(X.next());
+      else if (typeof home === 'function') run(home(0));
+      return;
+    }
+
+    // 顺从离开保护：若超过等待时限未继续互动，释放 sulkRoomHold 与独占锁，绝不卡住主流程
+    if (G.L && G.L.sulkRoomHold && busy() && st.star6Phase > 0) st.roomHoldReleaseAt = Math.max(st.roomHoldReleaseAt, G.T + 2.4); // 话没说完不放人
+    if (G.L && G.L.sulkRoomHold && st.roomHoldReleaseAt > 0 && G.T >= st.roomHoldReleaseAt) {
+      G.L.sulkRoomHold = 0;
+      endMinor('tm2_star6');
+    }
+  };
+
+  // ============================================================================
+  // 2. 第 40 章 ch40：小事 3（椅子转去面墙）+ 不 #3（不坐椅子、站背后/背对）
+  // ============================================================================
+  const findCh40Seat = () => {
+    if (!X || !X.W) return null;
+    const ch = X.W.children;
+    for (let i = 0; i < ch.length; i++) {
+      const g = ch[i];
+      if (!g || !g.isGroup) continue;
+      if (Math.hypot(g.position.x, g.position.z + 5.2) < 0.6 && g.children.length >= 6) {
+        return g;
+      }
+    }
+    return null;
+  };
+
+  const turnCh40SeatToWall = (speakLineId, onCaughtCheck) => {
+    const seat = st.ch40Seat;
+    if (!seat || st.ch40Phase >= 1) return false;
+    if (speakLineId) {
+      if (isActDone('tm3_chair')) return false;
+      if (!beginMinor('tm3_chair')) return false;
+      markActDone('tm3_chair');
+    }
+    st.ch40Phase = 1;
+    st.ch40TurnedAt = G.T;
+    round.chairTurned = true;
+    mem().sulkChairTurned = 1;
+
+    // 地面半圈细刮痕（零贴图，仅用 box，原地旋转绝不堵门也不推人）
+    const scratchG = new T3.Group();
+    scratchG.position.set(0, 0.008, -5.2);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 5) * Math.PI;
+      const seg = box(0.035, 0.006, 0.14, M.trim, Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24, scratchG);
+      seg.rotation.y = -a;
+      seg.castShadow = false;
+    }
+    addObj(scratchG, X.W);
+
+    const r0 = seat.rotation.y;
+    if (FX && FX.creak) FX.creak();
+    safeTween(1.4, k => {
+      if (st.ch40Phase === 1) seat.rotation.y = lerp(r0, 0, k);
+    });
+
+    if (speakLineId) scheduleSay(speakLineId, 0.5, 0.35);
+    if (onCaughtCheck) onCaughtCheck();
+    return true;
+  };
+
+  const openCh40ExitDoor = () => {
+    if (st.ch40Door || !X || !X.W) return;
+    const d = door(1.15, 2.25, 'THE END');
+    d.position.set(0, 0, 1.98);
+    d.rotation.y = Math.PI;
+    d.scale.setScalar(0.01);
+    addObj(d, X.W);
+    st.ch40Door = d;
+
+    const matFloor = box(1.8, 0.03, 1.6, M.path, 0, 0.01, 1.25);
+    if (typeof tile === 'function') tile(matFloor, 1.8, 1.6);
+    matFloor.castShadow = false;
+    addObj(matFloor, X.W);
+
+    if (FX && FX.pop) FX.pop();
+    safeTween(0.5, k => { d.scale.setScalar(Math.max(0.01, k)); }, X && X.back);
+    d.open(-1.75, 0.9);
+    st.ch40DoorOpen = true;
+  };
+
+  const initCh40 = () => {
+    st.ch40InitedW = X ? X.W : null;
+    st.ch40Seat = findCh40Seat();
+    const L = mem();
+    // 以后再提到：若之前转过椅子，再进 40 章时椅背直接朝前
+    if (st.ch40Seat && L.sulkChairTurned) {
+      st.ch40Seat.rotation.y = 0;
+      st.ch40Phase = 1;
+    }
+  };
+
+  const watchCh40 = step => {
+    if (G.stage !== 'chapter' || G.chapter !== 40 || !X || !X.W) return;
+    if (G.L && G.L.push && G.L.push.up) return; // 推椅子小游戏中不动手
+    if (st.ch40InitedW !== X.W) initCh40();
+
+    const seat = st.ch40Seat || (st.ch40Seat = findCh40Seat());
+    if (!seat) return;
+
+    // 已经坐下就不再触发惩罚
+    if (!me.on) return;
+
+    const distToSeat = Math.hypot(me.p.x, me.p.z + 5.2);
+    measureAim(0, 0.55, -5.2);
+    const canSeeChair = lastAimDot > 0.28 && lastAimDist < 9.5;
+    const staringChair = lastAimDot > 0.90 && lastAimDist < 5.5;
+
+    // 开场台词 ch40a 刚说完才开始计时
+    const ch40Ready = G.said && G.said.includes('ch40a') && !busy();
+
+    // 小事 3：带着 39 章/吃醋/赌气情绪进来，或磨蹭 6 秒不坐，在玩家看得见时把椅子转过去面墙
+    if (st.ch40Phase === 0 && !isActDone('tm3_chair') && ch40Ready && canSeeChair && canMinorFire()) {
+      st.ch40IdleT += step;
+      const grudge = !!(mem().four || moodIs('吃醋') || moodIs('赌气'));
+      if ((grudge && st.ch40IdleT >= 1.5) || st.ch40IdleT >= 6.0) {
+        turnCh40SeatToWall('tm5');
+      }
+    }
+
+    // 逮到小事 3：转身瞬间还在盯住看（1.5s 内），椅子不情愿转回 90° 斜对着你
+    if (st.ch40Phase === 1 && !round.chairCaught && !round.chairRefused && staringChair) {
+      if (G.T - st.ch40TurnedAt < 1.5) {
+        st.ch40Phase = 2;
+        round.chairCaught = true;
+        endMinor('tm3_chair');
+        const r0 = seat.rotation.y;
+        if (FX && FX.creak) FX.creak();
+        safeTween(0.6, k => {
+          seat.rotation.y = lerp(r0, Math.PI * 0.5, k);
+        });
+        moodCaught('tm3_chair', 0, 0.55, -5.2);
+        scheduleSay('tm6', 0.5, 0.35);
+      }
+    }
+
+    // 转身结束且超过抓包窗口后释放独占锁
+    if (st.ch40Phase === 1 && st.ch40TurnedAt > 0 && G.T - st.ch40TurnedAt >= 3.0) {
+      endMinor('tm3_chair');
+    }
+
+    // 不 #3：走近椅子却不坐（站在椅背后面，或背对椅子面向入口门站着）
+    const nearNotSit = distToSeat >= 0.78 && distToSeat < 3.6;
+    const behindChair = me.p.z < -5.78 && distToSeat < 3.6;
+    const facingOut = Math.cos(me.yaw) < -0.35 && distToSeat < 4.0;
+
+    if (!round.chairRefused && !isActDone('no3_chair') && ch40Ready) {
+      if (nearNotSit && !st.ch40No5Said && quietFor >= 0.9 && G.T - st.ch40TurnedAt > 2.5) {
+        st.ch40No5Said = true;
+        scheduleSay('no5', 0.1, 0.35);
+      }
+
+      if (G.L) G.L.sulkCh40T = st.ch40NoT; // 站到椅子背后等他低头时，这一章先别收场
+      if (behindChair || facingOut) {
+        st.ch40NoT += step;
+        if (st.ch40NoT >= 6.0) {
+          round.chairRefused = true;
+          markActDone('no3_chair');
+          endMinor('tm3_chair');
+          if (G.L) G.L.sulkCh40No = 1;
+          if (st.ch40Phase === 0) {
+            turnCh40SeatToWall(null);
+          }
+          openCh40ExitDoor();
+          const handled = moodNo('chair40', -28);
+          if (!handled) {
+            moodNote('skipped_chair');
+            const mySid = sessionId;
+            const myW = X ? X.W : null;
+            run(function* () {
+              const t0 = G.T;
+              while (mySid === sessionId && (!X || X.W === myW) && G.stage === 'chapter' && G.chapter === 40 && !shouldStop()) {
+                yield 0;
+                if (G.T - t0 > 6.0 && me.p.z > -2.5) {
+                  moodAdd('hold', -40);
+                  break;
+                }
+                if (G.T - t0 > 12.0) break;
+              }
+            });
+          }
+          scheduleSay('no6', 0.5, 0.4);
+        }
+      } else {
+        st.ch40NoT = Math.max(0, st.ch40NoT - step * 0.5);
+      }
+    }
+
+    // 走进提前敞开的出口门直接离开 40 章
+    if (st.ch40DoorOpen && !st.exiting && me.p.z > 1.25 && Math.abs(me.p.x) < 1.15) {
+      st.exiting = true;
+      if (typeof home === 'function') run(home(0));
+    }
+  };
+
+  // ============================================================================
+  // 3. 主走廊后门 H.back：小事 7（门锁窄 + 偷贴“装修中”）
+  // ============================================================================
+  const findBackPlaque = backDoor => {
+    if (!backDoor) return null;
+    for (let i = 0; i < backDoor.children.length; i++) {
+      const c = backDoor.children[i];
+      if (c && c.isMesh && c.position.y > 2.4 && c.material !== M.lamp) return c;
+    }
+    return null;
+  };
+
+  const triggerBackNarrow = () => {
+    if (!X || !X.H || !X.H.back || st.backPhase !== 0 || isActDone('tm7_back')) return;
+    if (!beginMinor('tm7_back')) return;
+    st.backPhase = 1;
+    round.backNarrowed = true;
+    markActDone('tm7_back');
+
+    const bd = X.H.back;
+    const plaque = st.backPlaque || (st.backPlaque = findBackPlaque(bd));
+    if (plaque) st.backPlaqueY0 = plaque.position.y;
+
+    const r0 = bd.leaf ? bd.leaf.rotation.y : -0.35;
+    restoreHooks.push(() => {
+      if (bd && bd.leaf) bd.leaf.rotation.y = r0;
+      if (plaque) {
+        plaque.position.y = st.backPlaqueY0;
+        plaque.rotation.z = 0;
+      }
+    });
+
+    if (FX && FX.creak) FX.creak();
+    safeTween(0.55, k => {
+      if (bd.leaf && st.backPhase === 1) bd.leaf.rotation.y = lerp(r0, -0.08, k);
+      if (plaque && st.backPhase === 1) {
+        plaque.position.y = lerp(st.backPlaqueY0, st.backPlaqueY0 - 0.04, k);
+        plaque.rotation.z = lerp(0, 0.06, k);
+      }
+    });
+
+    // 斜贴一张“装修中 / CLOSED”白纸条
+    const slip = label(
+      [['装修中', 0.38, 0.48, '#b2351f', 700], ['CLOSED', 0.78, 0.22, '#6d6860', 600]],
+      0.56, 0.26, { bg: '#faf7f0' }
+    );
+    slip.position.set(0.24, 2.34, 0.13);
+    slip.rotation.z = -0.11;
+    addObj(slip, bd);
+    st.backSlip = slip;
+
+    mem().sulkClosedNotice = 1;
+    moodAdd('hold', 8);
+
+    // 拍打/点击纸条或贴近后门顶开 -> 弹开并飘落
+    addHit(slip, 5.5, () => catchBackDoor());
+    addHit(bd, 4.5, () => catchBackDoor());
+
+    scheduleSay('tm13', 0.5, 0.35);
+  };
+
+  const catchBackDoor = () => {
+    if (st.backPhase !== 1 || !X || !X.H || !X.H.back) return;
+    st.backPhase = 2;
+    round.backCaught = true;
+    endMinor('tm7_back');
+    const bd = X.H.back;
+    removeHit(st.backSlip);
+    removeHit(bd);
+
+    if (FX && FX.bump) FX.bump();
+    const r0 = bd.leaf ? bd.leaf.rotation.y : -0.08;
+    safeTween(0.45, k => {
+      if (bd.leaf) bd.leaf.rotation.y = lerp(r0, -1.45, k);
+      if (st.backPlaque) st.backPlaque.rotation.z = lerp(0.06, 0, k);
+    }, X && X.back);
+
+    if (st.backSlip) {
+      st.backSlipFall = true;
+      st.backSlipVelY = 0.2;
+    }
+
+    moodCaught('tm7_back', 0, 1.4, 4.9);
+    scheduleSay('tm14', 0.5, 0.35);
+  };
+
+  const watchHallBack = step => {
+    if (G.stage !== 'hall' || !X || !X.H || !X.H.back || G.route) return;
+    if (st.hallInitedW !== X.W) {
+      st.hallInitedW = X.W;
+      st.hallFromSea = G.from === 'x1' || G.from === 'x2';
+      st.backBumps = G.bumps || 0;
+    }
+
+    // 统计回头看后门次数
+    measureAim(0, 1.4, 4.9);
+    const lookingBack = lastAimDot > 0.55 && me.p.z < 3.1;
+    if (lookingBack && !st.backWasLooking) {
+      st.backLookCount++;
+    }
+    st.backWasLooking = lookingBack;
+
+    // 小事 7：刚从海边/猫船长回来，或回头看了后门 2 次，且此时看得见后门
+    if (st.backPhase === 0 && !isActDone('tm7_back') && lookingBack && canMinorFire()) {
+      const triggerByLook = st.backLookCount >= 2;
+      const triggerByCat = st.hallFromSea && ((mem().cat || 0) >= 1 || moodIs('吃醋', true) || moodIs('怕你走', true));
+      if (triggerByLook || triggerByCat) {
+        triggerBackNarrow();
+      }
+    }
+
+    // 玩家已经往主走廊深处走远时释放独占锁，不耽误前头的小动作
+    if (st.backPhase === 1 && me.p.z < -12) {
+      endMinor('tm7_back');
+    }
+
+    // 纸条飘落动画（在 anim 之外直驱，零分配）
+    if (st.backSlipFall && st.backSlip) {
+      const sl = st.backSlip;
+      if (sl.position.y > 0.03) {
+        st.backSlipVelY -= 4.2 * step;
+        sl.position.y = Math.max(0.03, sl.position.y + st.backSlipVelY * step);
+        sl.position.z += 0.35 * step;
+        sl.position.x = 0.24 + Math.sin(G.T * 5.0) * 0.14;
+        sl.rotation.x = lerp(sl.rotation.x, -Math.PI / 2, Math.min(1, step * 5));
+        sl.rotation.z += step * 1.4;
+      } else {
+        st.backSlipFall = false;
+        sl.position.y = 0.025;
+      }
+    }
+
+    // 走近顶后门（在被 previously() 切走前或贴门时）触发逮住
+    if (st.backPhase === 1) {
+      const bumpsNow = G.bumps || 0;
+      const bumped = bumpsNow > st.backBumps;
+      st.backBumps = bumpsNow;
+      if (bumped || (me.p.z > 2.35 && Math.abs(me.p.x) < 1.35)) {
+        catchBackDoor();
+      }
+    }
+  };
+
+  // ============================================================================
+  // 4. 第 39 章 ch39：小事 8（“4”木牌翻成空白面扣过去）
+  // ============================================================================
+  const findCh39HimAndCard = () => {
+    if (!X || !X.W) return;
+    const ch = X.W.children;
+    for (let i = 0; i < ch.length; i++) {
+      const g = ch[i];
+      if (!g || !g.isGroup) continue;
+      if (Math.hypot(g.position.x - (-3.0), g.position.z - (-8.3)) < 0.5) {
+        st.ch39Him = g;
+        // 查找最右侧举着的 card 子组（x ≈ 0.56, y ≈ 1.18）
+        for (let j = 0; j < g.children.length; j++) {
+          const c = g.children[j];
+          if (c && c.isGroup && Math.abs(c.position.x - 0.56) < 0.2 && Math.abs(c.position.y - 1.18) < 0.2) {
+            st.ch39Card = c;
+            break;
+          }
+        }
+        break;
+      }
+    }
+  };
+
+  const isCh39Ending = () => {
+    if (!G.said) return false;
+    for (let i = Math.max(0, G.said.length - 8); i < G.said.length; i++) {
+      const s = G.said[i];
+      if (s === 'ch39v4' || s === 'ch39v2' || s === 'ch39w1' || s === 'ch39w2') return true;
+    }
+    return false;
+  };
+
+  const flipCardBlank = () => {
+    if (!st.ch39Card || st.ch39Phase !== 0 || isActDone('tm8_card')) return;
+    if (!beginMinor('tm8_card')) return;
+    st.ch39Phase = 1;
+    round.cardFlipped = true;
+    markActDone('tm8_card');
+    mem().sulkCardFlipped = 1;
+
+    const card = st.ch39Card;
+    // 在木牌背面贴一张空白+歪斜黑横线（比原 '4' 略前，盖住背面的 '4'）
+    const blank = label([['—', 0.52, 0.78, '#2b2927', 700]], 0.34, 0.28, { bg: '#f6f3ea' });
+    blank.position.set(0, 0.08, -0.025);
+    blank.rotation.y = Math.PI;
+    blank.rotation.z = 0.09;
+    addObj(blank, card);
+    st.ch39BlankFace = blank;
+
+    addHit(blank, 7.5, () => snapCardBack());
+
+    if (FX && FX.flip) FX.flip();
+    const r0 = card.rotation.y;
+    restoreHooks.push(() => { if (card) card.rotation.y = r0; });
+    safeTween(0.32, k => {
+      if (st.ch39Phase === 1) card.rotation.y = lerp(r0, r0 + Math.PI, k);
+    });
+
+    scheduleSay('tm15', 0.5, 0.35);
+  };
+
+  const snapCardBack = () => {
+    if (!st.ch39Card || st.ch39Phase !== 1) return;
+    st.ch39Phase = 2;
+    round.cardCaught = true;
+    endMinor('tm8_card');
+    if (st.ch39BlankFace) {
+      removeHit(st.ch39BlankFace);
+      st.ch39BlankFace.visible = false;
+    }
+    if (FX && FX.thud) FX.thud();
+    const card = st.ch39Card;
+    const r0 = card.rotation.y;
+    safeTween(0.26, k => {
+      card.rotation.y = lerp(r0, Math.PI, k);
+    }, X && X.back);
+
+    card.getWorldPosition(tmpWorldPos);
+    moodCaught('tm8_card', tmpWorldPos.x, tmpWorldPos.y + 0.08, tmpWorldPos.z);
+    scheduleSay('tm16', 0.5, 0.35);
+  };
+
+  const watchCh39 = step => {
+    if (G.stage !== 'chapter' || G.chapter !== 39 || !X || !X.W) return;
+    if (st.ch39InitedW !== X.W) {
+      st.ch39InitedW = X.W;
+      findCh39HimAndCard();
+    }
+    if (!st.ch39Card) findCh39HimAndCard();
+    if (!st.ch39Card) return;
+
+    if (isCh39Ending()) {
+      if (st.ch39Phase === 1) {
+        st.ch39Phase = 2;
+        endMinor('tm8_card');
+        if (st.ch39BlankFace) {
+          removeHit(st.ch39BlankFace);
+          st.ch39BlankFace.visible = false;
+        }
+        st.ch39Card.rotation.y = Math.PI;
+      }
+      return;
+    }
+
+    // 记录玩家是否扭头看过黑板或移动/按过按钮
+    measureAim(0, 2.55, -10.9);
+    if (lastAimDot > 0.72) st.ch39Moved = true;
+
+    // 读取木牌世界坐标，确保在玩家看得见时才翻牌
+    st.ch39Card.getWorldPosition(tmpWorldPos);
+    measureAim(tmpWorldPos.x, tmpWorldPos.y + 0.08, tmpWorldPos.z);
+    const canSeeCard = lastAimDot > 0.32 && lastAimDist < 10.5;
+    const staringCard = lastAimDot > 0.92 && lastAimDist < 6.8;
+
+    const L = mem();
+    const hasReason = !!(L.four || L.sulkCardFlipped || moodIs('吃醋') || moodIs('赌气') || hasSaidMatch(RE_CH39_REASON));
+
+    if (st.ch39Phase === 0 && !isActDone('tm8_card') && st.ch39Moved && canSeeCard && canMinorFire() && (hasReason || (!G.mood && G.said && G.said.includes('ch39d')))) {
+      flipCardBlank();
+    }
+
+    if (st.ch39Phase === 1) {
+      if (staringCard) {
+        st.ch39LookT += step;
+        if (st.ch39LookT >= 1.2) snapCardBack();
+      } else {
+        st.ch39LookT = Math.max(0, st.ch39LookT - step * 0.6);
+      }
+    }
+  };
+
+  // ============================================================================
+  // 5. 前面章节走廊 pages：小事 10（红色“好”字条）+ 不 #5（当面掀翻牌匾）
+  // ============================================================================
+  const initPages = () => {
+    st.pagesInitedW = X ? X.W : null;
+    const L = mem();
+
+    // 以后再提到（小事 7）：掉下来的“装修中”纸条歪贴在 41 章门框边
+    if (L.sulkClosedNotice && X && X.H && X.H.door) {
+      const slip = label(
+        [['装修中', 0.38, 0.48, '#b2351f', 700], ['CLOSED', 0.78, 0.22, '#6d6860', 600]],
+        0.52, 0.24, { bg: '#faf7f0' }
+      );
+      slip.position.set(0.64, 1.92, 0.12);
+      slip.rotation.z = -0.22;
+      addObj(slip, X.H.door);
+    }
+  };
+
+  const spawnPagesGoodTag = plate => {
+    if (!plate || !plate.l || !X || !X.W || st.pagesTagPhase !== 0 || isActDone('tm10_plate')) return;
+    if (!beginMinor('tm10_plate')) return;
+    st.pagesTagPhase = 1;
+    st.pagesTagPlate = plate;
+    round.plateTag = true;
+    markActDone('tm10_plate');
+    mem().sulkGoodTag = 1;
+
+    // 小红方块（box + label 写“好 / TOP”）贴在牌匾右下角，稍微靠走廊内侧 0.12m 以免点到背面大牌子
+    const tagG = new T3.Group();
+    const s = plate.s;
+    tagG.position.set(s * (6 - 0.14), 1.38, plate.z + s * 0.54);
+    tagG.rotation.y = -s * Math.PI / 2;
+    const redMat = trackMat(new T3.MeshStandardMaterial({ color: 0xc83b2b, roughness: 0.45 }));
+    box(0.28, 0.24, 0.05, redMat, 0, 0, 0, tagG);
+    const lbl = label([['好', 0.38, 0.52, '#fff8ea', 700], ['TOP', 0.78, 0.22, '#fff8ea', 600]], 0.25, 0.21, { bg: '#c83b2b' });
+    lbl.position.z = 0.028;
+    tagG.add(lbl);
+    tagG.scale.setScalar(0.01);
+    addObj(tagG, X.W);
+    st.pagesTagGroup = tagG;
+
+    if (FX && FX.pop) FX.pop();
+    safeTween(0.32, k => { tagG.scale.setScalar(Math.max(0.01, k)); }, X && X.back);
+
+    // 旁边的另一块空牌匾攀比翘起半颗歪金星
+    const plates = G.plates || [];
+    for (let i = 0; i < plates.length; i++) {
+      const q = plates[i];
+      if (q && q !== plate && q.k < 3) {
+        st.pagesStarPlate = q;
+        const hs = new T3.Mesh(trackGeo(buildStar6Geometry()), M.star);
+        hs.scale.setScalar(0.62);
+        hs.rotation.z = 0.26;
+        hs.position.set(q.s * (6 - 0.04), 2.34, q.z);
+        hs.rotation.y = -q.s * Math.PI / 2;
+        addObj(hs, X.W);
+        st.pagesStarMesh = hs;
+        break;
+      }
+    }
+
+    addHit(tagG, 4.5, () => dropPagesGoodTag());
+    scheduleSay('tm19', 0.5, 0.35);
+  };
+
+  const dropPagesGoodTag = () => {
+    if (st.pagesTagPhase !== 1 || !st.pagesTagGroup) return;
+    st.pagesTagPhase = 2;
+    round.plateTagCaught = true;
+    endMinor('tm10_plate');
+    const tagG = st.pagesTagGroup;
+    removeHit(tagG);
+
+    if (st.pagesStarMesh) st.pagesStarMesh.visible = false;
+    if (FX && FX.tick) FX.tick();
+
+    const p0x = tagG.position.x;
+    const p0y = tagG.position.y;
+    const p0z = tagG.position.z;
+    const s = st.pagesTagPlate ? st.pagesTagPlate.s : 1;
+    // “啪”地掉地上弹两下滚进墙角
+    safeTween(0.85, k => {
+      const y = k < 0.5
+        ? lerp(p0y, 0.12, (k / 0.5) ** 2)
+        : k < 0.78
+          ? 0.12 + Math.sin((k - 0.5) / 0.28 * Math.PI) * 0.24
+          : 0.12 + Math.sin((k - 0.78) / 0.22 * Math.PI) * 0.09;
+      tagG.position.set(lerp(p0x, s * 5.65, k), y, lerp(p0z, p0z + 0.65, k));
+      tagG.rotation.x = k * 3.8;
+      tagG.rotation.z = k * 2.1;
+    }, x => x, () => {
+      if (FX && FX.tick) FX.tick();
+    });
+
+    moodCaught('tm10_plate', p0x, p0y, p0z);
+    scheduleSay('tm20', 0.5, 0.35);
+  };
+
+  const triggerPagesNo10 = brokenPlate => {
+    if (st.pagesNo10Done || isActDone('no5_plate')) return;
+    st.pagesNo10Done = true;
+    round.plateRefused = true;
+    markActDone('no5_plate');
+    endMinor('tm10_plate');
+
+    // 周围几块牌匾全跟着歪掉装不在意
+    const plates = G.plates || [];
+    for (let i = 0; i < plates.length; i++) {
+      const q = plates[i];
+      if (!q || q === brokenPlate || !q.l || q.k >= 3) continue;
+      const sign = i % 2 ? 1 : -1;
+      const rz0 = q.l.rotation.z;
+      safeTween(0.45, k => {
+        q.l.rotation.z = lerp(rz0, sign * 0.26, k);
+      });
+    }
+
+    // “别指望我再给你举灯了”——略压暗走廊灯光（同世界退出时在 cleanupScene 恢复，跨 clearWorld 不触碰新世界）
+    if (X && X.hemi) {
+      if (savedHemiIntensity === null) savedHemiIntensity = X.hemi.intensity;
+      X.hemi.intensity = Math.min(X.hemi.intensity, 1.38);
+    }
+    if (X && typeof X.sun === 'function' && X.DAY) {
+      if (savedSunIntensity === null) savedSunIntensity = 1.15;
+      X.sun(X.DAY, 0.68);
+    }
+
+    moodNo('plate', -35);
+
+    // 先等 loose.js 的 e12 不被打断，半秒后说 no10
+    st.no10At = G.T;
+    scheduleSay('no10', 0.5, 0.4);
+  };
+
+  const watchPages = step => {
+    if (G.stage !== 'pages' || !X || !X.W) return;
+    if (st.pagesInitedW !== X.W) initPages();
+
+    const plates = G.plates || [];
+    if (!plates.length) return;
+
+    // 1) 检查是否刚有任意一块“待写”牌匾被玩家当面撞斜/掀翻露白纸（k === 3）
+    if (!st.pagesNo10Done && !isActDone('no5_plate')) {
+      for (let i = 0; i < plates.length; i++) {
+        if (plates[i] && plates[i].k === 3) {
+          triggerPagesNo10(plates[i]);
+          break;
+        }
+      }
+    }
+
+    // 若玩家已走远，释放小红条的独占锁
+    if (st.pagesTagPhase === 1 && st.pagesTagPlate && Math.abs(me.p.z - st.pagesTagPlate.z) > 8.0) {
+      endMinor('tm10_plate');
+    }
+
+    // 2) 查找当前玩家正对且靠近的“待写”牌匾
+    let aimPlate = null;
+    let aimDotBest = 0.84;
+    for (let i = 0; i < plates.length; i++) {
+      const p = plates[i];
+      if (!p || !p.l || p.k >= 3) continue;
+      measureAim(p.s * 5.95, 1.75, p.z);
+      if (lastAimDist < 4.8 && lastAimDot > aimDotBest) {
+        aimDotBest = lastAimDot;
+        aimPlate = p;
+      }
+    }
+
+    const spd = Math.hypot(me.v.x, me.v.z);
+    if (aimPlate && spd < 0.55) {
+      st.pagesTagLookT += step;
+      st.pagesNoLookT += step;
+
+      // 小事 10：在高兴/贪夸时盯看待写牌匾满 2 秒，角上弹出红色“好 / TOP”字条
+      if (
+        st.pagesTagPhase === 0 &&
+        !isActDone('tm10_plate') &&
+        aimPlate.k === 0 &&
+        st.pagesTagLookT >= 2.0 &&
+        canMinorFire() &&
+        !moodIs('赌气') &&
+        !moodIs('吃醋') &&
+        moodIs('高兴', true)
+      ) {
+        spawnPagesGoodTag(aimPlate);
+      }
+
+      // 不 #5：玩家正对“待写”牌匾停步（或已经拍斜 1/2 下）时低声求饶 no9
+      if (
+        !st.pagesNo9Said &&
+        !st.pagesNo10Done &&
+        !isActDone('no5_plate') &&
+        (st.pagesNoLookT >= 1.1 || aimPlate.k >= 1) &&
+        !(st.pagesTagPhase === 1) &&
+        G.once && G.once.c1 &&
+        !busy() &&
+        quietFor >= 0.9
+      ) {
+        st.pagesNo9Said = true;
+        scheduleSay('no9', 0.1, 0.35);
+      }
+    } else {
+      st.pagesTagLookT = Math.max(0, st.pagesTagLookT - step * 0.6);
+      st.pagesNoLookT = Math.max(0, st.pagesNoLookT - step * 0.6);
+    }
+
+    // 顺着做：全部牌匾未碰且绕开走正门到达尽头 41 章门前（通过 mood.note 去重）
+    if (!st.pagesBypassPaid && X.H && me.p.z < -X.H.Ln + 2.5) {
+      let anyTouched = false;
+      for (let i = 0; i < plates.length; i++) {
+        if (plates[i] && plates[i].k > 0) { anyTouched = true; break; }
+      }
+      if (!anyTouched) {
+        st.pagesBypassPaid = true;
+        if (G.mood && typeof G.mood.note === 'function') moodNote('avoid_plate');
+        else moodAdd('fav', 10);
+      }
+    }
+  };
+
+  // ============================================================================
+  // 6. 十六门圆厅 sixteen：小事 12（偏爱的那扇门刷成金框）
+  // ============================================================================
+  const findDoorFrameMeshes = d => {
+    const out = [];
+    if (!d) return out;
+    for (let i = 0; i < d.children.length; i++) {
+      const c = d.children[i];
+      if (c && c.isMesh && (c.material === M.frame || c.material === M.star) && c.geometry && c.geometry.parameters && c.geometry.parameters.height > 1.8 || (c && c.isMesh && (c.material === M.frame || c.material === M.star) && Math.abs(c.position.y - 2.3) < 0.15)) {
+        out.push(c);
+      }
+    }
+    return out;
+  };
+
+  const paintSixteenGoldDoor = (d, idx) => {
+    if (!d || st.sixteenPhase !== 0 || isActDone('tm12_gold')) return;
+    if (!beginMinor('tm12_gold')) return;
+    st.sixteenPhase = 1;
+    st.sixteenDoor = d;
+    st.sixteenDoorIdx = idx;
+    round.goldDoor = true;
+    markActDone('tm12_gold');
+
+    const frames = findDoorFrameMeshes(d);
+    for (let i = 0; i < frames.length; i++) frames[i].material = M.star;
+    restoreHooks.push(() => {
+      for (let i = 0; i < frames.length; i++) {
+        if (frames[i]) frames[i].material = M.frame;
+      }
+    });
+
+    // 门楣垂下一截小金条
+    const strip = box(0.11, 0.30, 0.04, M.star, 0.32, 2.12, 0.11);
+    strip.rotation.z = 0.08;
+    addObj(strip, d);
+    st.sixteenStrip = strip;
+
+    if (FX && FX.ding) FX.ding();
+    addHit(strip, 5.5, () => fadeSixteenGoldDoor());
+    scheduleSay('tm23', 0.5, 0.35);
+  };
+
+  const fadeSixteenGoldDoor = () => {
+    if (st.sixteenPhase !== 1 || !st.sixteenDoor) return;
+    st.sixteenPhase = 2;
+    round.goldCaught = true;
+    endMinor('tm12_gold');
+    mem().sulkGoldPaint = 1;
+
+    const d = st.sixteenDoor;
+    removeHit(st.sixteenStrip);
+    if (st.sixteenStrip) st.sixteenStrip.visible = false;
+
+    const frames = findDoorFrameMeshes(d);
+    for (let i = 0; i < frames.length; i++) frames[i].material = M.frame;
+
+    // 地上掉下几颗极小金色方块屑（不反向关门，避免与宿主 sixteen 的 d.open 动画打架）
+    const flecks = [];
+    const offsets = [[-0.28, -0.35], [-0.10, -0.48], [0.08, -0.30], [0.24, -0.44], [0.36, -0.26]];
+    for (let i = 0; i < offsets.length; i++) {
+      const f = box(0.045, 0.03, 0.045, M.star, offsets[i][0], 1.8 - i * 0.25, 0.18 + offsets[i][1] * 0.4);
+      addObj(f, d);
+      flecks.push({ m: f, y0: f.position.y, tx: offsets[i][0] * 1.4, tz: 0.22 - offsets[i][1] * 0.5 });
+    }
+    safeTween(0.55, k => {
+      for (let i = 0; i < flecks.length; i++) {
+        const fl = flecks[i];
+        fl.m.position.y = lerp(fl.y0, 0.015, k * k);
+        fl.m.position.x = lerp(fl.m.position.x, fl.tx, k * 0.3);
+        fl.m.position.z = lerp(fl.m.position.z, fl.tz, k * 0.3);
+      }
+    });
+
+    if (FX && FX.tick) FX.tick();
+    d.getWorldPosition(tmpWorldPos);
+    moodCaught('tm12_gold', tmpWorldPos.x, 1.3, tmpWorldPos.z);
+    scheduleSay('tm24', 0.5, 0.35);
+  };
+
+  const watchSixteen = step => {
+    if (G.stage !== 'sixteen' || !X || !X.W || !G.ds || G.ds.length < 16) return;
+    if (st.sixteenInitedW !== X.W) st.sixteenInitedW = X.W;
+    if (G.exit) return; // 结局门已出现则收手
+
+    // 等待 q5 说完且不在最终齐开 m5..m8 期间
+    const ready = G.said && G.said.includes('q5') && !(G.said.includes('m5') && !G.said.includes('m8'));
+    if (!ready) return;
+
+    // 小事 12：在玩家视野内挑一扇尚未推开的门刷成金框（偏爱虚荣）
+    if (st.sixteenPhase === 0 && !isActDone('tm12_gold') && canMinorFire() && !moodIs('赌气')) {
+      let pickIdx = -1;
+      let bestScore = -1;
+      for (let i = 0; i < G.ds.length; i++) {
+        const d = G.ds[i];
+        if (!d || d.done) continue;
+        d.getWorldPosition(tmpWorldPos);
+        measureAim(tmpWorldPos.x, 1.3, tmpWorldPos.z);
+        if (lastAimDot > 0.50 && lastAimDist < 14) {
+          // 优先选视野正侧偏一点、且未推开的门
+          const score = lastAimDot + (i !== G.mine ? 0.15 : 0);
+          if (score > bestScore) {
+            bestScore = score;
+            pickIdx = i;
+          }
+        }
+      }
+      if (pickIdx >= 0) {
+        paintSixteenGoldDoor(G.ds[pickIdx], pickIdx);
+      }
+    }
+
+    // 逮到：走近那扇金门（d.done 或 dist < 2.2）或背对着它站满 1 秒
+    if (st.sixteenPhase === 1 && st.sixteenDoor) {
+      const d = st.sixteenDoor;
+      d.getWorldPosition(tmpWorldPos);
+      measureAim(tmpWorldPos.x, 1.3, tmpWorldPos.z);
+
+      if (d.done || lastAimDist < 2.1) {
+        fadeSixteenGoldDoor();
+      } else if (lastAimDot < -0.42 && lastAimDist < 7.5 && Math.hypot(me.v.x, me.v.z) < 0.45) {
+        st.sixteenBackT += step;
+        if (st.sixteenBackT >= 1.0) fadeSixteenGoldDoor();
+      } else {
+        st.sixteenBackT = Math.max(0, st.sixteenBackT - step * 0.5);
+      }
+    }
+  };
+
+  // ============================================================================
+  // 7. 跨场景“以后再提到”轻度装饰（无主动作，纯留痕）
+  // ============================================================================
+  const applyResidualDecor = () => {
+    const L = mem();
+    if (!X || !X.W) return;
+
+    // 小事 12 留痕：主走廊红门把手上蹭着一点没擦净的金漆
+    if (G.stage === 'hall' && L.sulkGoldPaint && X.H && X.H.door && X.H.door.leaf) {
+      const smear = box(0.065, 0.04, 0.025, M.star, 1.15 * 0.88, 2.25 * 0.48, 0.065);
+      smear.rotation.z = 0.25;
+      addObj(smear, X.H.door.leaf);
+    }
+  };
+
+  // ============================================================================
+  // 8. 每帧入口：watch(dt)
+  // ============================================================================
+  const syncTestDebug = () => {
+    if (!TEST || !G.mood || typeof G.mood !== 'object') return;
+    const sharedLastT = typeof G.mood.lastActT === 'number' ? G.mood.lastActT : lastMinorT;
+    testDebug.stage = G.stage || '';
+    testDebug.coolLeft = +Math.max(0, MINOR_COOLDOWN - ((G.T || 0) - sharedLastT)).toFixed(2);
+    testDebug.quietFor = +quietFor.toFixed(2);
+    testDebug.starLook = +st.starLookT.toFixed(2);
+    testDebug.starShake = st.starShakeCount;
+    testDebug.ch40Idle = +st.ch40IdleT.toFixed(2);
+    testDebug.ch40No = +st.ch40NoT.toFixed(2);
+    testDebug.backLooks = st.backLookCount;
+    testDebug.cardLook = +st.ch39LookT.toFixed(2);
+    testDebug.plateLook = +st.pagesTagLookT.toFixed(2);
+    testDebug.goldBack = +st.sixteenBackT.toFixed(2);
+    testDebug.doneMask =
+      (round.star6Seen ? 1 : 0) |
+      (round.chairTurned ? 2 : 0) |
+      (round.backNarrowed ? 4 : 0) |
+      (round.cardFlipped ? 8 : 0) |
+      (round.plateTag ? 16 : 0) |
+      (round.goldDoor ? 32 : 0) |
+      (round.star6Refused ? 64 : 0) |
+      (round.chairRefused ? 128 : 0) |
+      (round.plateRefused ? 256 : 0);
+    G.mood.sulk = testDebug;
+  };
+
+  const watch = dt => {
+    if (!dt || dt <= 0 || !Number.isFinite(dt)) return;
+    const step = Math.min(dt, 0.05);
+
+    // 防止时间重置造成永久冷却
+    if ((G.T || 0) < lastGT - 1.0) {
+      lastMinorT = -999;
+      quietFor = 0;
+      clearLocalDone();
+    }
+    lastGT = G.T || 0;
+
+    // 1. 世界或场景切换时先彻底清理旧场景引用与资源（clearWorld 换世界后绝不触碰新世界灯光/边界）
+    const worldChanged = !X || X.W !== activeW;
+    if (worldChanged || G.stage !== activeStage) {
+      cleanupScene(worldChanged);
+    }
+
+    // 2. 不该工作的状态（含小镇、白纸章、四个结局 end_*、alone、bye）一律完全不动手
+    if (shouldStop()) {
+      if (
+        !worldChanged &&
+        (ownObjs.length || ownHits.length || ownMats.length || ownGeos.length || ownTexs.length ||
+          animList.length || restoreHooks.length || talkQueue.length || customClampSet ||
+          savedHemiIntensity !== null || savedSunIntensity !== null || isHoldingAct())
+      ) {
+        cleanupScene(false);
+      }
+      if (!isForbiddenStage(G.stage)) syncTestDebug();
+      return;
+    }
+
+    // 3. 追踪旁白安静时长
+    const speaking = !!(typeof busy === 'function' && busy());
+    quietFor = speaking ? 0 : (prevBusy ? 0 : quietFor + step);
+    prevBusy = speaking;
+
+    // 4. 首次进入新世界时挂入留痕（如金漆把手、praise 灰砖横线）
+    if (X && X.W && residualAppliedW !== X.W) {
+      residualAppliedW = X.W;
+      applyResidualDecor();
+    }
+
+    // 5. 驱动局部动画
+    for (let i = 0; i < animList.length; i++) {
+      try { animList[i](step); } catch (e) {}
+    }
+
+    // 6. 按当前房间分发监测
+    if (G.stage === 'room') watchRoom(step);
+    else if (G.stage === 'chapter' && G.chapter === 40) watchCh40(step);
+    else if (G.stage === 'hall') watchHallBack(step);
+    else if (G.stage === 'chapter' && G.chapter === 39) watchCh39(step);
+    else if (G.stage === 'pages') watchPages(step);
+    else if (G.stage === 'sixteen') watchSixteen(step);
+
+    syncTestDebug();
+  };
+
+  return { watch };
+};
+
+/*
+================================================================================
+一、需要别处文件配合的最小改动（不改动本文件也能安全降级运行，但加上体验完整）
+================================================================================
+1. D:\User-Temp\claude\s\644723469686\scratchpad\right\game.js
+   - 第 66 行 `rated(n, a)` 中，在 `if (G.loop >= 1 && !G.once.sixteen)` 之前加入一行：
+     `if (G.L && G.L.sulkRoomHold) yield () => !G.L.sulkRoomHold;`
+   - 原因：原版 `rated()` 播完 s4/s5 和 y1 后立刻淡出离开五星房，留给玩家看第 6 颗星、点暗它或摇头说“不”的时间偏短；加上这一行后，只要第 6 颗星滑出，房内会多等几秒（并由本文件超时自动放行，不会卡死）。
+
+2. D:\User-Temp\claude\s\644723469686\scratchpad\right\chapters.js
+   - 第 11 行第 40 章中：`yield K.wait(16, () => sat || Math.hypot(me.p.x, me.p.z + 5.2) < .75);`
+     改为：`yield K.wait(16, () => sat || Math.hypot(me.p.x, me.p.z + 5.2) < .75 || (G.L && G.L.sulkCh40No));`
+   - 第 12 行改为：`if (G.L && G.L.sulkCh40No) return; if (!sat && ...)`
+   - 原因：玩家在 40 章站椅背后触发“不 #3”并推开提前出现的出口门离开时，防止 `chapters.js` 在 16 秒后插播 `ch40c` 并强行切回走廊。
+
+================================================================================
+二、每件怎么触发（操作步骤，手机与电脑通用）
+================================================================================
+1. 小事 2 · 给自己多点一颗星（五星房 room）
+   - 触发：进五星房给 4 星或 5 星（G.mood 处于高兴或刚给 5 星且未赌气吃醋），保持朝向星墙看得见右侧，右侧墙面叮一声滑出第 6 颗小金星与“6”字纸条，半秒后说 tm3。
+   - 逮到：回头盯住第 6 颗星满 1 秒，或直接点/拍一下它，它会缩回墙里一半露出暗灰底，说 tm4（fav -10，记 caught_act）。
+
+2. 不 #2 · 不收偷加的第 6 颗星（五星房 room）
+   - 触发：第 6 颗星滑出后（他会说 no3 求你留着），盯着它左右摇头晃视角两次（手机右半屏左右划两次视角），或者在它缩半截后再点它一次。
+   - 结果：第 6 颗星变暗灰并砸落地面，说 no4（fav -30、hold +20 随后走开降回 -20，记 cut_star 与 said_no），同时房间右后角墙面退开两米多缺口（K.tile 铺底），走出去即可离开五星房。
+
+3. 小事 3 · 把椅子转过去对着墙（40 章 ch40）
+   - 触发：从后门进前面章节走廊进入第 40 章（非推椅子玩法），听完开场白 `ch40a` 后，在椅前远处磨蹭 6 秒不坐（若带着 39 章旧账或吃醋/赌气情绪只需 1.5 秒），保持看得见椅子，椅子咯吱转 180° 面朝后墙并留下地板弧形刮痕，半秒后说 tm5。
+   - 逮到：椅子刚转的 1.5 秒内准星盯住它，它会心虚转回 90° 斜对着你，半秒后说 tm6（fav -10，记 caught_act）。
+
+4. 不 #3 · 站椅背后/背对不坐（40 章 ch40）
+   - 触发：第 40 章听完 `ch40a` 后走近椅子但保持距离 >= 0.78m（不触发自动坐下），他会低声说 no5；绕到椅背后面（z < -5.78）或转身面朝入口门站满 6 秒。
+   - 结果：椅子面墙，出口红门直接在入口处冒出并敞开，说 no6（fav -28、hold 先 +20 后 -20，记 skipped_chair 与 said_no），走进出口门直接回主走廊。
+
+5. 小事 7 · 把“前面的章节”后门锁窄并贴“装修中”（主走廊 hall 后墙 H.back）
+   - 触发：从海边小镇回来（含猫船长进度），或在主走廊回头看“前面的章节”后门两次（每次朝后门转视角），在你看得到后门时，门缝收窄到 0.08 弧度、牌匾微塌并斜贴“装修中 / CLOSED”白纸条，半秒后说 tm13。
+   - 逮到：走近后门（z > 2.35）、撞一下门或点中纸条/后门，门扇弹开，纸条飘落地板，半秒后说 tm14（fav -10，记 caught_act）；以后进 pages 时纸条还歪贴在 41 章门框边。
+
+6. 小事 8 · 偷把“4”木牌翻成空白面扣过去（39 章 ch39）
+   - 触发：进 39 章听完介绍（或操作加减号、带 39 章/吃醋赌气情绪），视线转到死对头拿木牌那侧看得见木牌时，木牌咔哒翻面成空白带歪斜黑横线，半秒后说 tm15。
+   - 逮到：直接点中空白木牌，或死盯它满 1.2 秒，木牌弹回正面“4”，半秒后说 tm16（fav -10，记 caught_act）；以后进打星星墙时那块灰砖“4”会留着这条歪横线。
+
+7. 小事 10 · 给“待写”牌匾偷贴红色“好”字条（前面章节走廊 pages）
+   - 触发：进前面章节走廊听完开场后，处于高兴（或无 mood 时默认）状态，走到任意未碰过的“待写”牌匾前正对停住看满 2 秒，右下角弹出红底“好 / TOP”方块、旁牌翘起半颗歪金星，半秒后说 tm19。
+   - 逮到：点中那块红方块，它掉地弹两下滚进墙角，半秒后说 tm20（fav -10，记 caught_act）。
+
+8. 不 #5 · 当面掀翻“待写”牌匾（前面章节走廊 pages）
+   - 触发：停在“待写”牌匾前 1 秒他会求饶说 no9；接着连点或连撞该牌匾三次（借用 loose.js 的破损机制）将其掀翻露出后方白纸。
+   - 结果：周围牌匾全跟着歪斜、走廊照明略暗，等 e12 说完不打断后说 no10（fav -32、hold +20，记 said_no），白纸通道敞开。
+
+9. 小事 12 · 把十六门圆厅里偏爱的那扇门刷成金框（16 门圆厅 sixteen）
+   - 触发：在 16 门圆厅等 `q5` 说完后绕厅看未推开的门，在未赌气时，视野正中附近一扇未开的门框刷成金色并垂下小金条，半秒后说 tm23。
+   - 逮到：走近（< 2.1m）、推开或点中金条，或者背对着这扇金门站满 1 秒，金框褪回白漆并掉落几颗金屑，半秒后说 tm24（fav -10，记 caught_act）；以后回主走廊红门把手会留着一点金漆。
+
+================================================================================
+三、我自己没把握的地方
+================================================================================
+1. 未修改 game.js / chapters.js 时的时间窗紧绷问题：
+   - 五星房 `rated()` 在原版 game.js 中播完 s4/s5 和 y1 后立刻淡出，如果不加文末第 1 条那 1 行配合，玩家可能来不及摇头两次拒绝第 6 颗星（不 #2）就被送去下一轮；
+   - 第 40 章 `chapters.js` 在 `ch40a` 后有 16 秒自动切回的 `K.wait(16)`，玩家若拖到第 11 秒才开始绕去椅背站满 6 秒，会在第 16 秒和 `ch40c` 撞车。
+2. 39 章木牌（小事 8）点击射线与 `him` 整体碰撞的先后关系：
+   - `chapters.js` 把整组 `him` 注册了半径 7 的 `K.hit`，本文件把翻面空白牌前移了 0.025m 单独注册 `hit`，在绝大多数角度下能先被准星命中；但若从极斜侧面点击，仍可能偶发先命中 `him` 的大衣身体而非空白牌面（此时可通过盯视 1.2 秒兜底触发）。
+3. `G.mood` 接口名与 `mood.js` 的跨文件契约假设：
+   - 本文件严格按 `temper.txt` 中文情绪名调用 `G.mood.is('高兴'|'吃醋'|'赌气'|'怕你走')` 以及 `G.mood.add('fav'|'hold', n)`、`G.mood.note('cut_star'|'caught_act'|'said_no'|'skipped_chair')`。若平行开发的 `mood.js` 内部改用了英文情绪键名（如 `'happy'` 而非 `'高兴'`），`is()` 会返回 `false` 从而使依赖情绪的几件小事不触发（已确保即使如此也不会报错）。
+*/
+
 // 六个玩法的统一触发入口 —— 监听玩家自己的怪操作，满足条件后启动对应玩法
 // 接口：window.PLAY_trig = K => ({ watch: dt => {...} })（每帧调用一次）
 //
@@ -21525,6 +26134,7 @@ window.PLAY_trig = K => {
 
   // 4) na（倒带换位）
   let naBackT = 0;
+  let naFromZ = 0;
   let naBackDropGrace = 0;
   let naBoardBumpT = 0;
   let naArmedAt = -99;
@@ -21609,6 +26219,7 @@ window.PLAY_trig = K => {
     if ((busy() || quietFor < 0.14) && !(armedFor() > 1.2)) return false; // he hardly ever stops talking: once the odd thing is done, wait a moment and go
     if (BLOCKED_STAGES[G.stage]) return false;
     if (inSubMiniGame()) return false;
+    if (G.mood && (G.mood.activeAct || G.T > 20 && G.T - G.mood.lastActT < 12)) return false; // 他正在使坏或刚被抓到：先让这出戏演完
     if (G.stage === 'hall' && G.route) return false;
     if (G.stage === 'room' && X.H && X.H.stars && X.H.stars.done) return false;
     if (G.stage === 'void' && G.shade && G.shade.visible === false) return false;
@@ -22056,7 +26667,7 @@ window.PLAY_trig = K => {
       }
     }
 
-    const canTrack = me.on && !G.quiet && !IGNORE_MT_STAGE[G.stage] && !inSubMiniGame() &&
+    const canTrack = me.on && !G.quiet && !(G.mood && G.mood.activeAct) && !IGNORE_MT_STAGE[G.stage] && !inSubMiniGame() &&
       !(G.stage === 'hall' && G.route);
     if (!canTrack) {
       mtJumpStreak = 0;
@@ -22171,6 +26782,7 @@ window.PLAY_trig = K => {
     // 4a) 连续倒退着走满 3.5 秒（避开后门触发区 z > 3.15 以免被 previously 抢跑）
     if (facingDoor && backSpd > 0.85 && me.v.z > 0.65 && me.p.z < 3.15) {
       naBackDropGrace = 0;
+      if (!naBackT) naFromZ = me.p.z;
       naBackT += step;
       L.naBack = Math.min(4.9, +naBackT.toFixed(2));
       if (naBackT >= 3.5) {
@@ -22508,7 +27120,8 @@ window.PLAY_trig = K => {
     watchMt(step);
   };
 
-  return { watch };
+  // 带着一身后果往回倒着走，是 na 的入口；走廊够深时《往后退》先让它
+  return { watch, naOpen: () => !isDone('na') && countNaConseq(mem()) >= 2 && (naBackT > 0 || naArmedKind ? naFromZ < -8 : me.p.z < -8) };
 };
 
 /*

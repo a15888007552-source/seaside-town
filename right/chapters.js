@@ -158,6 +158,47 @@ window.LOOSE = K => {
   return { hall, room, pages, paper, margin, chairs, near, balls: () => B, plates: () => PL, crack };
 };
 
+// the old places where he used to run dry: the five stars, the two doors, the round room, the end of the road.
+// a line with no recording is never shown, so nothing can appear without his voice
+window.PLAY_idle = K => {
+  const { G, T3, run, say, busy, me, FX, tween } = K, S = { room: ['rs', 8], quiz: ['qd', 6], sixteen: ['ss', 8], road: ['rd', 6] }, test = /[?&]test/.test(location.search);
+  let st = '', n = 0, still = 0, talking = false, round = 0;
+  const has = id => !!(window.LINES && window.LINES[id]) && (test || !!(window.VO && window.VO[id]));
+  const hop = () => { // he carries the end of the road after Wright
+    const D = G.roadEnd; if (!D || !D.parent) return; const dx = me.p.x - D.position.x, dz = me.p.z - D.position.z; if (Math.hypot(dx, dz) < 12) return;
+    const l = Math.hypot(me.v.x, me.v.z), fx = l > .4 ? me.v.x / l : -Math.sin(me.yaw), fz = l > .4 ? me.v.z / l : -Math.cos(me.yaw), W = D.parent;
+    tween(.35, k => D.scale.setScalar(Math.max(.01, 1 - k))); run(function* () { yield .4; if (D.parent !== W || G.stage !== 'road') return; D.position.x = me.p.x + fx * 6.5; D.position.z = me.p.z + fz * 6.5; D.rotation.y = Math.atan2(-fx, -fz); FX.pop(); yield tween(.5, k => D.scale.setScalar(Math.max(.01, k))); D.scale.setScalar(1); });
+  };
+  const ok = s => !(G.L && G.L.sulkRoomHold) && (s === 'road' ? !!(G.roadEnd && G.roadEnd.parent) && me.on : s === 'sixteen' ? !!(G.exit && G.exit.parent) && me.on : me.on);
+  return { when: () => false, watch: dt => {
+    const s = S[G.stage] ? G.stage : ''; if (s !== st) { st = s; still = 0; round = 0; n = s && G.L.idleAt && G.L.idleAt[s] || 0; talking = false; } if (!s) return;
+    if (busy() || !ok(s)) { still = 0; return; } still += dt; if (talking || still < (round ? 14 : s === 'quiz' ? 6.5 : 7.5)) return;
+    const [p, max] = S[s], used = G.L.idleSaid = G.L.idleSaid || {}; let i = 0;
+    if (s === 'quiz') { for (i = 1; i <= max && (used[p + i] || !has(p + i)); i++); if (i > max) return; }
+    else { i = ++n; if (i > max) { n = 1; i = 1; round++; } (G.L.idleAt = G.L.idleAt || {})[s] = n; if (!has(p + i)) return; }
+    const id = p + i; used[id] = 1; talking = true; still = 0; run(function* () { if (s === 'road') hop(); yield* say(id, .2); talking = false; });
+  } };
+};
+
+// walking too fast for him: he complains, talks faster, shortens the corridor, tells it in one breath, brings the stars to your nose, and at last asks for one slow walk
+// G.L.rush: 0 nothing, 1 complained, 2 talks fast (next corridor is short), 3 (next is a few steps), 4 (next has the stars in it), 5 he asks, 9 over;  G.L.rushEnd = 'slow' | 'fast'
+window.PLAY_rush = K => {
+  const { T3, M, box, FX, me, run, tween, say, busy, hush, G, X } = K, n = () => (G.L && G.L.rush) || 0, set = v => { G.L.rush = v; }; let t0 = 0, slow = 0, len = 50;
+  const jam = Ln => { const cols = [0x5d7466, 0xb5533c, 0x55616b, 0xc49a4a, 0x2d5674]; for (const s of [-1, 1]) for (let i = 0; i < 13; i++) { const f = new T3.Group(), w = .7 + (i * 37 % 5) * .14, h = .6 + (i * 53 % 4) * .16; box(w, h, .05, M.door, 0, 0, 0, f); box(w - .14, h - .14, .06, new T3.MeshStandardMaterial({ color: cols[(i * 3 + (s > 0)) % 5], roughness: .9 }), 0, 0, .006, f); f.position.set(s * (X.HX - .06 - i * .012), 1.25 + (i * 29 % 7) * .17, -Ln * .5 - 1.6 + i * .30); f.rotation.y = -s * Math.PI / 2; f.rotation.z = ((i * 31 % 9) - 4) * .05; X.W.add(f); } };
+  return {
+    ready: () => !!(window.VO && window.VO.hu1 && window.VO.hu12) || /draft/.test(location.search) || !!(G.L && G.L.test && window.LINES.hu12),
+    len: () => { t0 = G.T; slow = 0; return len = [50, 50, 28, 8, 12, 50][n()] || 50; },
+    odd: () => n() >= 2 && n() <= 4,
+    // what he says in this corridor instead of the usual, or null
+    open: () => { const k = n(), H = X.H; if (k === 2) { jam(28); return function* () { yield .8; yield* say('hu3', .2); yield* say('hu4'); }; }
+      if (k === 3) return function* () { yield .5; yield* say('hu5'); };
+      if (k === 4) return function* () { const g = new T3.Group(); g.position.set(0, 0, -.9); X.W.add(g); let hit = 0; const st = G.stars(g, 0, 1.5, 0, (q, a) => { hit = 1; hush(); if (q < 3) { set(5); run(function* () { yield* say('hu7'); G.rated(q, a); }); return; } a.forEach((s, i) => { s.material = i < q ? M.star : M.dim; }); set(5); run(function* () { yield* say('hu7', .5); yield* say('hu8', .6); G.last = 'path'; yield* X.next(); }); }); st.forEach((s, i) => { s.scale.setScalar(.01); tween(.4 + i * .1, e => s.scale.setScalar(Math.max(.01, e)), X.back); }); const w0 = X.W; run(function* () { while (X.W === w0) { if (me.p.z < .3) me.p.z = .3; yield 0; } }); yield .4; yield* say('hu6'); const t = G.T; yield () => hit || G.T - t > 24; if (!hit) { hit = 1; st.forEach(s => X.unhit(s)); set(5); G.last = 'path'; yield* X.next(); } };
+      if (k === 5) return function* () { yield .8; yield* say('hu9', .1); const z = me.p.z, t = G.T; let far = 0; yield () => { far = z - me.p.z; return G.T - t > 6 || far > 15; }; if (far < 11) { slow = 1; yield* say('hu10'); } else { yield () => me.p.z < -len * .55; if (H.door && !H.doorOpen) { H.doorOpen = true; yield H.door.open(); } } };
+      return null; },
+    // he has come through the door: what to say before asking for the stars
+    room: () => { const k = n(), dt = G.T - t0, quick = dt < len / 2.6 + 3.5; if (k === 0 && quick) { set(1); return 'hu1'; } if (k === 1 && quick) { set(2); G.rate = 1.16; return 'hu2'; } if (k === 2 || k === 3) { set(k + 1); return null; } if (k === 5) { set(9); G.rate = 1; G.L.rushEnd = slow && !quick ? 'slow' : 'fast'; return slow && !quick ? 'hu11' : 'hu12'; } return null; } };
+};
+
 // the personality test, played instead of read out: the doors dodge, the last wall is cardboard, and sixteen kinds of people go over like dominoes
 // memory: G.L.fell = 16 once they are down, G.L.sixBack = 1 if Wright came in from behind, G.L.sixCaught = how many doors he caught
 window.PLAY_six = K => {

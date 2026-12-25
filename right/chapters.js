@@ -1695,7 +1695,7 @@ window.PLAY_after = K => {
         }
         lastJumpT = G.T;
         if ((L.mtJumps || 0) < 4) {
-          L.mtJumps = Math.min(4, jumpStreak);
+          L.mtJumps = Math.min(3, jumpStreak); // a jump is only a jump: never enough to start another story
         }
       } else if (jumpStreak > 0 && G.T - lastJumpT > 2.8 && (L.mtJumps || 0) < 4) {
         jumpStreak = 0;
@@ -2999,6 +2999,8365 @@ window.PLAY_dg = K => {
 1. clearWorld() 清空任务队列与调用方式的配合：game.js 里 clearWorld() 会直接把 tasks = []，因此 run() 必须按 fade -> clearWorld -> run(play()) 换场；如果外部宿主用 yield* dg.run() 并期待它在玩法结束后再继续执行后续代码，clearWorld() 会把外层协程一并清掉，外层应改为直接 K.run(dg.run())。
 2. 退出时 K.home('dg9') 对 G.bad 与 X.L 的依赖：若玩家从五星房二次一星后的 void（G.bad >= 2）进入，game.js 的 start() 见到 G.bad >= 2 会直接进 blank() 而不建主走廊也不念 G.from，这里把 G.bad 归零以保证回到主走廊；另外若宿主延迟加载 lines.js 并在之后覆盖 window.LINES，需确保 dg1..dg9 已合入 window.LINES，否则回走廊念 dg9 时可能找不到台词。
 3. 电脑防锁鼠标与手机原生触控摇杆的交接：文字阶段把 X.cv.style.pointerEvents 设为 none 并用捕获阶段监听拦住对 X.cv 的 mousedown/mouseup（防止触发 game.js 的 requestPointerLock），穿洞阶段恢复 X.cv 的触控以复用 game.js 原生左半屏摇杆与点按跳键；若在同时具备触屏与鼠标的设备上，浏览器对单次触控额外派发兼容 mousedown，可能会把轻点屏幕直接当成自动滑行穿洞。
+*/
+
+// 结局 A《替身》（end_a｜味道：有点寂寞）
+// 接口：window.PLAY_end_a = K => ({ run: function* () {...}, when: L => true })
+window.PLAY_end_a = K => {
+  const { T3, M, C, box, door, label, tone, FX, me, run, tween, fade, say, busy, hush, G, home, tile, X } = K || {};
+  const V3 = T3 ? T3.Vector3 : null;
+  const V2 = T3 ? T3.Vector2 : null;
+  const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
+  const R = Math.random;
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const sm = (x, a, b) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const ease = x => x * x * (3 - 2 * x);
+  const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+  // 安全包装 K 中可能缺失的可选能力
+  const safeTile = (mesh, w, d, e = 2) => {
+    if (typeof tile === 'function') return tile(mesh, w, d, e);
+    const u = mesh && mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.uv;
+    if (u) for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * w / e, u.getY(i) * d / e);
+    return mesh;
+  };
+  const safeNoise = (f, dur, vol, type = 'lowpass', f2) => {
+    if (X && typeof X.noise === 'function') X.noise(f, dur, vol, type, f2);
+  };
+  const safeHum = v => {
+    if (X && typeof X.hum === 'function') X.hum(v);
+  };
+  const safeStick = () => (X && typeof X.stick === 'function' ? X.stick() : [0, 0]);
+  const safeJump = () => {
+    if (X && typeof X.jump === 'function') return !!X.jump();
+    const j = G && G.jump_;
+    if (G) G.jump_ = 0;
+    return !!j;
+  };
+  const safeSky = (c, a, b) => { if (X && typeof X.sky === 'function') X.sky(c, a, b); };
+  const safeSun = (v, i) => { if (X && typeof X.sun === 'function') X.sun(v, i); };
+  const safeHemi = (i, gc, col) => {
+    if (!X || !X.hemi) return;
+    if (i !== undefined) X.hemi.intensity = i;
+    if (gc !== undefined && X.hemi.groundColor) X.hemi.groundColor.set(gc);
+    if (col !== undefined && X.hemi.color) X.hemi.color.set(col);
+  };
+  const safeFloor = f => { if (X && typeof X.floor === 'function') X.floor(f); };
+  const safeClamp = f => { if (X && typeof X.clamp === 'function') X.clamp(f); };
+  const safeLens = f => { if (X && typeof X.lens === 'function') X.lens(f); };
+  const backEase = (X && typeof X.back === 'function') ? X.back : ease;
+  const hasLedgerTag = tag => {
+    if (G && G.mood && typeof G.mood.hasLedger === 'function') {
+      try { if (G.mood.hasLedger(tag)) return true; } catch (e) {}
+    }
+    if (G && Array.isArray(G.ledger)) {
+      return G.ledger.some(it => it === tag || (it && (it.key === tag || it.id === tag || it.tag === tag)));
+    }
+    return false;
+  };
+  const mkCanvasTex = (w, h, fn, rep) => {
+    if (X && typeof X.canvasTex === 'function') return X.canvasTex(w, h, fn, rep);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    fn(c.getContext('2d'), w, h);
+    const t = new T3.CanvasTexture(c);
+    t.colorSpace = T3.SRGBColorSpace;
+    if (rep) {
+      t.wrapS = t.wrapT = T3.RepeatWrapping;
+      t.repeat.set(rep[0], rep[1]);
+    }
+    return t;
+  };
+
+  // 台词表（ends2.txt A 部分 + ea_fix.txt 重写后的 ea13/ea14/ea15）
+  const EA_LINES = {
+    ea1:  ['Wright strode ahead, quite the proper hero.|Every step rang out like fine prose.', '莱特大步走在前头，很有主角的架势。|每一步踩下去，都像一段好文章。'],
+    ea2:  ['Mind the back row, whoever you are.|We only lit the path for Wright.', '后排那位留神脚下，不管你是谁。|这条路上的灯，本来只够照着莱特。'],
+    ea3:  ["He's through the door! Listen to them clap.|Oh, the red paint came out splendidly.", '他进门了！听听里头这掌声。|红漆今天涂得可真精神啊。'],
+    ea4:  ["A draught from the skirting board, nothing more.|Don't wander down those steps, please.", '踢脚线漏了点穿堂风，没什么。|别往那些灰石台阶底下乱钻。'],
+    ea5:  ['Sea air ruins the binding, you know.|Nobody ever puts a shore in chapter forty-two.', '海风吹久了，书脊都要受潮的。|哪有人把海滩放进第四十二章里。'],
+    ea6:  ["Wait. Is that my little moon floating there?|Tell me you didn't drag the tides out.", '等等，水里浮着的是我那颗小月球吗？|别告诉我，是你把涨潮给惹出来的。'],
+    ea7:  ['You always did prefer the sea to me.|First that cat, now a puddle of salt.', '你向来宁愿看海，也不肯搭理我。|先是那只猫，如今又来守着这片咸水坑。'],
+    ea8:  ['And so Wright reached the final red door…|…Hold on.', '就这样，莱特终于来到了最后的红门前……|……慢着。'],
+    ea9:  ["There's nobody inside this collar at all!|Just two sleeves and a very good walk.", '这领子里面压根没人啊！|白长了两只袖子，还真会装模作样走路。'],
+    ea10: ['That sleeve by the rock? Seaweed, obviously.|Look, I brought the red door all this way.', '礁石边那只袖子？海带，多明显。|你看，我把红门都给你扛到海边来了。'],
+    ea11: ['Stand up, Wright. The carpet is dry.|Three steps, and everybody claps for you.', '起来吧，莱特，地毯是干的。|就迈三步，全场照样为你鼓掌。'],
+    ea12: ["You're not actually staying on that wet rock?|It's terribly damp. You'll catch your death.", '你不会真打算赖在那块湿石头上吧？|风寒露重的，冻出病来可算谁的。'],
+    ea13: ["Fine, stay on that rock.|Are you cold, coat? I'll bring the lamp closer.", '行，你就在那块石头上待着吧。|大衣，冷不冷啊？我把灯替你拎近点。'],
+    ea14: ["Now here's a sensible coat. Never talks back.|Always happy to stand on the carpet I laid.", '这件大衣才叫懂事呢，从来不顶嘴。|铺好哪条红毯，它就安安分分站哪儿。'],
+    ea15: ["You won't wander off to the sea, will you?|What a relief, talking to someone with proper manners.", '你可不会丢下我去看海，对吧？|跟一个真懂礼数的主角说话，就是省心。'],
+    ea16: ["Oh, very well. Move over a bit.|The wind is rather stiff out here, isn't it?", '算了算了，往边上挪半寸。|这外头的海风，吹着还真挺硬的。'],
+    ea17: ['Look at those clouds out past the pier.|I never bothered painting them before.', '你瞧栈桥外头那几朵云。|我从前压根懒得画这么远的天。'],
+    ea18: ["Well, if you're walking back after all…|Mind the sand. I just swept that carpet.", '哟，到底还是肯跟我往回走啊……|留神脚底下沙子，那红毯我刚掸干净。'],
+    ea19: ["You haven't stirred an inch in half an hour.|Too tired to argue, I suppose. Stay then.", '半天一动不动，是真走乏了吧。|连拌嘴都懒得拌了，那我替你举着灯吧。'],
+    ea20: ["There's a crooked board out on those rocks.|Don't ask me what chapter forty-three is.", '前头黑礁石上歪着一块木牌子。|别问我第四十三章写什么，我还没想好呢。'],
+
+    // 《替身》专属补句（按六段与三路走法情绪贴合，绝不借用他处旧句）
+    ea1b: ["Look at that red carpet unrolling ahead.|Not a single wrinkle under Wright's boots.", '瞧前头那条红毯铺得多平整。|莱特靴子底下，连半道褶子都不起。'],
+    ea1c: ["Hands off those wooden signs, please.|I painted Wright's name on them myself.", '墙边那几块木牌子，别乱碰。|上头莱特的名字是我亲手刷的漆。'],
+    ea2b: ["Leave those old apples in the dark.|Don't kick them onto Wright's carpet.", '暗处那些旧苹果别乱踢。|别滚到莱特的红毯上挡道。'],
+    ea2c: ['I turned those back ceiling lamps off.|Bright bulbs belong in front, with Wright.', '后排那些顶灯是我关掉的。|亮堂灯泡本来就该照在前头莱特身上。'],
+    ea3b: ['Hear that clapping behind the red door?|Everybody stood up the moment he walked in.', '听见红门里头那阵掌声了吗？|他刚迈进去，满屋子就全站起来拍手了。'],
+    ea4b: ['That narrow grey door has no paint on it.|Only builders use those cold stone steps.', '那道灰木窄门连漆都没刷。|只有干活的人才走外头那截冷石阶。'],
+    ea4c: ['Grey mist is climbing past those stone posts.|Nothing down this ramp is in my book.', '灰雾都漫过路边那些石墩了。|这条斜坡底下的东西，我书里可没写。'],
+    ea5b: ['Wet sand on your boots, weeds round the posts.|Look at that rotting pier sticking out.', '靴子全沾湿沙了，木桩边全是草。|瞧远处那排破木头栈桥，真够寒碜的。'],
+    ea6b: ['Kick those wet things back in the foam.|Every old mess washes up at your boots.', '把那些泡水的东西踢回白沫里去吧。|你惹下的旧东西，回回都冲到你脚边。'],
+    ea7b: ['Sitting on a wet rock, staring at grey waves.|My red door was warmer than this beach.', '挑块湿石头坐着，光盯这片灰浪。|我那扇红门里头，可比这海滩暖和。'],
+    ea9b: ['Stop staring at that empty coat by the door.|It fooled me down the whole hall, alright?', '别盯着门边那件空大衣看了。|它把我从走廊头骗到尾，行了吧？'],
+    ea10b: ['See? I pushed the tide back three paces.|Your boots stay dry on the sand now.', '看见没？我把潮水往后退了三大步。|你这会儿踩在沙子上，鞋都不会湿。'],
+    ea10c: ['Three fresh red carpets, all swept clean.|I hung this warm brass lantern right here.', '三条崭新的红地毯，刚全掸干净。|这盏暖黄铜吊灯，我也替你挂这儿了。'],
+    ea11b: ["Get off that cold grey rock, please.|The lantern's keeping the red rug warm.", '快从那块冷石头上下来吧，行不行。|吊灯正把红地毯给你烤热乎呢。'],
+    ea12b: ['Look at the red door, not the waves.|Sea spray is wetting the carpet edge already.', '瞧一眼红门行吗，别老盯着海浪。|浪花都要把红毯边打湿了。'],
+    ea14b: ['Never mind the sand on your hem, coat.|Stay right here under the lamp with me.', '大衣，衣摆底下沾点沙子别介意。|你就安生留在这盏灯底下陪着我。'],
+    ea17b: ['There goes the empty coat past the pier.|Let it float. The water looks wider now.', '那件空大衣都漂过栈桥了。|随它漂去吧，海面看着反倒宽敞了。'],
+    ea18b: ["Look how neatly that coat hangs on the rail.|Much quieter now it's off the stage.", '瞧那件大衣挂在铜架上多规矩。|不上台瞎晃悠，它可安分多了。'],
+    ea18c: ['Dry floorboards underfoot, warm lamps overhead.|No cold sea breeze gets under this door.', '脚底下地板干爽，头顶灯也暖和。|外头那股冷海风，半点钻不进这门缝。'],
+    ea19b: ["I'll hold the lantern steady above your head.|Those red rugs can stay by your boots.", '我就把灯稳稳举在你头顶上。|这几条红毯也留在你靴子边吧。']
+  };
+
+  const ensureLines = () => {
+    const L = X && X.L;
+    if (!L) return;
+    for (const k in EA_LINES) {
+      if (!L[k]) { // the page's own words always win
+        L[k] = EA_LINES[k];
+      }
+    }
+  };
+
+  const when = () => true;
+
+  function* play() {
+    if (!K || !X || !T3 || !G || !me) return;
+    ensureLines();
+    try {
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    } catch (e) {}
+    me.on = false;
+    hush();
+    const fadeEl = $('#fade');
+    const curOp = +(fadeEl && fadeEl.style.opacity || 0);
+    if (curOp < .92) yield fade(1, .45, '#1a1b1f');
+    X.clearWorld();
+    G.stage = 'end_a';
+    G.route = 'end_a';
+    run(stage());
+  }
+
+  function* stage() {
+    ensureLines();
+    const worldRef = X.W;
+    const W = X.W;
+    const L = G.L || (G.L = {});
+    const la = G.last;
+    const lp = G.loop;
+
+    G.stage = 'end_a';
+    G.route = 'end_a';
+    G.last = la;
+    G.loop = lp;
+    X.H = { solid: false, walls: [], Ln: 46 };
+
+    const stageStartT = G.T;
+    let curSeg = 1;
+    let choice = '';
+    G.end = { seg: 1, choice: '', t: 0 };
+
+    // 玩家与相机初值
+    me.p.set(0, 0, 2.0);
+    me.v.set(0, 0, 0);
+    me.yaw = 0;
+    me.pitch = .02;
+    me.roll = 0;
+    me.eye = 1.62;
+    me.g = 15;
+    me.jv = 4.6;
+    me.look = null;
+    me.on = false;
+
+    // 统一追踪自建资源，退场或外部清场时彻底拆除（绝不释放 K.M 共享材质）
+    const ownObjs = [];
+    const ownMats = [];
+    const ownGeos = [];
+    const ownTexs = [];
+    const localHits = [];
+    const mkMat = m => { ownMats.push(m); return m; };
+    const mkGeo = g => { ownGeos.push(g); return g; };
+    const mkTex = t => { ownTexs.push(t); return t; };
+    const addObj = (o, p = W) => { p.add(o); ownObjs.push({ o, p }); return o; };
+    const addHit = (o, r, click, over) => {
+      const h = { o, r, click, over };
+      localHits.push(h);
+      if (typeof K.hit === 'function') K.hit(o, r, click);
+      else if (X && typeof X.hit === 'function') X.hit(o, r, click);
+      return h;
+    };
+    const dropHit = o => {
+      if (X && typeof X.unhit === 'function') X.unhit(o);
+      for (let i = localHits.length - 1; i >= 0; i--) {
+        if (localHits[i].o === o) localHits.splice(i, 1);
+      }
+    };
+
+    // ---- 1. 程序化质感纹理（避免平淡纯色或塑料反光）
+    const texCorridorFloor = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#53514d';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(30,29,27,.18)' : 'rgba(130,124,114,.14)';
+        g.fillRect(R() * w, R() * h, 2 + R() * 5, 2 + R() * 5);
+      }
+      g.strokeStyle = 'rgba(26,25,23,.55)';
+      g.lineWidth = 3;
+      g.strokeRect(1.5, 1.5, w - 3, h - 3);
+      g.strokeStyle = 'rgba(255,248,236,.06)';
+      g.lineWidth = 1.5;
+      g.strokeRect(5, 5, w - 10, h - 10);
+    }, [1, 1]));
+    texCorridorFloor.wrapS = texCorridorFloor.wrapT = T3.RepeatWrapping;
+
+    const texCarpet = mkTex(mkCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#8b2e23';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1400; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(55,16,12,.16)' : 'rgba(182,78,56,.14)';
+        g.fillRect(R() * w, R() * h, 2, 4 + R() * 6);
+      }
+      g.fillStyle = '#c89d58';
+      g.fillRect(10, 0, 6, h);
+      g.fillRect(w - 16, 0, 6, h);
+    }, [1, 1]));
+    texCarpet.wrapS = texCarpet.wrapT = T3.RepeatWrapping;
+
+    const texStone = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#7b8085';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2000; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(42,48,54,.18)' : 'rgba(185,196,204,.16)';
+        g.fillRect(R() * w, R() * h, 2 + R() * 6, 2 + R() * 5);
+      }
+      g.strokeStyle = 'rgba(46,52,58,.45)';
+      g.lineWidth = 2;
+      for (let y = 0; y < h; y += 128) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(w, y);
+        g.stroke();
+      }
+      for (let r = 0; r < 4; r++) {
+        const off = (r % 2) * 128;
+        for (let x = off; x < w; x += 256) {
+          g.beginPath();
+          g.moveTo(x, r * 128);
+          g.lineTo(x, (r + 1) * 128);
+          g.stroke();
+        }
+      }
+    }, [1, 1]));
+    texStone.wrapS = texStone.wrapT = T3.RepeatWrapping;
+
+    const texSand = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#b9b2a2';
+      g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 22) {
+        g.fillStyle = 'rgba(128,122,110,.09)';
+        g.beginPath();
+        for (let x = 0; x <= w; x += 32) {
+          const yy = y + Math.sin(x * .045 + y * .1) * 4;
+          if (x === 0) g.moveTo(x, yy);
+          else g.lineTo(x, yy);
+        }
+        g.lineTo(w, y + 10);
+        g.lineTo(0, y + 10);
+        g.closePath();
+        g.fill();
+      }
+      for (let i = 0; i < 3200; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(84,78,68,.12)' : 'rgba(232,226,214,.15)';
+        g.fillRect(R() * w, R() * h, 1.5, 1.5);
+      }
+    }, [1, 1]));
+    texSand.wrapS = texSand.wrapT = T3.RepeatWrapping;
+
+    const texWetSand = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      const grad = g.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#787e7e');
+      grad.addColorStop(1, '#8d908b');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2200; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(40,48,52,.13)' : 'rgba(182,192,196,.12)';
+        g.fillRect(R() * w, R() * h, 2 + R() * 4, 1.5);
+      }
+    }, [1, 1]));
+    texWetSand.wrapS = texWetSand.wrapT = T3.RepeatWrapping;
+
+    const texGlowPool = mkTex(mkCanvasTex(128, 128, (g, w) => {
+      const q = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+      q.addColorStop(0, 'rgba(255,232,175,.68)');
+      q.addColorStop(.52, 'rgba(255,214,132,.24)');
+      q.addColorStop(1, 'rgba(255,200,110,0)');
+      g.fillStyle = q;
+      g.fillRect(0, 0, w, w);
+    }));
+
+    const texFoam = mkTex(mkCanvasTex(256, 64, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      for (let i = 0; i < 180; i++) {
+        const x = R() * w, y = R() * h, r = 4 + R() * 14;
+        const q = g.createRadialGradient(x, y, 1, x, y, r);
+        q.addColorStop(0, 'rgba(244,248,250,.48)');
+        q.addColorStop(1, 'rgba(244,248,250,0)');
+        g.fillStyle = q;
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fill();
+      }
+    }, [6, 1]));
+    texFoam.wrapS = T3.RepeatWrapping;
+
+    const texAO = mkTex(mkCanvasTex(8, 128, (g, w, h) => {
+      const q = g.createLinearGradient(0, 0, 0, h);
+      q.addColorStop(0, 'rgba(20,18,16,0)');
+      q.addColorStop(1, 'rgba(20,18,16,.44)');
+      g.fillStyle = q;
+      g.fillRect(0, 0, w, h);
+    }));
+
+    // 材质定义
+    const matCorFloor = mkMat(new T3.MeshStandardMaterial({ map: texCorridorFloor, roughness: .72, metalness: .04 }));
+    const matDimWall = mkMat(new T3.MeshStandardMaterial({ color: 0x9b978f, roughness: .92 }));
+    const matDimTrim = mkMat(new T3.MeshStandardMaterial({ color: 0x6f6b63, roughness: .84 }));
+    const matCarpet = mkMat(new T3.MeshStandardMaterial({ map: texCarpet, roughness: .88, transparent: true, opacity: 1 }));
+    const matStone = mkMat(new T3.MeshStandardMaterial({ map: texStone, roughness: .86 }));
+    const matSand = mkMat(new T3.MeshStandardMaterial({ map: texSand, roughness: .92 }));
+    const matWetSand = mkMat(new T3.MeshStandardMaterial({ map: texWetSand, roughness: .38, metalness: .06 }));
+    const matSea = mkMat(new T3.MeshStandardMaterial({
+      color: 0x6d93a5, roughness: .22, metalness: .12, transparent: true, opacity: .82
+    }));
+    const matFoam = mkMat(new T3.MeshBasicMaterial({ map: texFoam, transparent: true, opacity: .52, depthWrite: false }));
+    const matRock = mkMat(new T3.MeshStandardMaterial({ color: 0x5c6266, roughness: .92 }));
+    const matDarkRock = mkMat(new T3.MeshStandardMaterial({ color: 0x2d3237, roughness: .94 }));
+    const matPebble = mkMat(new T3.MeshStandardMaterial({ color: 0x717578, roughness: .88 }));
+    const matGrass = mkMat(new T3.MeshStandardMaterial({ color: 0x677965, roughness: .9 }));
+    const matPier = mkMat(new T3.MeshStandardMaterial({ color: 0x4b423b, roughness: .95 }));
+    const matHillFar = mkMat(new T3.MeshStandardMaterial({ color: 0x7a8d99, roughness: 1 }));
+    const matHillMid = mkMat(new T3.MeshStandardMaterial({ color: 0x697c88, roughness: 1 }));
+    const matCloud = mkMat(new T3.MeshStandardMaterial({ color: 0xecf1f4, roughness: 1, transparent: true, opacity: .78 }));
+    const matSpotRing = mkMat(new T3.MeshBasicMaterial({ color: 0xffefc8 }));
+    const matSpotCone = mkMat(new T3.MeshBasicMaterial({
+      color: 0xffe4a8, transparent: true, opacity: .14, depthWrite: false, side: T3.DoubleSide
+    }));
+    const matSpotPool = mkMat(new T3.MeshBasicMaterial({
+      map: texGlowPool, transparent: true, opacity: .82, depthWrite: false, blending: T3.AdditiveBlending
+    }));
+    const matAO = mkMat(new T3.MeshBasicMaterial({ map: texAO, transparent: true, depthWrite: false }));
+    const matShadowBlob = mkMat(new T3.MeshBasicMaterial({ color: 0x1a1917, transparent: true, opacity: .45, depthWrite: false }));
+    const matFootprint = mkMat(new T3.MeshBasicMaterial({ color: 0x2c2b28, transparent: true, opacity: .20, depthWrite: false }));
+    const matApple = mkMat(new T3.MeshStandardMaterial({ color: 0xa6382b, roughness: .42 }));
+    const matAppleStem = mkMat(new T3.MeshStandardMaterial({ color: 0x4a3726, roughness: .9 }));
+    const matBrass = mkMat(new T3.MeshStandardMaterial({ color: 0xc59a4a, metalness: .72, roughness: .3 }));
+    const matLanternGlow = mkMat(new T3.MeshBasicMaterial({ color: 0xffe8b2 }));
+    const matStageGold = mkMat(new T3.MeshStandardMaterial({
+      color: 0xd9a84e, roughness: .4, emissive: 0xc98b2c, emissiveIntensity: .45
+    }));
+    const matCurtain = mkMat(new T3.MeshStandardMaterial({
+      color: 0x8d2b22, roughness: .8, emissive: 0x3b0f0b, emissiveIntensity: .25
+    }));
+    const matTransom = mkMat(new T3.MeshBasicMaterial({ color: 0xffdf9e, transparent: true, opacity: .45 }));
+    const matWoodSign = mkMat(new T3.MeshStandardMaterial({ color: 0x8a7964, roughness: .88 }));
+
+    // 唯一的额外非阴影点光源（阴影光源只留 game.js 自带的 sun）
+    const narratorLight = new T3.PointLight(0xffe1a6, 2.8, 22, 1.4);
+    narratorLight.castShadow = false;
+    addObj(narratorLight);
+
+    // 预分配常量方向与颜色缓存，避免每帧分配对象
+    const COR_SUN = new V3(.15, 1, .22).normalize();
+    const SEA_SUN = new V3(-.36, 1, .30).normalize();
+    const LAMP_SUN = new V3(.10, 1, .16).normalize();
+    const _tmpCol = new T3.Color();
+
+    // 初始氛围：昏暗走廊，聚光在前方
+    safeSky(0x1f2126, 10, 56);
+    safeSun(COR_SUN, .45);
+    safeHemi(.72, 0x52504c, 0xd7d5cf);
+    safeHum(.035);
+
+    // ---- 2. 第 1 段：加长昏暗走廊（z = +5 .. -46）与可熄顶灯、聚光环、空大衣
+    const HX = 5.6, HH = 4.6, Z_COR_START = 5.0, Z_COR_END = -46.0;
+    const corLen = Z_COR_START - Z_COR_END;
+    const corMid = (Z_COR_START + Z_COR_END) / 2;
+
+    const corFloor = safeTile(box(HX * 2 + .6, .16, corLen + 2, matCorFloor, 0, -.08, corMid, W), HX * 2 + .6, corLen + 2, 2.2);
+    corFloor.castShadow = false;
+
+    // 走廊墙壁（左墙在 z = -43.5 留出 1.05m 宽侧门洞口）
+    const SIDE_DOOR_Z = -43.5;
+    const SIDE_DOOR_W = 1.04;
+    const SIDE_DOOR_H = 2.15;
+
+    // 右墙整段
+    box(.24, HH, corLen, matDimWall, HX + .12, HH / 2, corMid, W);
+    box(.06, .14, corLen, matDimTrim, HX - .02, .07, corMid, W);
+    // 左墙门北/南两段与门楣
+    const lwSouthLen = Z_COR_START - (SIDE_DOOR_Z + SIDE_DOOR_W / 2);
+    box(.24, HH, lwSouthLen, matDimWall, -HX - .12, HH / 2, Z_COR_START - lwSouthLen / 2, W);
+    box(.06, .14, lwSouthLen, matDimTrim, -HX + .02, .07, Z_COR_START - lwSouthLen / 2, W);
+    const lwNorthLen = (SIDE_DOOR_Z - SIDE_DOOR_W / 2) - Z_COR_END;
+    box(.24, HH, lwNorthLen, matDimWall, -HX - .12, HH / 2, Z_COR_END + lwNorthLen / 2, W);
+    box(.06, .14, lwNorthLen, matDimTrim, -HX + .02, .07, Z_COR_END + lwNorthLen / 2, W);
+    box(.24, HH - SIDE_DOOR_H, SIDE_DOOR_W, matDimWall, -HX - .12, SIDE_DOOR_H + (HH - SIDE_DOOR_H) / 2, SIDE_DOOR_Z, W);
+
+    // 墙脚环境暗边
+    for (const s of [-1, 1]) {
+      const ao = new T3.Mesh(mkGeo(new T3.PlaneGeometry(corLen - 2, .9)), matAO);
+      ao.rotation.set(-Math.PI / 2, 0, s * Math.PI / 2);
+      ao.position.set(s * (HX - .45), .012, corMid);
+      addObj(ao);
+    }
+
+    // 后墙 & 尽头正门墙（z = -46）
+    box(HX * 2 + .6, HH, .24, matDimWall, 0, HH / 2, Z_COR_START + .12, W);
+    const dw = 1.32, dh = 2.35;
+    box(HX - dw / 2 + .2, HH, .24, matDimWall, -(HX + dw / 2) / 2 - .05, HH / 2, Z_COR_END - .12, W);
+    box(HX - dw / 2 + .2, HH, .24, matDimWall, (HX + dw / 2) / 2 + .05, HH / 2, Z_COR_END - .12, W);
+    box(dw + .1, HH - dh, .24, matDimWall, 0, (HH + dh) / 2, Z_COR_END - .12, W);
+
+    // 门后舞台暗箱（第 2 段亮出红光再灭）
+    const backStage = new T3.Group();
+    backStage.position.set(0, 0, Z_COR_END - 2.6);
+    box(6.5, 4.4, 5.2, matDimWall, 0, 2.2, 0, backStage);
+    const stageWarmPlane = new T3.Mesh(mkGeo(new T3.PlaneGeometry(3.2, 3.6)), matLanternGlow);
+    stageWarmPlane.position.set(0, 1.8, -1.8);
+    backStage.add(stageWarmPlane);
+    addObj(backStage);
+
+    // 走廊顶部高窗透出暖光（第 2 段在屋外走下堤道时仰头可见）
+    for (let i = 0; i < 4; i++) {
+      const tr = new T3.Mesh(mkGeo(new T3.PlaneGeometry(2.6, .34)), matTransom);
+      tr.rotation.y = -Math.PI / 2;
+      tr.position.set(-HX - .25, 3.55, -14 - i * 8);
+      addObj(tr);
+    }
+
+    // 走廊尽头红门 + “主角已入场”翻转牌
+    const mainRedDoor = door(1.18, 2.28, 'THE END');
+    mainRedDoor.position.set(0, 0, Z_COR_END - .02);
+    W.add(mainRedDoor);
+    const starSign = label([
+      ['主角已入场', .38, .44, '#f7f3ea', 700],
+      ['STAR ON STAGE', .78, .22, '#e2c99e', 600]
+    ], 1.25, .42, { bg: '#68241b', bar: '#a74934' });
+    starSign.position.set(0, 1.48, Z_COR_END + .14);
+    starSign.scale.setScalar(.001);
+    starSign.visible = false;
+    addObj(starSign);
+
+    // 第 2 段左侧未上漆窄灰木门
+    const sideDoor = door(.94, 2.08, null, M.trim);
+    sideDoor.position.set(-HX - .02, 0, SIDE_DOOR_Z);
+    sideDoor.rotation.y = Math.PI / 2;
+    W.add(sideDoor);
+
+    // InstancedMesh 批量走廊吊顶板（300 块）与可逐排熄灭的顶灯（28 盏）
+    const ceilCoords = [];
+    for (let x = -5; x <= 5; x += 2) {
+      for (let z = 4; z >= -45; z -= 2) ceilCoords.push([x, z]);
+    }
+    const m4 = new T3.Matrix4();
+    const ceilIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(1.98, .08, 1.98)), M.panel, ceilCoords.length);
+    ceilCoords.forEach((p, i) => {
+      m4.makeTranslation(p[0], HH, p[1]);
+      ceilIM.setMatrixAt(i, m4);
+    });
+    ceilIM.castShadow = false;
+    ceilIM.receiveShadow = true;
+    ceilIM.frustumCulled = false;
+    addObj(ceilIM);
+
+    // 墙边柱装饰 InstancedMesh
+    const pilCoords = [];
+    for (const s of [-1, 1]) {
+      for (let z = 2; z >= -42; z -= 6.5) pilCoords.push([s * (HX - .06), z]);
+    }
+    const pilIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.14, HH, .26)), matDimTrim, pilCoords.length);
+    pilCoords.forEach((p, i) => {
+      m4.makeTranslation(p[0], HH / 2, p[1]);
+      pilIM.setMatrixAt(i, m4);
+    });
+    pilIM.castShadow = true;
+    pilIM.frustumCulled = false;
+    addObj(pilIM);
+
+    const lampCoords = [];
+    for (const x of [-2.4, 2.4]) {
+      for (let z = 2; z >= -43; z -= 4.5) lampCoords.push([x, z, true]);
+    }
+    const lampIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.95, .03, .42)), M.lamp, lampCoords.length);
+    const poolIM = new T3.InstancedMesh(mkGeo(new T3.PlaneGeometry(3.6, 4.2)).rotateX(-Math.PI / 2), matSpotPool, lampCoords.length);
+    const syncLampInstances = () => {
+      lampCoords.forEach((q, i) => {
+        if (q[2]) m4.makeTranslation(q[0], HH - .05, q[1]);
+        else m4.makeScale(0, 0, 0);
+        lampIM.setMatrixAt(i, m4);
+        if (q[2]) m4.makeTranslation(q[0], .02, q[1]);
+        else m4.makeScale(0, 0, 0);
+        poolIM.setMatrixAt(i, m4);
+      });
+      lampIM.instanceMatrix.needsUpdate = true;
+      poolIM.instanceMatrix.needsUpdate = true;
+    };
+    syncLampInstances();
+    lampIM.frustumCulled = false;
+    poolIM.frustumCulled = false;
+    addObj(lampIM);
+    addObj(poolIM);
+
+    // 主角在走廊里的“变浅脚印”池（复用同一几何体，比平时更浅）
+    const footprintGeo = mkGeo(new T3.PlaneGeometry(.14, .28));
+    const footprints = [];
+    let lastFootPos = new V3(0, 0, 2.0);
+    let footSide = 1;
+    const spawnFootprint = (x, z, yaw) => {
+      if (footprints.length > 26) {
+        const old = footprints.shift();
+        if (old.m.parent) old.m.parent.remove(old.m);
+      }
+      const m = new T3.Mesh(footprintGeo, matFootprint);
+      m.rotation.set(-Math.PI / 2, 0, yaw);
+      m.position.set(x + Math.cos(yaw) * .13 * footSide, .016, z - Math.sin(yaw) * .13 * footSide);
+      footSide = -footSide;
+      addObj(m);
+      footprints.push({ m, born: G.T });
+    };
+
+    // 随空大衣铺展的中心红毯（越铺越长）
+    const corCarpet = safeTile(box(1.9, .024, 1.0, matCarpet, 0, .012, -1, W), 1.9, 1.0, 2);
+    corCarpet.castShadow = false;
+    let carpetLen = 18.0;
+    const setCorCarpetLen = len => {
+      carpetLen = clamp(len, 6, 48);
+      corCarpet.scale.z = carpetLen;
+      corCarpet.position.z = 2 - carpetLen / 2;
+    };
+    setCorCarpetLen(18.0);
+
+    // 构建无头空大衣（可复用与变形瘫软）
+    const mkEmptyCoat = () => {
+      const root = new T3.Group();
+      const bodyG = new T3.Group();
+      root.add(bodyG);
+      const torso = new T3.Mesh(mkGeo(new T3.CylinderGeometry(.17, .38, 1.08, 6, 1, false)), M.dark);
+      torso.position.y = .72;
+      torso.castShadow = true;
+      torso.receiveShadow = true;
+      bodyG.add(torso);
+      for (const s of [-1, 1]) {
+        const lapel = box(.09, .24, .035, M.dim, s * .085, 1.11, .165, bodyG);
+        lapel.rotation.z = -s * .28;
+        lapel.rotation.y = s * .25;
+      }
+      const collar = new T3.Mesh(mkGeo(new T3.TorusGeometry(.165, .022, 10, 24)), M.dim);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 1.27;
+      collar.castShadow = true;
+      bodyG.add(collar);
+      const mkSleeve = side => {
+        const piv = new T3.Group();
+        piv.position.set(side * .255, 1.16, 0);
+        const arm = box(.095, .60, .105, M.dark, 0, -.28, 0, piv);
+        arm.rotation.z = side * .12;
+        const cuff = box(.108, .05, .118, M.dim, side * .035, -.57, 0, piv);
+        cuff.rotation.z = side * .12;
+        bodyG.add(piv);
+        return piv;
+      };
+      const sleeveL = mkSleeve(-1);
+      const sleeveR = mkSleeve(1);
+      const sh = new T3.Mesh(mkGeo(new T3.CircleGeometry(.34, 18)), matShadowBlob);
+      sh.rotation.x = -Math.PI / 2;
+      sh.scale.set(1.0, 2.2, 1.0);
+      sh.position.set(0, .018, 0);
+      root.add(sh);
+      addObj(root);
+      return { root, bodyG, sleeveL, sleeveR, sh, phase: 0 };
+    };
+
+    const heroCoat = mkEmptyCoat();
+    heroCoat.root.position.set(0, 0, -10.5);
+    heroCoat.root.rotation.y = Math.PI; // 朝向 -Z 阔步前行
+
+    // 悬于空大衣头顶的暖黄聚光圈
+    const spotG = new T3.Group();
+    const spotRing = new T3.Mesh(mkGeo(new T3.TorusGeometry(.56, .042, 12, 32)), matSpotRing);
+    spotRing.rotation.x = Math.PI / 2;
+    spotRing.position.y = 2.65;
+    const spotCone = new T3.Mesh(mkGeo(new T3.ConeGeometry(1.45, 3.0, 22, 1, true)), matSpotCone);
+    spotCone.position.y = 1.25;
+    const spotPool = new T3.Mesh(mkGeo(new T3.PlaneGeometry(3.8, 3.8)), matSpotPool);
+    spotPool.rotation.x = -Math.PI / 2;
+    spotPool.position.y = .028;
+    spotG.add(spotRing, spotCone, spotPool);
+    spotG.position.set(0, 0, -10.5);
+    addObj(spotG);
+
+    // 走廊小道具：3 块可推歪的“莱特今日步态极佳”小木牌 + 3 颗可踢旧苹果
+    const corSigns = [];
+    const signSpecs = [
+      { x: -2.4, z: -11.5, ry: .26, zh: '莱特今日步态极佳', en: "WRIGHT'S STRIDE: FINE" },
+      { x: 2.5, z: -22.5, ry: -.28, zh: '正牌主角专用红毯', en: 'HERO CARPET ONLY' },
+      { x: -2.3, z: -33.5, ry: .22, zh: '请勿抢入聚光范围', en: 'KEEP OUT OF LIGHT' }
+    ];
+    for (const sp of signSpecs) {
+      const sg = new T3.Group();
+      sg.position.set(sp.x, 0, sp.z);
+      sg.rotation.y = sp.ry;
+      box(.06, .88, .06, matDimTrim, 0, .44, 0, sg);
+      box(.96, .52, .05, matWoodSign, 0, .92, 0, sg);
+      const face = label([[sp.zh, .38, .36, C.ink, 700], [sp.en, .78, .20, '#5a564f', 600]], .88, .44, { bg: '#ece7dc' });
+      face.position.set(0, .92, .03);
+      sg.add(face);
+      addObj(sg);
+      const item = { g: sg, x: sp.x, z: sp.z, knocked: false, tilt: 0, targetTilt: 0 };
+      const knock = () => {
+        if (item.knocked) return;
+        item.knocked = true;
+        item.targetTilt = (R() < .5 ? -1 : 1) * .92;
+        FX.bump();
+        tone(180, .18, .12, 'triangle', 95);
+        markBeat();
+        if (!said.ea1c && !busy() && !talkQ.length) enqueueTalk('ea1c', .25);
+      };
+      item.knock = knock;
+      addHit(sg, 5.5, knock);
+      corSigns.push(item);
+    }
+
+    const mkApple = (x, y, z) => {
+      const g = new T3.Group();
+      const b = new T3.Mesh(mkGeo(new T3.SphereGeometry(.095, 14, 10)), matApple);
+      b.scale.y = .88;
+      b.castShadow = true;
+      const st = new T3.Mesh(mkGeo(new T3.CylinderGeometry(.007, .009, .06, 6)), matAppleStem);
+      st.position.y = .10;
+      st.rotation.z = .25;
+      g.add(b, st);
+      g.position.set(x, y, z);
+      addObj(g);
+      return { o: g, x, y, z, vx: 0, vy: 0, vz: 0, r: .095, kickT: -9, minY: y };
+    };
+    const corApples = [
+      mkApple(-3.8, .095, -9.2),
+      mkApple(3.6, .095, -19.8),
+      mkApple(-3.5, .095, -31.2)
+    ];
+    for (const ap of corApples) {
+      addHit(ap.o, 5.5, () => {
+        const dx = ap.x - me.p.x, dz = ap.z - me.p.z, d = Math.hypot(dx, dz) || 1;
+        ap.vx = dx / d * 6.4;
+        ap.vz = dz / d * 6.4;
+        ap.vy = 2.6;
+        FX.tick();
+        markBeat();
+        if (!said.ea2b && !busy() && !talkQ.length) enqueueTalk('ea2b', .25);
+      });
+    }
+
+    // ---- 3. 第 2 段：侧门外下坡灰石堤道（x: -11.4..-5.6, z: -42.5..-84, y: 0 -> -6.4）
+    const RAMP_X = -8.4, RAMP_W = 5.4, RAMP_Z0 = -44.0, RAMP_Z1 = -83.0, SEA_FLOOR_Y = -6.4;
+    const rampYAt = z => {
+      if (z >= RAMP_Z0) return 0;
+      if (z <= RAMP_Z1) return SEA_FLOOR_Y;
+      return lerp(0, SEA_FLOOR_Y, (RAMP_Z0 - z) / (RAMP_Z0 - RAMP_Z1));
+    };
+    // 侧门外平台（y = 0）
+    const sideLanding = safeTile(box(5.6, .24, 5.0, matStone, RAMP_X, -.12, -43.0, W), 5.6, 5.0, 2);
+    sideLanding.castShadow = false;
+    // 分段倾斜灰石坡道（视觉顺滑，地面高度与 rampYAt 一致）
+    const rampLen = RAMP_Z0 - RAMP_Z1;
+    const rampSlopeAng = Math.atan2(-SEA_FLOOR_Y, rampLen);
+    const rampHyp = Math.hypot(rampLen, SEA_FLOOR_Y);
+    const rampDeck = safeTile(box(RAMP_W, .36, rampHyp + .4, matStone, RAMP_X, SEA_FLOOR_Y / 2 - .18, (RAMP_Z0 + RAMP_Z1) / 2, W), RAMP_W, rampHyp, 2);
+    rampDeck.rotation.x = -rampSlopeAng;
+    rampDeck.castShadow = false;
+    // 坡道外侧矮石墩护栏（InstancedMesh，保持通透海景视野）
+    const postCount = 16;
+    const postIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.22, .68, .22)), matDimTrim, postCount);
+    for (let i = 0; i < postCount; i++) {
+      const pz = lerp(RAMP_Z0 - 1, RAMP_Z1 + 1, i / (postCount - 1));
+      m4.makeTranslation(RAMP_X - RAMP_W / 2 + .22, rampYAt(pz) + .34, pz);
+      postIM.setMatrixAt(i, m4);
+    }
+    postIM.castShadow = true;
+    postIM.frustumCulled = false;
+    addObj(postIM);
+
+    // ---- 4. 第 3–6 段：退潮浅海滩、远处层叠海岸、InstancedMesh 卵石海草栈桥、旧账漂流物
+    const BEACH_Z0 = -80.0, BEACH_Z1 = -138.0;
+    const beachMidZ = (BEACH_Z0 + BEACH_Z1) / 2;
+    const beachFloor = safeTile(box(88, .4, 62, matSand, 0, SEA_FLOOR_Y - .20, beachMidZ, W), 88, 62, 4);
+    beachFloor.castShadow = false;
+    // 靠近水边的湿沙渐变带
+    const wetSandStrip = safeTile(box(88, .04, 24, matWetSand, 0, SEA_FLOOR_Y + .012, -118, W), 88, 24, 4);
+    wetSandStrip.castShadow = false;
+
+    // 半透明浅海水面（32x18 网格，手机 60 帧流畅起伏）
+    const hasMoonDebt = !!L.moonOut;
+    let baseSeaY = SEA_FLOOR_Y - (hasMoonDebt ? .04 : .16);
+    let seaShoreOffset = 0;
+    const seaGeo = mkGeo(new T3.PlaneGeometry(220, 130, 32, 18));
+    seaGeo.rotateX(-Math.PI / 2);
+    const seaMesh = new T3.Mesh(seaGeo, matSea);
+    seaMesh.position.set(0, baseSeaY, -165);
+    seaMesh.receiveShadow = true;
+    addObj(seaMesh);
+    const seaPosAttr = seaGeo.attributes.position;
+    const seaBaseZ = new Float32Array(seaPosAttr.count);
+    for (let i = 0; i < seaPosAttr.count; i++) seaBaseZ[i] = seaPosAttr.getZ(i);
+
+    // 海岸泡沫白线
+    const foamMesh = new T3.Mesh(mkGeo(new T3.PlaneGeometry(140, 2.6)), matFoam);
+    foamMesh.rotation.x = -Math.PI / 2;
+    foamMesh.position.set(0, SEA_FLOOR_Y + .035, -104.5);
+    addObj(foamMesh);
+
+    // InstancedMesh: 180 颗沙滩卵石 + 200 簇海边草 + 36 根远处栈桥木桩
+    const pebCount = 180;
+    const pebIM = new T3.InstancedMesh(mkGeo(new T3.DodecahedronGeometry(.14, 0)), matPebble, pebCount);
+    const qDummy = new T3.Object3D();
+    for (let i = 0; i < pebCount; i++) {
+      qDummy.position.set((R() - .5) * 62, SEA_FLOOR_Y + .04, -84 - R() * 28);
+      qDummy.rotation.set(R() * 3, R() * 3, R() * 3);
+      qDummy.scale.set(.7 + R() * 1.6, .32 + R() * .35, .7 + R() * 1.5);
+      qDummy.updateMatrix();
+      pebIM.setMatrixAt(i, qDummy.matrix);
+    }
+    pebIM.receiveShadow = true;
+    pebIM.frustumCulled = false;
+    addObj(pebIM);
+
+    const grassCount = 200;
+    const grassIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.04, .46, .02)), matGrass, grassCount);
+    const grassData = [];
+    for (let i = 0; i < grassCount; i++) {
+      const gx = (R() < .5 ? -1 : 1) * (5 + R() * 28);
+      const gz = -82 - R() * 18;
+      const sc = .65 + R() * .95;
+      const ph = R() * 6.28;
+      grassData.push({ x: gx, z: gz, sc, ph, ry: R() * 3.14 });
+      qDummy.position.set(gx, SEA_FLOOR_Y + .20 * sc, gz);
+      qDummy.rotation.set(0, grassData[i].ry, 0);
+      qDummy.scale.set(1, sc, 1);
+      qDummy.updateMatrix();
+      grassIM.setMatrixAt(i, qDummy.matrix);
+    }
+    grassIM.castShadow = false;
+    grassIM.frustumCulled = false;
+    addObj(grassIM);
+
+    const pierCount = 36;
+    const pierIM = new T3.InstancedMesh(mkGeo(new T3.CylinderGeometry(.16, .18, 3.2, 8)), matPier, pierCount);
+    for (let i = 0; i < 18; i++) {
+      for (let s = 0; s < 2; s++) {
+        const idx = i * 2 + s;
+        qDummy.position.set(-22 + s * 2.2, SEA_FLOOR_Y + .55, -108 - i * 3.2);
+        qDummy.rotation.set((R() - .5) * .06, 0, (R() - .5) * .06);
+        qDummy.scale.set(1, 1, 1);
+        qDummy.updateMatrix();
+        pierIM.setMatrixAt(idx, qDummy.matrix);
+      }
+    }
+    pierIM.castShadow = true;
+    pierIM.frustumCulled = false;
+    addObj(pierIM);
+    // 栈桥木板通道（视觉远近层次）
+    box(2.5, .12, 58, matPier, -20.9, SEA_FLOOR_Y + 1.32, -135, W);
+
+    // 远处层叠海岸山脊与高空云团
+    const hillSpecs = [
+      [-65, -210, 82, 16, 26, matHillMid],
+      [60, -225, 90, 19, 28, matHillMid],
+      [-15, -255, 130, 24, 34, matHillFar],
+      [110, -260, 100, 22, 30, matHillFar],
+      [-125, -240, 95, 18, 28, matHillFar]
+    ];
+    for (const [hx, hz, hw, hh, hd, hm] of hillSpecs) {
+      const hill = new T3.Mesh(mkGeo(new T3.ConeGeometry(hw * .6, hh, 7)), hm);
+      hill.position.set(hx, SEA_FLOOR_Y + hh * .35, hz);
+      hill.scale.set(1.4, 1, hd / hw);
+      addObj(hill);
+    }
+    const clouds = [];
+    for (let i = 0; i < 12; i++) {
+      const cg = new T3.Group();
+      for (let k = 0; k < 4; k++) {
+        const cm = new T3.Mesh(mkGeo(new T3.SphereGeometry(2.6 + R() * 2.4, 10, 8)), matCloud);
+        cm.position.set((R() - .5) * 6, (R() - .5) * 1.1, (R() - .5) * 3);
+        cm.scale.set(1.6, .48, 1.1);
+        cg.add(cm);
+      }
+      cg.position.set(-85 + i * 16 + R() * 8, 18 + R() * 14, -145 - R() * 95);
+      addObj(cg);
+      clouds.push({ g: cg, sp: .28 + R() * .35 });
+    }
+
+    // 沙滩上的平坦干礁石（可站可坐）+ 伴生小礁石
+    const DRY_ROCK = { x: -2.2, z: -102.5, w: 3.1, h: .56, d: 2.5 };
+    const dryRock = box(DRY_ROCK.w, DRY_ROCK.h, DRY_ROCK.d, matRock, DRY_ROCK.x, SEA_FLOOR_Y + DRY_ROCK.h / 2 - .04, DRY_ROCK.z, W);
+    dryRock.rotation.y = .18;
+    // 周围点缀几块海岸灰岩
+    box(2.0, .42, 1.7, matRock, -6.2, SEA_FLOOR_Y + .15, -100.5, W).rotation.y = -.4;
+    box(1.6, .34, 1.4, matRock, 4.8, SEA_FLOOR_Y + .12, -98.0, W).rotation.y = .6;
+    box(2.6, .75, 2.2, matRock, -11.5, SEA_FLOOR_Y + .30, -113.5, W).rotation.y = .3;
+
+    // 远处黑色礁石与“第四十三章：海那边没有走廊（待定）”歪斜木牌（第 6 段线头）
+    const FAR_ROCK_Z = -140;
+    const farRockG = new T3.Group();
+    farRockG.position.set(-1.5, SEA_FLOOR_Y, FAR_ROCK_Z);
+    box(3.8, .92, 2.9, matDarkRock, 0, .32, 0, farRockG).rotation.y = .22;
+    box(2.0, .58, 1.9, matDarkRock, 1.6, .18, 1.1, farRockG).rotation.y = -.3;
+    const ch43Group = new T3.Group();
+    ch43Group.position.set(.2, .68, .2);
+    ch43Group.rotation.set(-.10, .14, .18);
+    box(.06, .95, .06, matPier, 0, .45, 0, ch43Group);
+    const ch43Board = label([
+      ['第四十三章：海那边没有走廊（待定）', .38, .24, '#e9e4d9', 700],
+      ['CH.43: NO CORRIDOR PAST THE SEA (TBD)', .74, .13, '#b8b3a8', 600]
+    ], 1.72, .56, { bg: '#3f4448' });
+    ch43Board.position.set(0, .86, .035);
+    ch43Group.add(ch43Board);
+    farRockG.add(ch43Group);
+    addObj(farRockG);
+
+    // ---- 5. 第 3 段读取 G.L 旧账漂流物（均可踢回水里）
+    const beachBalls = [];
+    const addBeachKickable = (o, x, z, r, isMoon = false) => {
+      o.position.set(x, SEA_FLOOR_Y + r, z);
+      addObj(o);
+      const item = { o, x, y: SEA_FLOOR_Y + r, z, vx: 0, vy: 0, vz: 0, r, minY: SEA_FLOOR_Y + r, isMoon, kicked: false, kickT: -9 };
+      const kickFn = () => {
+        const dx = item.x - me.p.x, dz = item.z - me.p.z;
+        const d = Math.hypot(dx, dz) || 1;
+        item.vx = (dx / d) * (isMoon ? 5.8 : 6.6);
+        item.vz = (dz / d) * (isMoon ? 5.8 : 6.6) - 1.5;
+        item.vy = isMoon ? 2.8 : 3.2;
+        item.kicked = true;
+        item.kickT = G.T;
+        FX.bump();
+        markBeat();
+        if (curSeg === 3) {
+          if (!said.ea6 && isMoon) enqueueTalk('ea6', .3);
+          else if (!said.ea6b && !busy() && !talkQ.length) enqueueTalk('ea6b', .25);
+        }
+      };
+      item.kick = kickFn;
+      addHit(o, 6.0, kickFn);
+      beachBalls.push(item);
+      return item;
+    };
+
+    // 小月球（G.L.moonOut 或默认也留一颗半浮潮水里方便测试，有 moonOut 则明显高潮与靠近）
+    let littleMoon = null;
+    if (hasMoonDebt || G.seen && G.seen.jump) {
+      const mMesh = new T3.Mesh(mkGeo(new T3.SphereGeometry(.34, 24, 18)), M.moon);
+      mMesh.castShadow = true;
+      mMesh.receiveShadow = true;
+      littleMoon = addBeachKickable(mMesh, 1.4, -106.5, .34, true);
+    }
+    // “4”木牌与沾沙苹果（读取 G.L.four / G.L.apples）
+    if (L.four || (L.apples || 0) > 4 || !hasMoonDebt) {
+      const fourG = new T3.Group();
+      box(.03, .44, .03, M.frame, 0, .22, 0, fourG);
+      box(.42, .32, .03, M.white, 0, .54, 0, fourG);
+      const fl = label([['4', .54, .82, '#5a5853', 700]], .36, .28, { bg: '#d6d2c7' });
+      fl.position.z = .02;
+      fourG.add(fl);
+      fourG.rotation.z = .26;
+      addBeachKickable(fourG, -5.0, -104.5, .28, false);
+    }
+    const appleDebtCount = (L.apples || 0) > 4 ? 3 : 2;
+    for (let i = 0; i < appleDebtCount; i++) {
+      const ag = new T3.Group();
+      const b = new T3.Mesh(mkGeo(new T3.SphereGeometry(.095, 12, 8)), matApple);
+      b.scale.y = .88;
+      b.castShadow = true;
+      ag.add(b);
+      addBeachKickable(ag, 2.2 + i * 1.4, -103.5 - i * .8, .095, false);
+    }
+    // 自转小门圈（G.L.wlRing >= 1）
+    let tideDoorRing = null;
+    if ((L.wlRing || 0) >= 1) {
+      tideDoorRing = new T3.Group();
+      tideDoorRing.position.set(6.2, SEA_FLOOR_Y + .02, -104.5);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const d = door(.26, .48, null);
+        d.position.set(Math.cos(a) * .72, 0, Math.sin(a) * .72);
+        d.rotation.y = -a;
+        tideDoorRing.add(d);
+      }
+      addObj(tideDoorRing);
+    }
+    // 猫船长尾巴尖（G.L.cat >= 3）
+    let beachTail = null;
+    if ((L.cat || 0) >= 3) {
+      const cCol = L.coat === 1 ? [0x3a3734, 0x262422] : L.coat === 2 ? [0xe9e2d4, 0xd4c8b2] : [0xc98a4b, 0x985b28];
+      const tMatA = mkMat(new T3.MeshStandardMaterial({ color: cCol[0], roughness: .92 }));
+      const tMatB = mkMat(new T3.MeshStandardMaterial({ color: cCol[1], roughness: .92 }));
+      beachTail = new T3.Group();
+      beachTail.position.set(-10.8, SEA_FLOOR_Y + .45, -112.2);
+      const segs = [];
+      for (let i = 0; i < 6; i++) {
+        const sg = new T3.Mesh(mkGeo(new T3.CylinderGeometry(.24 - i * .025, .26 - i * .025, .55, 10)), i % 2 ? tMatA : tMatB);
+        sg.rotation.z = Math.PI / 2;
+        sg.position.set(i * .48, -.06 * i, 0);
+        sg.castShadow = true;
+        beachTail.add(sg);
+        segs.push(sg);
+      }
+      beachTail.userData.segs = segs;
+      addObj(beachTail);
+    }
+
+    // ---- 6. 第 4–5 段演出元素：半空舞台框、海边孤立红门、暖黄小吊灯、三条红地毯、袖子
+    // 半空舞台投影框
+    const stageFrameG = new T3.Group();
+    stageFrameG.position.set(0, SEA_FLOOR_Y + 2.4, -124);
+    box(4.8, .28, .24, matStageGold, 0, 3.2, 0, stageFrameG).castShadow = false;
+    box(.28, 3.4, .24, matStageGold, -2.3, 1.5, 0, stageFrameG).castShadow = false;
+    box(.28, 3.4, .24, matStageGold, 2.3, 1.5, 0, stageFrameG).castShadow = false;
+    box(1.1, 3.1, .16, matCurtain, -1.75, 1.55, .08, stageFrameG).castShadow = false;
+    box(1.1, 3.1, .16, matCurtain, 1.75, 1.55, .08, stageFrameG).castShadow = false;
+    const stageFloorBox = box(4.4, .18, 2.4, matWoodSign, 0, -.09, 0, stageFrameG);
+    stageFloorBox.castShadow = false;
+    const stageRedDoor = door(1.12, 2.2, 'THE END');
+    stageRedDoor.position.set(0, 0, -.6);
+    stageFrameG.add(stageRedDoor);
+    const stageCoat = mkEmptyCoat();
+    stageFrameG.add(stageCoat.root);
+    stageCoat.root.position.set(0, 0, .35);
+    stageCoat.root.rotation.y = Math.PI;
+    stageFrameG.visible = false;
+    stageFrameG.scale.setScalar(.01);
+    addObj(stageFrameG);
+
+    // 孤立红门（第 4 段冒出到海边 x=4.4, z=-114）
+    const BEACH_DOOR_POS = { x: 4.4, z: -114.0 };
+    const beachRedDoor = door(1.16, 2.28, 'THE END');
+    beachRedDoor.position.set(BEACH_DOOR_POS.x, SEA_FLOOR_Y, BEACH_DOOR_POS.z);
+    beachRedDoor.rotation.y = -.42;
+    beachRedDoor.visible = false;
+    beachRedDoor.scale.setScalar(.01);
+    W.add(beachRedDoor);
+
+    // 门侧站着/挂着的空大衣（第 4–5 段）
+    const beachCoat = mkEmptyCoat();
+    beachCoat.root.position.set(BEACH_DOOR_POS.x + 1.15, SEA_FLOOR_Y, BEACH_DOOR_POS.z + .55);
+    beachCoat.root.rotation.y = -.6;
+    beachCoat.root.visible = false;
+
+    // 礁石后露出的一只空袖子（第 4 段被踢进水里）
+    const straySleeve = new T3.Group();
+    const ssArm = box(.11, .62, .12, M.dark, 0, 0, 0, straySleeve);
+    ssArm.rotation.z = 1.28;
+    const ssCuff = box(.12, .06, .13, M.dim, -.32, .10, 0, straySleeve);
+    ssCuff.rotation.z = 1.28;
+    straySleeve.position.set(-4.3, SEA_FLOOR_Y + .18, -104.2);
+    straySleeve.visible = false;
+    addObj(straySleeve);
+
+    // 旁白拎来的暖黄小吊灯实体
+    const lanternG = new T3.Group();
+    box(.02, .55, .02, matBrass, 0, .42, 0, lanternG).castShadow = false;
+    box(.24, .05, .24, matBrass, 0, .14, 0, lanternG).castShadow = false;
+    const lGlobe = new T3.Mesh(mkGeo(new T3.CylinderGeometry(.11, .09, .24, 12)), matLanternGlow);
+    lGlobe.position.y = .0;
+    lanternG.add(lGlobe);
+    box(.22, .04, .22, matBrass, 0, -.13, 0, lanternG).castShadow = false;
+    lanternG.position.set(6.5, SEA_FLOOR_Y + 2.2, -120);
+    lanternG.visible = false;
+    addObj(lanternG);
+
+    // 三条海边干净红地毯
+    const beachCarpets = [];
+    for (let i = 0; i < 3; i++) {
+      const u = (i + .5) / 3;
+      const cx = lerp(-.2, BEACH_DOOR_POS.x - .6, u);
+      const cz = lerp(-105.0, BEACH_DOOR_POS.z + 1.0, u);
+      const cp = safeTile(box(1.55, .026, 3.2, matCarpet, cx, SEA_FLOOR_Y + .016, cz, W), 1.55, 3.2, 2);
+      cp.rotation.y = -.46;
+      cp.castShadow = false;
+      cp.visible = false;
+      cp.scale.z = .01;
+      beachCarpets.push({ m: cp, x: cx, z: cz, ry: -.46, scuffed: false });
+    }
+
+    // ---- 7. 第 6 段（顺从分支）专属封闭小走廊 + 整洁衣架（x = 26, z = -114）
+    const BACKSTAGE = { x: 26.0, y: SEA_FLOOR_Y, z: -114.0 };
+    const backstageG = new T3.Group();
+    backstageG.position.set(BACKSTAGE.x, BACKSTAGE.y, BACKSTAGE.z);
+    backstageG.visible = false;
+    const bsFloor = safeTile(box(4.8, .16, 11.0, M.floor, 0, -.08, -4.5, backstageG), 4.8, 11.0, 2);
+    bsFloor.castShadow = false;
+    box(4.8, .12, 11.0, M.panel, 0, 3.4, -4.5, backstageG).castShadow = false;
+    box(2.2, .03, 5.2, M.lamp, 0, 3.32, -4.5, backstageG).castShadow = false;
+    box(.2, 3.4, 11.0, M.wall, -2.5, 1.7, -4.5, backstageG);
+    box(.2, 3.4, 11.0, M.wall, 2.5, 1.7, -4.5, backstageG);
+    box(5.0, 3.4, .2, M.wall, 0, 1.7, 1.0, backstageG);
+    box(5.0, 3.4, .2, M.wall, 0, 1.7, -10.0, backstageG);
+    // 衣架横杆与衣钩
+    box(1.9, .08, .08, matBrass, 0, 1.85, -8.8, backstageG);
+    box(.08, 1.9, .08, matBrass, -.9, .95, -8.8, backstageG);
+    box(.08, 1.9, .08, matBrass, .9, .95, -8.8, backstageG);
+    // 挂在衣钩上的安分空大衣
+    const rackCoat = mkEmptyCoat();
+    backstageG.add(rackCoat.root);
+    rackCoat.root.position.set(0, .54, -8.75);
+    rackCoat.sh.visible = false;
+    // 墙边小木牌（顺从结局同样保留第四十三章线头）
+    const bsPlate = label([
+      ['第四十三章：衣架后头没有走廊（待定）', .38, .24, C.ink, 700],
+      ['CH.43: NOTHING PAST THE RACK (TBD)', .74, .13, '#6d6860', 600]
+    ], 1.65, .52, { bg: '#ece8df' });
+    bsPlate.position.set(0, 2.45, -9.87);
+    backstageG.add(bsPlate);
+    addObj(backstageG);
+
+    // ---- 8. 串行不抢断旁白队列 + 防超 8 秒无声保护
+    let alive = true;
+    let cleaned = false;
+    const said = Object.create(null);
+    const spokenDone = Object.create(null);
+    const talkQ = [];
+    let lastBeatT = G.T;
+    let lastVoiceEndT = G.T;
+    let inIntentionalSilence = false;
+    let fadeOutStarted = false;
+
+    const markBeat = () => { lastBeatT = G.T; };
+    const enqueueTalk = (id, gap = .28) => {
+      if (!alive || said[id] || !X.L || !X.L[id]) return;
+      said[id] = 1;
+      G.once[id] = 1;
+      talkQ.push([id, gap]);
+    };
+
+    run(function* () {
+      while (alive && G.stage === 'end_a' && X.W === worldRef) {
+        if (!talkQ.length || busy()) { yield 0; continue; }
+        const [id, gap] = talkQ.shift();
+        markBeat();
+        if (typeof K.talk === 'function') {
+          K.talk(id, gap);
+          while (alive && G.stage === 'end_a' && busy()) yield 0;
+          lastVoiceEndT = G.T;
+          yield gap;
+        } else {
+          yield* say(id, gap);
+          lastVoiceEndT = G.T;
+        }
+        spokenDone[id] = 1;
+        markBeat();
+      }
+    });
+
+    // ---- 9. 输入与清理监听（检查 G.stage，外部清场自动自毁）
+    let sitting = false;
+    let sitX = 0, sitZ = 0;
+    let lastActionT = G.T;
+    let stillTime = 0;
+    let anyPlayerInput = false;
+    let seg5PlayerActed = false;
+    const markInput = () => {
+      anyPlayerInput = true;
+      lastActionT = G.T;
+      if (curSeg === 5) seg5PlayerActed = true;
+    };
+
+    const ray = new T3.Raycaster();
+    const ndc = V2 ? new V2() : null;
+
+    const tryDirectTapHit = (clientX, clientY) => {
+      if (!ndc || !X.cv || !X.cam) return false;
+      const rect = X.cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, X.cam);
+      let best = null, bestDist = 1e9;
+      for (const h of localHits) {
+        if (!h.o || !h.o.parent) continue;
+        const res = ray.intersectObject(h.o, true);
+        if (res.length && res[0].distance <= Math.min(h.r || 6, bestDist)) {
+          best = h;
+          bestDist = res[0].distance;
+        }
+      }
+      if (best && typeof best.click === 'function') {
+        best.click();
+        return true;
+      }
+      return false;
+    };
+
+    const guardStage = () => {
+      if (!alive || G.stage !== 'end_a' || X.W !== worldRef) {
+        cleanup();
+        return false;
+      }
+      return true;
+    };
+
+    const touchMap = Object.create(null);
+    const onTouchStart = e => {
+      if (!guardStage()) return;
+      markInput();
+      if (e.target && e.target.closest && e.target.closest('#ui')) return;
+      for (const t of e.changedTouches) {
+        touchMap[t.identifier] = { x: t.clientX, y: t.clientY, t: performance.now(), moved: false };
+      }
+    };
+    const onTouchMove = e => {
+      if (!guardStage()) return;
+      for (const t of e.changedTouches) {
+        const q = touchMap[t.identifier];
+        if (q && Math.hypot(t.clientX - q.x, t.clientY - q.y) > 12) q.moved = true;
+      }
+    };
+    const onTouchEnd = e => {
+      if (!guardStage()) return;
+      lastActionT = G.T;
+      for (const t of e.changedTouches) {
+        const q = touchMap[t.identifier];
+        delete touchMap[t.identifier];
+        if (!q || q.moved || performance.now() - q.t > 280) continue;
+        if (e.target && e.target.closest && e.target.closest('#ui')) continue;
+        // 手机点一下屏幕上的物体即直接互动，命中时不误触发跳跃
+        if (me.on && tryDirectTapHit(t.clientX, t.clientY)) {
+          e.stopImmediatePropagation();
+        }
+      }
+    };
+    const onMouseDown = e => {
+      if (!guardStage()) return;
+      markInput();
+      if (e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest('#ui')) return;
+      // 非指针锁定下点中物体也可直接互动
+      if (me.on && !document.pointerLockElement) {
+        tryDirectTapHit(e.clientX, e.clientY);
+      }
+    };
+    const onKeyDown = () => {
+      if (!guardStage()) return;
+      markInput();
+    };
+
+    let rafId = 0;
+    const watchdog = () => {
+      if (cleaned) return;
+      if (!alive || G.stage !== 'end_a' || X.W !== worldRef) {
+        cleanup();
+        return;
+      }
+      rafId = requestAnimationFrame(watchdog);
+    };
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      alive = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      talkQ.length = 0;
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('touchmove', onTouchMove, true);
+      window.removeEventListener('touchend', onTouchEnd, true);
+      window.removeEventListener('touchcancel', onTouchEnd, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      for (const h of [...localHits]) dropHit(h.o);
+      safeLens(null);
+      safeClamp(null);
+      safeFloor(() => 0);
+      G.tick = null;
+      me.g = 15;
+      me.jv = 4.6;
+      me.eye = 1.62;
+      me.roll = 0;
+      me.look = null;
+      safeHum(.05);
+      for (let i = ownObjs.length - 1; i >= 0; i--) {
+        const it = ownObjs[i];
+        if (it.o && it.o.parent) it.o.parent.remove(it.o);
+      }
+      ownObjs.length = 0;
+      for (const g of ownGeos) { try { g.dispose(); } catch (e) {} }
+      ownGeos.length = 0;
+      for (const m of ownMats) { try { m.dispose(); } catch (e) {} }
+      ownMats.length = 0;
+      for (const t of ownTexs) { try { t.dispose(); } catch (e) {} }
+      ownTexs.length = 0;
+    };
+
+    window.addEventListener('touchstart', onTouchStart, true);
+    window.addEventListener('touchmove', onTouchMove, true);
+    window.addEventListener('touchend', onTouchEnd, true);
+    window.addEventListener('touchcancel', onTouchEnd, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    rafId = requestAnimationFrame(watchdog);
+
+    // ---- 10. 地面高度与无卡死全段碰撞边界
+    let sideDoorOpen = false;
+    let mainDoorLocked = true;
+    let rampUnlocked = false;
+    let inBackstage = false;
+
+    const onDryRock = (x, z) => {
+      const dx = x - DRY_ROCK.x, dz = z - DRY_ROCK.z;
+      const c = Math.cos(-.18), s = Math.sin(-.18);
+      const lx = dx * c - dz * s, lz = dx * s + dz * c;
+      return Math.abs(lx) < DRY_ROCK.w * .54 && Math.abs(lz) < DRY_ROCK.d * .54;
+    };
+
+    safeFloor((x, z) => {
+      if (inBackstage) return BACKSTAGE.y;
+      if (z >= RAMP_Z0 && x >= -HX - .45) return 0;
+      if (z >= RAMP_Z1 && x < -HX + .1) return rampYAt(z);
+      if (z < RAMP_Z1 + 3.0) {
+        if (onDryRock(x, z)) return SEA_FLOOR_Y + DRY_ROCK.h - .04;
+        return SEA_FLOOR_Y;
+      }
+      return 0;
+    });
+
+    safeClamp(p => {
+      const r = .34;
+      if (inBackstage) {
+        p.x = clamp(p.x, BACKSTAGE.x - 2.05, BACKSTAGE.x + 2.05);
+        p.z = clamp(p.z, BACKSTAGE.z - 8.5, BACKSTAGE.z + .65);
+        return null;
+      }
+      // 走廊内部 (x > -HX - .15, z > -46.2)
+      if (p.x > -HX - .15 && p.z > Z_COR_END - .4) {
+        p.x = Math.min(p.x, HX - r);
+        p.z = clamp(p.z, Z_COR_END + r, Z_COR_START - r);
+        const nearSideGap = sideDoorOpen && Math.abs(p.z - SIDE_DOOR_Z) < .46;
+        if (p.x < -HX + r) {
+          if (!nearSideGap) p.x = -HX + r;
+          else p.z = clamp(p.z, SIDE_DOOR_Z - .44, SIDE_DOOR_Z + .44);
+        }
+        return null;
+      }
+      // 侧门外平台与斜坡 (z > RAMP_Z1)
+      if (p.z > RAMP_Z1) {
+        p.x = clamp(p.x, RAMP_X - RAMP_W / 2 + .42, sideDoorOpen && p.z > -44.2 ? -HX + .35 : RAMP_X + RAMP_W / 2 - .35);
+        p.z = Math.min(p.z, -40.8);
+        if (!rampUnlocked && p.z < RAMP_Z1 + 2.0) p.z = RAMP_Z1 + 2.0;
+        return null;
+      }
+      // 第 3–6 段海滩与浅海
+      p.x = clamp(p.x, -34, 34);
+      const maxBeachNorth = curSeg >= 6 && choice === 'no' ? -144 : -134;
+      p.z = clamp(p.z, maxBeachNorth, -81.0);
+      return null;
+    });
+
+    // 干礁石点击坐下 / 起身互动
+    const sitOnRock = () => {
+      if (curSeg < 3 || inBackstage) return;
+      markInput();
+      if (Math.hypot(me.p.x - DRY_ROCK.x, me.p.z - DRY_ROCK.z) > 3.2) {
+        me.p.x = lerp(me.p.x, DRY_ROCK.x, .65);
+        me.p.z = lerp(me.p.z, DRY_ROCK.z, .65);
+      }
+      sitting = !sitting;
+      sitX = me.p.x;
+      sitZ = me.p.z;
+      FX.step();
+      markBeat();
+      if (curSeg === 3 && !said.ea7 && !busy()) enqueueTalk('ea7', .3);
+    };
+    addHit(dryRock, 6.2, sitOnRock);
+
+    // 海岸环境海浪声脉冲控制
+    let nextWaveAudioT = G.T + 2.0;
+    let nextApplauseT = 99999;
+
+    // 主每帧更新：海水波浪、草叶摇曳、大衣摆动、脚印淡出、物体踢飞、坐姿相机与防 >8s 静音守护
+    const stepWorld = (dt, now) => {
+      G.end.seg = curSeg;
+      G.end.choice = choice;
+      G.end.t = +(now - stageStartT).toFixed(2);
+
+      // 统计发呆与移动
+      const spH = Math.hypot(me.v.x, me.v.z);
+      if (spH > .22 || me.air) {
+        stillTime = 0;
+        lastActionT = now;
+        if (curSeg === 1 && !me.air && Math.hypot(me.p.x - lastFootPos.x, me.p.z - lastFootPos.z) > .85) {
+          lastFootPos.copy(me.p);
+          spawnFootprint(me.p.x, me.p.z, me.yaw);
+        }
+        if (sitting && Math.hypot(me.p.x - sitX, me.p.z - sitZ) > .75) sitting = false;
+      } else if (me.on) {
+        stillTime += dt;
+      }
+      if (sitting) {
+        me.eye = lerp(me.eye, .98, Math.min(1, dt * 6));
+      } else {
+        me.eye = lerp(me.eye, 1.62, Math.min(1, dt * 6));
+      }
+
+      // 脚印淡出
+      for (let i = footprints.length - 1; i >= 0; i--) {
+        if (now - footprints[i].born > 6.5) {
+          const f = footprints.splice(i, 1)[0];
+          if (f.m.parent) f.m.parent.remove(f.m);
+        }
+      }
+
+      // 走廊小木牌倾倒插值 + 碰撞推倒
+      for (const sg of corSigns) {
+        if (!sg.knocked && curSeg === 1 && Math.hypot(me.p.x - sg.x, me.p.z - sg.z) < .82) sg.knock();
+        if (sg.knocked) {
+          sg.tilt = lerp(sg.tilt, sg.targetTilt, Math.min(1, dt * 9));
+          sg.g.rotation.z = sg.tilt;
+        }
+      }
+
+      // 走廊旧苹果物理
+      for (const ap of corApples) {
+        if (curSeg === 1 && Math.hypot(me.p.x - ap.x, me.p.z - ap.z) < .58 && now - ap.kickT > .35) {
+          const dx = ap.x - me.p.x, dz = ap.z - me.p.z, d = Math.hypot(dx, dz) || 1;
+          ap.vx = dx / d * Math.max(3.4, spH * 1.6);
+          ap.vz = dz / d * Math.max(3.4, spH * 1.6);
+          ap.vy = 1.6;
+          ap.kickT = now;
+          FX.tick();
+          if (!said.ea2b && !busy() && !talkQ.length) enqueueTalk('ea2b', .25);
+        }
+        if (Math.abs(ap.vx) + Math.abs(ap.vz) + Math.abs(ap.vy) > .01) {
+          ap.vy -= 14 * dt;
+          ap.x += ap.vx * dt;
+          ap.y += ap.vy * dt;
+          ap.z += ap.vz * dt;
+          if (ap.y < ap.minY) { ap.y = ap.minY; ap.vy = Math.abs(ap.vy) > 1 ? -ap.vy * .42 : 0; }
+          if (Math.abs(ap.x) > HX - .2) { ap.x = Math.sign(ap.x) * (HX - .2); ap.vx *= -.6; }
+          ap.z = clamp(ap.z, Z_COR_END + .3, Z_COR_START - .3);
+          const damp = Math.exp(-1.4 * dt);
+          ap.vx *= damp;
+          ap.vz *= damp;
+          ap.o.position.set(ap.x, ap.y, ap.z);
+          ap.o.rotation.x += ap.vz * dt * 6;
+          ap.o.rotation.z -= ap.vx * dt * 6;
+        }
+      }
+
+      // 海滩旧账可踢物件物理与水波浮沉
+      for (const b of beachBalls) {
+        const inWater = b.z < -105.5 - seaShoreOffset;
+        if (curSeg >= 3 && curSeg <= 6 && !inBackstage && Math.hypot(me.p.x - b.x, me.p.z - b.z) < b.r + .52 && now - b.kickT > .35) {
+          b.kick();
+        }
+        if (inWater && !b.kicked && b.vy <= 0.1) {
+          b.y = baseSeaY + Math.sin(now * 2.1 + b.x) * .045 + (b.isMoon ? .14 : .03);
+        } else {
+          b.vy -= 13 * dt;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.z += b.vz * dt;
+          const floorY = inWater ? baseSeaY + (b.isMoon ? .10 : .02) : b.minY;
+          if (b.y < floorY) {
+            b.y = floorY;
+            if (b.vy < -1.2) { b.vy *= -.35; FX.tick(); }
+            else { b.vy = 0; b.kicked = false; }
+          }
+        }
+        const damp = Math.exp(-(inWater ? 1.8 : 1.1) * dt);
+        b.vx *= damp;
+        b.vz *= damp;
+        b.x = clamp(b.x, -30, 30);
+        b.z = clamp(b.z, -148, -84);
+        b.o.position.set(b.x, b.y, b.z);
+        if (Math.hypot(b.vx, b.vz) > .08) {
+          b.o.rotation.x += b.vz * dt * 2.5;
+          b.o.rotation.z -= b.vx * dt * 2.5;
+        }
+      }
+
+      // 海水波浪起伏与岸边泡沫线
+      if (curSeg >= 2 && !inBackstage) {
+        const tideBob = Math.sin(now * .9) * .035;
+        seaMesh.position.y = baseSeaY + tideBob;
+        seaMesh.position.z = -165 - seaShoreOffset;
+        for (let i = 0; i < seaPosAttr.count; i++) {
+          const vx = seaPosAttr.getX(i), vz = seaBaseZ[i];
+          seaPosAttr.setY(i, Math.sin(vx * .14 + now * 1.35) * .09 + Math.cos(vz * .18 + now * 1.05) * .07);
+        }
+        seaPosAttr.needsUpdate = true;
+        foamMesh.position.z = -104.5 - seaShoreOffset + Math.sin(now * 1.0) * .95;
+        foamMesh.position.y = SEA_FLOOR_Y + .032;
+        texFoam.offset.x = now * .02;
+
+        for (const cl of clouds) {
+          cl.g.position.x += cl.sp * dt;
+          if (cl.g.position.x > 110) cl.g.position.x = -110;
+        }
+        for (let i = 0; i < grassData.length; i++) {
+          const gd = grassData[i];
+          qDummy.position.set(gd.x, SEA_FLOOR_Y + .20 * gd.sc, gd.z);
+          qDummy.rotation.set(Math.sin(now * 1.9 + gd.ph) * .16, gd.ry, Math.cos(now * 1.4 + gd.ph) * .10);
+          qDummy.scale.set(1, gd.sc, 1);
+          qDummy.updateMatrix();
+          grassIM.setMatrixAt(i, qDummy.matrix);
+        }
+        grassIM.instanceMatrix.needsUpdate = true;
+
+        if (tideDoorRing) tideDoorRing.rotation.y += dt * 1.1;
+        if (beachTail) {
+          const segs = beachTail.userData.segs;
+          for (let i = 0; i < segs.length; i++) {
+            segs[i].position.y = -.06 * i + Math.sin(now * 1.8 - i * .6) * (.04 + i * .018);
+          }
+        }
+      }
+
+      // 海风 / 浪涛低频声效 & 第 2 段走廊内闷闷掌声（仅用 K.X.noise）
+      if (curSeg >= 2 && now >= nextWaveAudioT && !inBackstage) {
+        nextWaveAudioT = now + 2.6 + R() * 1.8;
+        safeNoise(260 + R() * 120, 1.9, curSeg >= 3 ? .075 : .04, 'bandpass', 170);
+      }
+      if (curSeg === 2 && now >= nextApplauseT) {
+        nextApplauseT = now + 4.4 + R() * 2.2;
+        safeNoise(780, .95, .045, 'bandpass', 420);
+      }
+    };
+
+    G.tick = dt => {
+      if (!guardStage()) return;
+      stepWorld(dt, G.T);
+    };
+
+    // 防“任何玩法下超过 8 秒没人说话”：返回是否需要由外层触发桥接句
+    const silenceExceeded = () => {
+      if (busy() || talkQ.length || inIntentionalSilence || fadeOutStarted) {
+        if (busy()) lastVoiceEndT = G.T;
+        return false;
+      }
+      return G.T - lastVoiceEndT >= 5.2;
+    };
+
+    const speakBridgeIfNeeded = pool => {
+      if (!silenceExceeded()) return false;
+      for (const id of pool) {
+        if (!said[id] && X.L && X.L[id]) {
+          enqueueTalk(id, .25);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    try {
+      // ======================================================================
+      // 第 1 段（0:00–0:44）：光圈外侧的尾随走廊
+      // ======================================================================
+      curSeg = 1;
+      fade(0, .85, '#1a1b1f');
+      narratorLight.position.set(0, 3.2, -10.5);
+      yield .55;
+      enqueueTalk('ea1', .35);
+
+      const seg1Start = G.T;
+      let prevLoopT = G.T;
+      let coatZ = -10.5;
+      let coatTargetZ = -10.5;
+      let surgeActive = false;
+      let lampDimIdx = 0;
+
+      const dimBehindLamps = zLimit => {
+        let changed = false;
+        for (let i = 0; i < lampCoords.length; i++) {
+          if (lampCoords[i][2] && lampCoords[i][1] > zLimit) {
+            lampCoords[i][2] = false;
+            changed = true;
+          }
+        }
+        if (changed) {
+          syncLampInstances();
+          FX.tick();
+        }
+      };
+      // 先熄掉玩家出生点背后及脚边两盏顶灯
+      dimBehindLamps(-1.0);
+
+      me.on = true;
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = clamp(G.T - prevLoopT, 0, .05);
+        prevLoopT = G.T;
+        const t1 = G.T - seg1Start;
+
+        // 空大衣沿走廊核心路径稳步前行，红毯随脚步铺长
+        const coatProgress = clamp(t1 / 38.5, 0, 1);
+        coatTargetZ = lerp(-10.5, -44.2, coatProgress);
+        if (me.p.z - coatZ < 4.5 && coatZ > -42.5) {
+          // 玩家冲到 4.5 米内，聚光圈存心往前蹿一截把玩家甩在影子里
+          coatTargetZ = Math.min(coatTargetZ, me.p.z - 7.5);
+          if (!surgeActive) {
+            surgeActive = true;
+            dimBehindLamps(me.p.z - 3.5);
+            enqueueTalk('ea2', .3);
+          }
+        }
+        coatZ = lerp(coatZ, clamp(coatTargetZ, -44.5, -10.5), clamp(dt * 2.8, 0, 1));
+        heroCoat.root.position.set(0, 0, coatZ);
+        heroCoat.phase += dt * 4.8;
+        heroCoat.bodyG.position.y = Math.abs(Math.sin(heroCoat.phase)) * .055;
+        heroCoat.sleeveL.rotation.x = Math.sin(heroCoat.phase) * .52;
+        heroCoat.sleeveR.rotation.x = -Math.sin(heroCoat.phase) * .52;
+        spotG.position.set(0, 0, coatZ);
+        narratorLight.position.set(0, 3.1, coatZ);
+        setCorCarpetLen(Math.max(18, 2 - coatZ + 1.5));
+
+        // 玩家若一路往前走，逐步关掉脚边后面的顶灯
+        if (t1 > 9 && lampDimIdx === 0) {
+          lampDimIdx = 1;
+          dimBehindLamps(me.p.z - 1.5);
+          if (!said.ea2 && me.p.z < -8) enqueueTalk('ea2', .3);
+        }
+        if (t1 > 16 && !said.ea2) {
+          dimBehindLamps(me.p.z - 2.0);
+          enqueueTalk('ea2', .3);
+        }
+
+        // 不动手保底：20 秒后若玩家仍停在后方，聚光余风温柔将其推往走廊深处
+        if (stillTime > 12 && t1 > 20 && me.p.z > -38.0) {
+          me.p.z -= 2.25 * dt;
+          me.p.x = lerp(me.p.x, -1.6, clamp(dt * .9, 0, 1));
+        }
+
+        speakBridgeIfNeeded(['ea1b', 'ea1c', 'ea2b', 'ea2c']);
+
+        if (t1 >= 49.0 && !busy() && !talkQ.length) break;
+      }
+
+      // ======================================================================
+      // 第 2 段（0:45–1:32）：被锁的正门与窄侧门斜坡
+      // ======================================================================
+      curSeg = 2;
+      const seg2Start = G.T;
+      // 正门为大衣敞开 -> 大衣昂首走入 -> 砰地关门落锁 -> 挂“主角已入场”木牌
+      yield mainRedDoor.open(1.65, .75);
+      yield tween(.9, k => {
+        heroCoat.root.position.z = lerp(coatZ, Z_COR_END - 1.4, ease(k));
+        spotG.position.z = heroCoat.root.position.z;
+        narratorLight.position.z = heroCoat.root.position.z;
+      });
+      yield mainRedDoor.open(0, .38);
+      FX.slam(.85);
+      mainDoorLocked = true;
+      heroCoat.root.visible = false;
+      spotG.visible = false;
+      starSign.visible = true;
+      tween(.45, k => starSign.scale.setScalar(Math.max(.001, k)), backEase);
+      enqueueTalk('ea3', .35);
+
+      // 同时左侧踢脚线边无人看管的灰木窄侧门悄然裂开，淡蓝灰冷天光漫入
+      yield .45;
+      sideDoorOpen = true;
+      sideDoor.open(-1.55, .95);
+      FX.creak();
+      nextApplauseT = G.T + 1.8;
+
+      let steppedOut = false;
+      let envBlended = false;
+      const corSky = new T3.Color(0x1f2126);
+      const seaSky = new T3.Color(0x9ab0be);
+      prevLoopT = G.T;
+
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = clamp(G.T - prevLoopT, 0, .05);
+        prevLoopT = G.T;
+        const t2 = G.T - seg2Start;
+
+        // 玩家走出侧门踏上灰石堤道
+        if (!steppedOut && me.p.x < -HX + .15) {
+          steppedOut = true;
+          enqueueTalk('ea4', .3);
+        }
+
+        // 随着沿斜坡往下走，天光和雾气从昏暗走廊渐渐过渡到冷淡灰蓝海雾
+        if (steppedOut || me.p.x < -HX + 1.2) {
+          const u = clamp((-43.5 - me.p.z) / 38.0, 0, 1);
+          _tmpCol.copy(corSky).lerp(seaSky, u * .92);
+          safeSky(_tmpCol, lerp(12, 26, u), lerp(56, 175, u));
+          safeSun(SEA_SUN, lerp(.45, 1.35, u));
+          safeHemi(lerp(.72, 1.68, u), u > .5 ? 0x8f999d : 0x676b6c);
+          narratorLight.intensity = lerp(2.2, 0.2, u);
+          envBlended = true;
+        }
+
+        // 不动手保底：如果玩家滞留走廊内，第 13 秒起由微风温柔牵引挤出侧门并沿坡下行
+        if (stillTime > 8.5 && t2 > 13.0) {
+          if (me.p.x > -HX - 1.5 && Math.abs(me.p.z - SIDE_DOOR_Z) > .45) {
+            me.p.z = lerp(me.p.z, SIDE_DOOR_Z, clamp(dt * 2.1, 0, 1));
+          } else if (me.p.x > RAMP_X) {
+            me.p.x -= 2.3 * dt;
+            me.p.z = lerp(me.p.z, SIDE_DOOR_Z, clamp(dt * 3.0, 0, 1));
+          } else if (me.p.z > RAMP_Z1 + 3.0) {
+            me.p.z -= 2.4 * dt;
+          }
+        }
+
+        if (t2 > 18 && !said.ea4 && !steppedOut) {
+          enqueueTalk('ea4', .3);
+        }
+        speakBridgeIfNeeded(['ea3b', 'ea4b', 'ea4c']);
+
+        // 到斜坡底部且时长到约 48 秒时解锁进入宽阔海滩
+        if (t2 >= 42 && !rampUnlocked) {
+          rampUnlocked = true;
+          if (!envBlended) {
+            safeSky(seaSky, 26, 175);
+            safeSun(SEA_SUN, 1.35);
+            safeHemi(1.68, 0x8f999d);
+          }
+        }
+        if ((rampUnlocked && me.p.z < RAMP_Z1 + 2.5 && t2 >= 48) || t2 >= 52) {
+          rampUnlocked = true;
+          if (me.p.z > RAMP_Z1 - 2.0) {
+            // 确保平滑落到海滩开阔处
+            me.p.z = RAMP_Z1 - 2.0;
+          }
+          break;
+        }
+      }
+
+      // ======================================================================
+      // 第 3 段（1:32–2:22）：退潮浅海滩（旧账漂流物）
+      // ======================================================================
+      curSeg = 3;
+      const seg3Start = G.T;
+      safeSky(0x9ab0be, 26, 180);
+      safeSun(SEA_SUN, 1.42);
+      safeHemi(1.72, 0x8e989c);
+      narratorLight.intensity = 0;
+      safeHum(.01);
+
+      enqueueTalk('ea5', .35);
+
+      let debtMentioned = false;
+      const hasSeaLedger = hasLedgerTag('left_for_cat') || hasLedgerTag('cut_star');
+      prevLoopT = G.T;
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = clamp(G.T - prevLoopT, 0, .05);
+        prevLoopT = G.T;
+        const t3 = G.T - seg3Start;
+
+        // 检测接近水边旧物或点击踢回触发 ea6
+        const nearDebt = beachBalls.some(b => Math.hypot(me.p.x - b.x, me.p.z - b.z) < 4.2);
+        if (!debtMentioned && (nearDebt || t3 > 11.5) && !busy()) {
+          debtMentioned = true;
+          enqueueTalk('ea6', .35);
+        }
+
+        // 触发吃醋翻旧账 ea7（若 G.ledger 记有 left_for_cat / cut_star 更早翻账）
+        if ((sitting || (hasSeaLedger && t3 > 17.0) || (me.p.z < -98.0 && t3 > 20.0) || t3 > 24.0) && !said.ea7 && !busy()) {
+          enqueueTalk('ea7', .35);
+        }
+
+        // 不动手保底：温柔海风把原地不动的主角带向平礁石边
+        if (stillTime > 12 && t3 > 18 && me.p.z > -100.5) {
+          me.p.x = lerp(me.p.x, DRY_ROCK.x + 1.2, clamp(dt * .95, 0, 1));
+          me.p.z -= 1.65 * dt;
+        }
+
+        speakBridgeIfNeeded(['ea5b', 'ea6b', 'ea7b']);
+
+        if (t3 >= 51.0 && spokenDone.ea7 && !busy() && !talkQ.length) break;
+      }
+
+      // ======================================================================
+      // 第 4 段（2:22–3:12）：反转：红门前的空壳，拎灯找来海边
+      // ======================================================================
+      curSeg = 4;
+      const seg4Start = G.T;
+
+      // 1) 半空浮起舞台投影框，暖灯骤亮
+      stageFrameG.visible = true;
+      FX.rise();
+      narratorLight.position.set(0, SEA_FLOOR_Y + 4.4, -121);
+      narratorLight.color.setHex(0xffe1a6);
+      yield tween(.95, k => {
+        stageFrameG.scale.setScalar(Math.max(.01, ease(k)));
+        narratorLight.intensity = 3.2 * k;
+      }, backEase);
+      enqueueTalk('ea8', .15);
+      while (alive && !spokenDone.ea8) yield 0;
+
+      // 2) 方案写明的故意安静 5 秒：大衣空壳软塌塌栽倒在舞台门槛，灯随即熄灭
+      inIntentionalSilence = true;
+      const silenceT0 = G.T;
+      yield 1.0;
+      FX.thud();
+      me.shake = Math.max(me.shake, .06);
+      yield tween(.65, k => {
+        const e = ease(k);
+        stageCoat.bodyG.scale.set(1 + .25 * e, lerp(1, .16, e), 1 + .25 * e);
+        stageCoat.bodyG.position.y = lerp(0, -.12, e);
+        stageCoat.bodyG.rotation.x = lerp(0, 1.38, e);
+      });
+      while (alive && G.T - silenceT0 < 5.0) yield 0;
+      inIntentionalSilence = false;
+      lastVoiceEndT = G.T;
+
+      // 舞台灯瞬间熄灭，海边雾里冒出孤立红门，旁白亲自拎着暖黄吊灯跑来海边！
+      FX.pop();
+      narratorLight.intensity = 0;
+      yield tween(.45, k => stageFrameG.scale.setScalar(Math.max(.001, 1 - k)));
+      stageFrameG.visible = false;
+
+      beachRedDoor.visible = true;
+      tween(.6, k => beachRedDoor.scale.setScalar(Math.max(.01, k)), backEase);
+      beachCoat.root.visible = true;
+      straySleeve.visible = true;
+      lanternG.visible = true;
+      lanternG.position.set(11.0, SEA_FLOOR_Y + 2.3, -124.0);
+      narratorLight.position.copy(lanternG.position);
+      narratorLight.intensity = 2.8;
+
+      enqueueTalk('ea9', .35);
+
+      // 拎灯奔来海边（靠近玩家与礁石）
+      const lx0 = lanternG.position.x, lz0 = lanternG.position.z;
+      const lx1 = 1.6, lz1 = -106.2;
+      yield tween(2.1, k => {
+        const e = ease(k);
+        lanternG.position.set(lerp(lx0, lx1, e), SEA_FLOOR_Y + 2.1 + Math.abs(Math.sin(k * 18)) * .16, lerp(lz0, lz1, e));
+        narratorLight.position.copy(lanternG.position);
+      });
+
+      // 3) 旁白私心掩饰：把潮水往后调退、现铺三条干净红地毯、一脚把礁石后空袖子踹进水里
+      while (alive && !spokenDone.ea9) yield 0;
+      FX.pop();
+      tween(1.8, k => {
+        seaShoreOffset = 3.2 * ease(k);
+        baseSeaY = SEA_FLOOR_Y - (hasMoonDebt ? .04 : .16) - .14 * ease(k);
+      });
+      for (let i = 0; i < beachCarpets.length; i++) {
+        const cp = beachCarpets[i];
+        cp.m.visible = true;
+        tween(.65, k => { cp.m.scale.z = Math.max(.01, ease(k)); });
+        FX.step();
+        yield .18;
+      }
+      // 吊灯冲向袖子一脚踹进海里
+      yield tween(.55, k => {
+        lanternG.position.x = lerp(lx1, -3.5, ease(k));
+        lanternG.position.z = lerp(lz1, -104.5, ease(k));
+        narratorLight.position.copy(lanternG.position);
+      });
+      FX.bump();
+      tween(.85, k => {
+        straySleeve.position.set(lerp(-4.3, -6.4, k), SEA_FLOOR_Y + .18 + Math.sin(k * Math.PI) * .9, lerp(-104.2, -112.5, k));
+        straySleeve.rotation.y = k * 5;
+      }, ease, () => { straySleeve.visible = false; FX.tick(); });
+
+      enqueueTalk('ea10', .35);
+
+      // 吊灯回到红门前地毯上方
+      yield tween(1.1, k => {
+        lanternG.position.set(lerp(-3.5, BEACH_DOOR_POS.x - .9, ease(k)), SEA_FLOOR_Y + 2.25, lerp(-104.5, BEACH_DOOR_POS.z + 1.4, ease(k)));
+        narratorLight.position.copy(lanternG.position);
+      });
+
+      while (alive && (G.T - seg4Start < 50.5 || !spokenDone.ea10 || busy() || talkQ.length)) {
+        yield 0;
+        speakBridgeIfNeeded(['ea9b', 'ea10b', 'ea10c']);
+      }
+
+      // ======================================================================
+      // 第 5 段（3:12–4:05）：说“不”的抉择（暖光地毯红门 vs 冰凉空阔海面）
+      // ======================================================================
+      curSeg = 5;
+      const seg5Start = G.T;
+      enqueueTalk('ea11', .3);
+
+      // 绑定地毯边互动（踩乱 / 点击地毯）与红门点击（顺从）
+      let carpetMessed = false;
+      for (const cp of beachCarpets) {
+        addHit(cp.m, 5.5, () => {
+          if (curSeg !== 5 || choice) return;
+          if (!cp.scuffed) {
+            cp.scuffed = true;
+            carpetMessed = true;
+            cp.m.rotation.y = cp.ry + (R() < .5 ? .24 : -.24);
+            cp.m.position.x += (R() - .5) * .35;
+            FX.step();
+            markBeat();
+          }
+        });
+      }
+      let doorClickedObey = false;
+      addHit(beachRedDoor, 6.5, () => {
+        if (curSeg === 5 && !choice) doorClickedObey = true;
+      });
+
+      let seaFaceT = 0;
+      let seg5IdleT = 0;
+      let hesitatingT = 0;
+      let yaw0Seg5 = me.yaw;
+      prevLoopT = G.T;
+
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = clamp(G.T - prevLoopT, 0, .05);
+        prevLoopT = G.T;
+        const t5 = G.T - seg5Start;
+        const spH = Math.hypot(me.v.x, me.v.z);
+        if (spH > .25 || Math.abs(angDiff(me.yaw, yaw0Seg5)) > .18) seg5PlayerActed = true;
+
+        // 顺从判定：走上红地毯靠近红门，或点击红门
+        const distDoor = Math.hypot(me.p.x - BEACH_DOOR_POS.x, me.p.z - BEACH_DOOR_POS.z);
+        const onCarpetNearDoor = me.p.x > 1.8 && me.p.z < -108.0 && distDoor < 3.4;
+        if ((doorClickedObey || (onCarpetNearDoor && t5 > 1.5 && seg5PlayerActed)) && spokenDone.ea11) {
+          choice = 'obey';
+          break;
+        }
+
+        // 踩乱地毯边缘判定（斜跨/横踩地毯未去门前）
+        for (const cp of beachCarpets) {
+          if (!cp.scuffed && Math.hypot(me.p.x - cp.x, me.p.z - cp.z) < 1.25 && me.p.x < 2.2) {
+            cp.scuffed = true;
+            carpetMessed = true;
+            seg5PlayerActed = true;
+            cp.m.rotation.y = cp.ry + .18;
+            FX.step();
+          }
+        }
+
+        // 说“不”判定（不用按钮）：主动操作后在水边/礁石区域面向大海背对红门满 10 秒（或踩乱地毯后再面朝大海站/坐满 10 秒）
+        const awayFromDoor = distDoor > 4.0 && me.p.x < 2.4;
+        const fwdZ = -Math.cos(me.yaw); // yaw=0 时望向 -Z 大海
+        const facingSea = fwdZ < -.32;
+        if (seg5PlayerActed && awayFromDoor && (facingSea || carpetMessed)) {
+          seaFaceT += dt;
+        } else {
+          seaFaceT = Math.max(0, seaFaceT - dt * 1.5);
+        }
+
+        if (spH < .18 && !me.air) seg5IdleT += dt;
+        else seg5IdleT = 0;
+
+        // 迟疑或静候期间说 ea12（同时保证与 ea11/ea19 之间不超 8 秒无声）
+        if (!said.ea12 && !busy()) {
+          hesitatingT += dt;
+          if (hesitatingT >= 5.5 || seaFaceT >= 3.5 || seg5IdleT >= 11.0) {
+            enqueueTalk('ea12', .3);
+          }
+        }
+
+        // 面向大海满 10 秒 -> 说“不”！
+        if (seaFaceT >= 10.0 || (seg5PlayerActed && t5 > 42 && distDoor > 4.0)) { // not going, for this long, is an answer too
+          choice = 'no';
+          break;
+        }
+
+        // 不动手挂机满 25 秒 -> 自动温和收尾
+        if (seg5IdleT >= 25.0 && t5 >= 24.5) {
+          choice = 'idle';
+          break;
+        }
+
+        // 防止在说“不”10 秒或犹豫/静候过程中超过 8 秒无声
+        if (said.ea12) speakBridgeIfNeeded(['ea11b', 'ea12b']);
+      }
+
+      // 清理第 5 段互动热区
+      dropHit(beachRedDoor);
+      for (const cp of beachCarpets) dropHit(cp.m);
+
+      // ======================================================================
+      // 第 6 段（4:05–4:50）：三种结局、20 秒自由漫步、慢慢变白、yield* K.home(0)
+      // ======================================================================
+      curSeg = 6;
+      G.end.choice = choice;
+
+      if (choice === 'obey') {
+        // ---- 分支 A：顺从（踩地毯进红门 -> 暖灯亮 -> 整洁衣架小走廊里安分挂着空大衣）
+        beachRedDoor.open(1.75, .85);
+        FX.ding();
+        narratorLight.intensity = 3.8;
+        enqueueTalk('ea18', .35);
+        while (alive && !spokenDone.ea18) yield 0;
+
+        // 步入红门并切入暖灯小走廊
+        yield fade(1, .55, '#f2ece0');
+        inBackstage = true;
+        backstageG.visible = true;
+        lanternG.visible = false;
+        beachRedDoor.visible = false;
+        beachCoat.root.visible = false;
+        for (const cp of beachCarpets) cp.m.visible = false;
+        safeSky(0xe5dfd3, 18, 90);
+        safeSun(LAMP_SUN, 1.1);
+        safeHemi(1.9, 0xdad4c8);
+        narratorLight.position.set(BACKSTAGE.x, BACKSTAGE.y + 2.6, BACKSTAGE.z - 6.0);
+        narratorLight.intensity = 1.8;
+        me.p.set(BACKSTAGE.x, BACKSTAGE.y, BACKSTAGE.z - .4);
+        me.yaw = 0;
+        me.pitch = 0;
+        sitting = false;
+        yield fade(0, .75, '#f2ece0');
+
+        // 玩家可触碰衣架上的空大衣轻晃
+        addHit(rackCoat.root, 5.5, () => {
+          FX.tick();
+          tween(.5, k => { rackCoat.root.rotation.z = Math.sin(k * Math.PI * 3) * .12 * (1 - k); });
+          if (!said.ea18b && !busy() && !talkQ.length) enqueueTalk('ea18b', .25);
+        });
+
+        // 20 秒左右自由漫步（4.2s 播 ea20，保证衔接不超 8 秒）
+        const freeT0 = G.T;
+        while (alive && G.T - freeT0 < 21.0) {
+          yield 0;
+          if (!said.ea20 && G.T - freeT0 > 4.2 && !busy() && !talkQ.length) {
+            enqueueTalk('ea20', .3);
+          }
+          if (spokenDone.ea20) speakBridgeIfNeeded(['ea18b', 'ea18c']);
+        }
+      } else if (choice === 'no') {
+        // ---- 分支 B：说“不”（关半盏灯、赌气只哄空大衣、地毯融沙、红门远退、雾气散尽、气消陪你看海）
+        // 1) 关半盏灯，吊灯拧身跑去照着红门边的空大衣，旁白只跟空大衣说话
+        FX.tick();
+        narratorLight.intensity = 1.25;
+        narratorLight.color.setHex(0xd6d1c6);
+        tween(.85, k => {
+          const e = ease(k);
+          lanternG.position.set(
+            lerp(BEACH_DOOR_POS.x - .9, BEACH_DOOR_POS.x + .8, e),
+            SEA_FLOOR_Y + 2.05,
+            lerp(BEACH_DOOR_POS.z + 1.4, BEACH_DOOR_POS.z + .7, e)
+          );
+          narratorLight.position.copy(lanternG.position);
+        });
+        enqueueTalk('ea13', .35);
+        while (alive && !spokenDone.ea13) yield 0;
+
+        // 2) ea14：继续夸大衣懂事，同时三条红地毯融化进沙子里
+        yield 2.4;
+        enqueueTalk('ea14', .35);
+        tween(2.4, k => {
+          const e = ease(k);
+          matCarpet.opacity = 1 - e;
+          for (const cp of beachCarpets) cp.m.position.y = SEA_FLOOR_Y + .016 - .04 * e;
+        }, ease, () => {
+          for (const cp of beachCarpets) cp.m.visible = false;
+        });
+        while (alive && !spokenDone.ea14) yield 0;
+
+        // 2b) ea14b：继续赌气只跟大衣说话
+        yield 1.8;
+        enqueueTalk('ea14b', .35);
+        while (alive && !spokenDone.ea14b) yield 0;
+
+        // 3) ea15：接着跟大衣热络，同时红门退成天边小黑点、空大衣瘪掉漂入浅海、所有雾气彻底散尽！
+        yield 2.2;
+        enqueueTalk('ea15', .35);
+        const doorX0 = beachRedDoor.position.x, doorZ0 = beachRedDoor.position.z;
+        const coatX0 = beachCoat.root.position.x, coatZ0 = beachCoat.root.position.z;
+        const fogStartColor = new T3.Color(0x9ab0be);
+        const clearSkyColor = new T3.Color(0xb9d1de);
+        tween(5.8, k => {
+          const e = ease(k);
+          beachRedDoor.position.set(lerp(doorX0, 8.5, e), SEA_FLOOR_Y, lerp(doorZ0, -210, e));
+          beachRedDoor.scale.setScalar(lerp(1, .35, e));
+          beachCoat.root.position.set(lerp(coatX0, -14.0, e), SEA_FLOOR_Y - .22 * e, lerp(coatZ0, -158, e));
+          beachCoat.bodyG.scale.y = lerp(1, .36, e);
+          beachCoat.bodyG.rotation.x = lerp(0, 1.32, e);
+          _tmpCol.copy(fogStartColor).lerp(clearSkyColor, e);
+          safeSky(_tmpCol, lerp(26, 145, e), lerp(180, 660, e));
+          safeHemi(lerp(1.72, 2.05, e));
+        });
+        while (alive && !spokenDone.ea15) yield 0;
+
+        // 4) 生完闷气，又磨蹭凑回礁石旁（ea16 -> ea17 用“我”陪看海）
+        yield 2.8;
+        enqueueTalk('ea16', .35);
+        tween(2.8, k => {
+          const e = ease(k);
+          lanternG.position.set(
+            lerp(BEACH_DOOR_POS.x + .8, DRY_ROCK.x + 2.4, e),
+            SEA_FLOOR_Y + 1.85,
+            lerp(BEACH_DOOR_POS.z + .7, DRY_ROCK.z - .4, e)
+          );
+          narratorLight.position.copy(lanternG.position);
+          narratorLight.intensity = lerp(1.25, 2.15, e);
+          narratorLight.color.setHex(0xffe1a6);
+        });
+        while (alive && !spokenDone.ea16) yield 0;
+
+        yield 2.8;
+        enqueueTalk('ea17', .35);
+        while (alive && !spokenDone.ea17) yield 0;
+
+        // 5) 最后画面停住：允许玩家自由海边漫步、踢小月球或走向远方礁石木牌约 20 秒
+        const freeT0 = G.T;
+        prevLoopT = G.T;
+        while (alive && G.T - freeT0 < 20.5) {
+          yield 0;
+          const dt = clamp(G.T - prevLoopT, 0, .05);
+          prevLoopT = G.T;
+          if (!said.ea20 && G.T - freeT0 > 4.5 && !busy() && !talkQ.length) {
+            enqueueTalk('ea20', .3);
+          }
+          if (spokenDone.ea20) speakBridgeIfNeeded(['ea17b']);
+          if (spokenDone.ea17b && !busy() && !talkQ.length && G.T - lastVoiceEndT > 5.0 && G.T - freeT0 >= 16.5) break;
+          // 远方海天边瘪掉的空大衣随浪轻轻远漂
+          beachCoat.root.position.z -= .35 * dt;
+          beachCoat.root.position.y = SEA_FLOOR_Y - .22 + Math.sin(G.T * 1.4) * .04;
+        }
+      } else {
+        // ---- 分支 C：不动手挂机满 25 秒（嘴硬圆场“走乏了”，暖灯始终稳举头顶，地毯留脚边）
+        enqueueTalk('ea19', .35);
+        tween(2.2, k => {
+          const e = ease(k);
+          lanternG.position.set(
+            lerp(BEACH_DOOR_POS.x - .9, me.p.x, e),
+            SEA_FLOOR_Y + 2.65,
+            lerp(BEACH_DOOR_POS.z + 1.4, me.p.z, e)
+          );
+          narratorLight.position.copy(lanternG.position);
+          narratorLight.intensity = 2.75;
+        });
+        // 空大衣自己飘去海边远景，地毯留在原地
+        tween(6.5, k => {
+          const e = ease(k);
+          beachCoat.root.position.set(lerp(BEACH_DOOR_POS.x + 1.15, -10.5, e), SEA_FLOOR_Y - .20 * e, lerp(BEACH_DOOR_POS.z + .55, -148, e));
+          beachCoat.bodyG.scale.y = lerp(1, .42, e);
+          beachCoat.bodyG.rotation.x = lerp(0, 1.25, e);
+          safeSky(0xa9c0ce, lerp(26, 68, e), lerp(180, 320, e));
+        });
+        while (alive && !spokenDone.ea19) yield 0;
+
+        // 20 秒自由漫步（可醒来走动看牌或继续原地听海）
+        const freeT0 = G.T;
+        prevLoopT = G.T;
+        while (alive && G.T - freeT0 < 20.5) {
+          yield 0;
+          const dt = clamp(G.T - prevLoopT, 0, .05);
+          prevLoopT = G.T;
+          lanternG.position.x = lerp(lanternG.position.x, me.p.x, clamp(dt * 1.8, 0, 1));
+          lanternG.position.z = lerp(lanternG.position.z, me.p.z, clamp(dt * 1.8, 0, 1));
+          narratorLight.position.copy(lanternG.position);
+          if (!said.ea20 && G.T - freeT0 > 4.5 && !busy() && !talkQ.length) {
+            enqueueTalk('ea20', .3);
+          }
+          if (spokenDone.ea20) speakBridgeIfNeeded(['ea19b']);
+          if (spokenDone.ea19b && !busy() && !talkQ.length && G.T - lastVoiceEndT > 5.0 && G.T - freeT0 >= 16.5) break;
+        }
+      }
+
+      if (!alive) return;
+
+      // 等待最后一句台词完全说完，再慢慢变白退场
+      fadeOutStarted = true;
+      const waitVoiceT = G.T;
+      while (alive && (busy() || talkQ.length) && G.T - waitVoiceT < 5.0) {
+        yield 0;
+      }
+
+      L.endADone = 1;
+      L.endAChoice = choice;
+
+      me.on = false;
+      yield fade(1, 2.4, '#ffffff');
+      cleanup();
+      if (typeof home === 'function') {
+        yield* home(0);
+      }
+    } finally {
+      cleanup();
+    }
+  }
+
+  return { run: play, when };
+};
+
+/*
+===============================================================================
+三种走法怎么操作 & 没把握的地方
+===============================================================================
+一、三种走法操作说明
+1. 顺从（obey）：
+   - 前 4 段沿聚光灯走廊前行、挤出左侧灰木窄门走下灰石堤道、在海滩听海后迎来反转与红地毯；
+   - 第 5 段看到三条红地毯与孤立红门后，直接走上红地毯并走近红门（或点一下红门），即可打开红门并走进摆着衣架的整洁小走廊，看到安分挂在衣钩上的空大衣。
+2. 说“不”（no）：
+   - 第 5 段无任何按钮或提示文字：站/坐到水边礁石区（远离红门一侧），面朝开阔大海背对红门保持满 10 秒（也可顺脚踩乱或点歪脚边红地毯再面朝大海站/坐满 10 秒）；
+   - 旁白会关掉半盏灯、赌气转头只哄那件空大衣、红毯融进沙子、红门退成天边黑点，海岸雾气彻底散尽；气消后他凑回你身边用“我”看海，最后可自由漫步约 20 秒。
+3. 不动手（idle）：
+   - 全程不操作也绝不会卡死：第 1、2 段有聚光余风与坡道微风温柔推你出侧门下堤道并走到沙滩；
+   - 第 5 段在原地保持不动满 25 秒，系统自动按默认收尾：旁白圆场称你只是走乏了，稳稳把暖灯一直举在你头顶不熄灭，地毯也留在脚边。
+
+二、我自己没把握的地方
+1. `K.talk` 与 `K.X.wind` 在当前宿主 `game.js` 中的缺失适配：
+   - 实际检查 `game.js` 后，传入的 `K` 只有 `say`/`busy`/`hush`（没有 `K.talk`）与 `X.noise`/`X.hum`（没有 `X.wind` 音频通道）。本文件用 `typeof K.talk === 'function'` 做了先判后调，缺失时走基于 `K.say` 的串行不抢断队列；海风海浪用 `K.X.noise` 低频脉冲代替。如宿主日后把 `wind` 挂进 `K.X`，当前这里不会自动切 `wind` 增益。
+2. 全局总时长与“任何玩法下不超 8 秒无人说话”之间的平衡：
+   - `ea1`..`ea20` 在无外挂配音文件时依赖 `game.js` 的 `guess()` 时长，各分支实际语音总长约 75–105 秒，而 6 段加末尾 20 秒自由漫步共需约 4–5 分钟；为防止某段提前说完台词而出现 >8 秒静默，本文件在各段与三条走法中接入了《替身》专属补句（`ea1b`..`ea19b`，共 20 句），在 5.2 秒无声阈值或对应互动时按序播报且每句仅说一次。
+3. 手机端直点互动与 `game.js` 原生右半屏轻点跳跃的抢占边界：
+   - 手机在捕获阶段 `touchend` 对屏幕点击位置做射线检测（木牌、苹果、小月球、平礁石、地毯、红门），命中时调用 `stopImmediatePropagation()` 防止误跳；但如果玩家站在海滩上本来只想点击右半屏跳跃，而镜头正巧大面积对着平坦灰礁石或红地毯，该次轻点会被优先判成坐下/踩地毯互动而非起跳。
+===============================================================================
+*/
+
+// 结局 B《初稿》（end_b｜味道：安静）—— 对应 escape/ends2.txt B 部分
+// 接口：window.PLAY_end_b = K => ({ run: function* () {...}, when: L => true })
+//
+// 读取的既有记忆（全部安全判空，缺失不报错）：
+//   G.L.dgWord         抠字漏墙抠掉的实体词 -> 第 2 段半画镜框内现出空框 [   ]
+//   G.L.naChairStar3 / G.L.naBoard4 / G.L.naChalk
+//                      倒带改写的旧账 -> 第 2 段废纸团底下压着红字便利贴
+//   G.ledger           said_no / cut_star -> 废纸团夹着编辑批语“下个主角得找个脾气好点的”
+//
+// 暴露测试进度：
+//   G.end = { seg, choice, t }  (seg: 1..6, choice: 'none' | 'obey' | 'no' | 'idle', t: 秒)
+
+window.PLAY_end_b = K => {
+  if (!K || !K.T3 || !K.G || !K.me) {
+    return { run: function* () {}, when: () => true };
+  }
+
+  const T3 = K.T3;
+  const V3 = T3.Vector3;
+  const V2 = T3.Vector2;
+  const Q4 = T3.Quaternion;
+  const M4 = T3.Matrix4;
+  const M = K.M || {};
+  const me = K.me;
+  const G = K.G;
+  const FX = K.FX || {};
+  const X = K.X || {};
+
+  const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
+  const R = Math.random;
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const ease = x => {
+    const t = clamp(x, 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const backEase = (X && typeof X.back === 'function')
+    ? X.back
+    : x => { const c = 1.9; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+  const bounceEase = (X && typeof X.bounce === 'function')
+    ? X.bounce
+    : x => (x < .62 ? (x / .62) ** 2 : 1 - .10 * Math.sin((x - .62) / .38 * Math.PI) * (1 - (x - .62) / .38 * .4));
+
+  const mem = () => G.L || (G.L = {});
+  const hasLedger = key => {
+    const lg = G.ledger || (G.mood && G.mood.ledger);
+    if (Array.isArray(lg)) return lg.some(it => it === key || (it && it.key === key));
+    if (lg && typeof lg === 'object') return !!lg[key];
+    return false;
+  };
+
+  // 安全包装 K 里的能力（缺省时优雅降级）
+  const box = K.box || ((w, h, d, m, x = 0, y = 0, z = 0, g) => {
+    const b = new T3.Mesh(new T3.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    if (g) g.add(b);
+    return b;
+  });
+  const door = K.door;
+  const tile = K.tile || ((b, w, d, e = 2) => {
+    const u = b && b.geometry && b.geometry.attributes && b.geometry.attributes.uv;
+    if (u) {
+      for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * w / e, u.getY(i) * d / e);
+    }
+    return b;
+  });
+  const tone = K.tone || (() => {});
+  const run = K.run || (g => { if (typeof g === 'function') g(); });
+  const tween = K.tween || ((d, f, e, end) => { f(1); end && end(); return () => true; });
+  const fade = K.fade || (() => () => true);
+  const say = K.say;
+  const busy = K.busy || (() => false);
+  const hush = K.hush || (() => {});
+  const home = K.home || (function* () {});
+  const hit = K.hit || (X && X.hit) || (() => {});
+  const unhit = (X && X.unhit) || (() => {});
+  const noise = (X && typeof X.noise === 'function') ? X.noise : (() => {});
+  const hum = (X && typeof X.hum === 'function') ? X.hum : (() => {});
+  const setSky = (X && typeof X.sky === 'function') ? X.sky : (() => {});
+  const setSun = (X && typeof X.sun === 'function') ? X.sun : (() => {});
+  const setFloor = (X && typeof X.floor === 'function') ? X.floor : (() => {});
+  const setClamp = (X && typeof X.clamp === 'function') ? X.clamp : (() => {});
+  const setLens = (X && typeof X.lens === 'function') ? X.lens : (() => {});
+  const clearWorld = (X && typeof X.clearWorld === 'function') ? X.clearWorld : (() => {});
+  const mkCanvasTex = (w, h, fn, rep) => {
+    if (X && typeof X.canvasTex === 'function') return X.canvasTex(w, h, fn, rep);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    fn(c.getContext('2d'), w, h);
+    const t = new T3.CanvasTexture(c);
+    t.colorSpace = T3.SRGBColorSpace;
+    if (rep) { t.wrapS = t.wrapT = T3.RepeatWrapping; t.repeat.set(...rep); }
+    return t;
+  };
+
+  // ends2.txt B 部分完整台词 eb1..eb20 + 年轻旁白草稿自言自语衔接句（确保任意玩法均无 >8s 静默）
+  const EB_LINES = {
+    eb1: ['Careful with the lines.|They aren\'t dry yet, strictly speaking.', '踩那些线条当心点。|严格来说，这几笔还没蹭牢呢。'],
+    eb2: ['This is before the mountains.|Before I knew what colour the door was.', '这是翻雪山前头的事。|那会儿连门该涂什么漆，我都没定呢。'],
+    eb3: ['Don\'t kick those crumpled sheets.|Those are names I tried before Wright.', '别踢地上那些纸团。|都是我想“莱特”以前，瞎起过的名字。'],
+    eb4: ['Wait, why is there a blank bracket?|Did someone take the noun earlier?', '等等，那儿怎么少了个词，只剩括号？|是不是前头谁顺手把名词抠走了？'],
+    eb5: ['That note under the frame isn\'t mine.|Probably an editor\'s shopping list.', '镜框底下那张字条可不是我写的。|八成是哪个编辑落下的买菜单子。'],
+    eb6: ['Step on the full stops, gently.|I sketched them in a terrible hurry.', '踩那几颗句号轻点脚。|我昨晚上画得急，没怎么加厚。'],
+    eb7: ['Look at the ink spreading now.|Once upon a time, someone…', '瞧，墨水顺着格子洇开了。|从前，有一个人……'],
+    eb8: ['One more step onto the name square.|Just Wright, and the whole book runs.', '再往前踩上那块名字格就行。|只要写下莱特，整本书自己就能转起来。'],
+    eb9: ['Please don\'t touch the pencil yet.|I\'ve been waiting weeks to write this.', '先别碰那支铅笔，算我求你。|这一句，我对着白纸攒了好几个礼拜。'],
+    eb10: ['You knocked the pencil clean over!|That was my best nib, you know.', '你竟敢把铅笔整根推倒了！|那可是我削得最顺手的一支笔。'],
+    eb11: ['Fine. Keep your blank page then.|Terrible light in here anyway. Too pale.', '行。那就留着你的大白纸吧。|屋里光线原本也差劲，白得晃眼睛。'],
+    eb12: ['The lead was awful, too.|And this paper takes ink like a sponge.', '再说那铅芯也硬得硌手。|这种破纸，一落墨就洇成一团。'],
+    eb13: ['Everybody wants a neat little opening.|Only you insist on rubbing it out.', '人人都盼着有个齐整的开头。|偏就你，非要拿橡皮全蹭个精光。'],
+    eb14: ['…It is awfully quiet, isn\'t it?|Without any walls, there\'s nowhere to hurry to.', '……现在可真够安静的，不是吗？|没了墙框，连赶路都不知道该往哪儿赶了。'],
+    eb15: ['I suppose I needn\'t name him tonight.|Just walking on clean paper isn\'t bad.', '兴许今晚真不用急着给他起名。|光是在干净纸上走两步，好像也不差。'],
+    eb16: ['Ah, you stepped on Wright after all!|Listen, the floor is already painting itself.', '啊，到底还是踩上莱特那格了！|听见没，地板自己已经长出来了。'],
+    eb17: ['Chapter one! Or wait, forty-two?|Funny, the ink looped straight to the end.', '第一章！咦，等等，怎么印成了第四十二？|怪了，这墨水怎么直接拐到末尾去了。'],
+    eb18: ['Still standing there? Not moving a muscle?|Well, I\'ll just try another opener myself.', '还站在那儿一动不动？|行吧，那我自己另起个头试一遍。'],
+    eb19: ['Snap went the pencil. Brilliant.|Even I don\'t know how this begins now.', '铅笔又断了，真有你的。|这下连我自己都不知道该从哪儿落笔了。'],
+    eb20: ['Look down in the corner there.|Before I knew your name, it said.', '瞧瞧纸角最底下那行淡印子。|上面写着，那时还不知道你叫什么。'],
+
+    // 年轻旁白草稿期衔接碎念（同声线，每半句 <=10 词，只在非故意安静时段防超 8s 空白）
+    eb1b: ['Hold on, let me tidy that corner.|No, wait, leave the gap.', '等等，我先把那角描齐。|算了，空着就空着吧。'],
+    eb1c: ['Watch the seams along the wall.|Eraser dust gets everywhere on this sheet.', '墙缝透风，别老往上蹭。|一蹭就掉一地橡皮屑。'],
+    eb2b: ['I wrote "Corridor?" up there twice.|Still not sure it needs a roof.', '我在天上写了两个“走廊？”。|到现在也没拿准要不要封顶。'],
+    eb2c: ['Those snowy peaks outside are only pencil.|Haven\'t shaded the clouds behind them yet.', '外头那些雪山还只是几道铅笔线。|后头的云彩我都还没腾出手画。'],
+    eb3b: ['"Smith" sounded far too stiff.|And "Nobody" felt a bit rude.', '叫“史密斯”听着太板正了。|叫“无名氏”又好像有点不客气。'],
+    eb3c: ['There are seven or eight more scraps.|I kept crossing the same line out.', '地上还有七八团废纸呢。|同一句话我划掉了好几回。'],
+    eb4b: ['Wait, a red sticky note under there?|Who wrote "remove the four"?', '咦，纸团底下还压着红字条？|谁往上写了“记住把四去掉”？'],
+    eb4c: ['And someone scribbled "better-tempered hero".|Honestly, the cheek of these margins.', '居然还批了一句“脾气好点的主角”。|这页边批注也太不留情面了。'],
+    eb5b: ['Through the half-drawn oval, careful.|Mind the missing side of the frame.', '从半截椭圆镜框里穿过去吧。|留神右边我还没来得及合上。'],
+    eb6b: ['That comma is crooked, I know.|Don\'t look down, just hop across.', '那个逗号画歪了，我知道。|别低头看缝，一步步踩过去就行。'],
+    eb6c: ['Soft landing on the long dash.|It bends a bit, won\'t snap.', '踩上那道长破折号稳着点。|会往下软一点，断不了。'],
+    eb7b: ['"Once upon a time, someone…"|Yes, that rhythm sounds much steadier.', '“从前，有一个人……”|对，这回口风听着稳当多了。'],
+    eb7c: ['Just up the step to the desk.|The name square is waiting right there.', '再迈上这级稿台就到了。|名字格就在桌前亮着等你。'],
+    eb8b: ['Look how warm the ink glows there.|Mountains, captain, red door, all ready.', '你看那格墨水泛着多暖的光。|雪山、船长、红门，我全给你留着。'],
+    eb9b: ['Please, just step onto the square.|Don\'t push the pencil off the ink.', '求你了，踩上名字格就好。|千万别把铅笔推离墨水瓶。'],
+    eb11b: ['Even the air smells like damp chalk.|Nothing dries properly in this weather.', '连屋里空气都带着潮粉笔味。|这种鬼天气，什么字都晾不干。'],
+    eb11c: ['Cold draughts from every direction too.|No wonder nobody finishes chapter one.', '四面八方都在漏冷风。|怪不得谁也写不完第一章。'],
+    eb12b: ['My wrist aches, the desk tilts.|Worst light I have ever drafted in.', '手腕发酸，桌子也歪。|我从没在这么糟的光线下起过稿。'],
+    eb12c: ['Twenty whole seconds without a single word.|See how pleasant your silence feels.', '整整二十秒连一个字都不落。|你倒自己体会体会这干瞪眼的滋味。'],
+    eb14b: ['Not bad, actually, this plain white.|Even the stray commas stopped queuing.', '其实这干干净净的白纸也挺好。|连标点都不用再排成一队了。'],
+    eb15b: ['If we aren\'t writing tonight,|we can at least stand in the sun.', '不写的话，|光站在这张纸上晒会儿太阳总可以吧。'],
+    eb15c: ['Walk toward the pencil shadow if you like.|There is no rush anywhere now.', '想往铅笔影子那头走就走两步。|这会儿哪儿也不催着赶路了。'],
+    eb16b: ['Look at those timber boards locking in.|Proper walls, proper ceiling, proper prose.', '瞧这些木地板一块块严丝合缝。|像样的墙、像样的顶、像样的文章。'],
+    eb16c: ['Straight ahead to the new red door.|A punctual beginning at last.', '往前直走就是崭新的红门。|总算有个准时开场的好开头了。'],
+    eb17b: ['Wait, the corridors look identical.|Did chapter one just fold into itself?', '慢着，里头这走廊怎么一模一样？|第一章难不成直接叠回自己身上去了？'],
+    eb18b: ['"Once… no, cross that out."|"In a corridor… no, too plain."', '“从前……不行，划掉。”|“在一条走廊……太干巴了。”'],
+    eb19b: ['Half a border left around us.|Looks like today really isn\'t the day.', '边上还留着半圈草稿框线呢。|看来今天确实不是动笔的时候。'],
+    eb20b: ['Stay as long as you care to.|The ink won\'t rush you anymore.', '你想在这儿多站会儿就站会儿。|墨水这回再也不催你了。'],
+    eb21: ['Those dotted tiles darken as you pass.|Good, my pencil still holds.', '地上的虚线砖你踩过就变深了。|太好了，这铅笔道总算蹭得住。'],
+    eb22: ['The big full stop bobs under your shoe.|Give it a second to float back.', '脚底下那颗大句号一踩就往下沉。|等它自己慢慢浮上来再迈步。'],
+    eb23: ['That dash plank looks wider than the comma.|I drew it twice just to be safe.', '前头那根横杠比逗号宽一些。|我怕你踩滑，特意多描了两笔。'],
+    eb24: ['See those fresh squares soaking up the ink?|Even the handwriting looks steady today.', '你看这些格子吸墨多顺溜。|连我今天写的字都看着稳当。'],
+    eb25: ['The inkwell is open right beside the square.|One foot on Wright, and we start.', '墨水瓶盖我都拧开摆在格边了。|往莱特那格踩一脚，咱们就能开写。'],
+    eb26: ['Leave that big blue sleeve eraser alone.|It smears the whole page grey.', '离那块蓝套大白橡皮远点。|蹭一下能把半张纸抹得灰扑扑的。'],
+    eb27: ['The yellow border is dimming a little.|Step on the gold square before it fades.', '地上那圈黄边都快暗下去了。|趁它还没淡掉，赶紧踩上去吧。'],
+    eb28: ['My pencil tip is shaking on the margin.|I am starting the sentence without you.', '铅笔尖在纸边上抖得我都按不住了。|你不踩，我就先替你落第一笔了。'],
+    eb29: ['Look at that crossed-out mess underfoot.|Even the lead snapped clean in half.', '瞧脚底下那堆划花的废字。|连铅笔芯都咔嚓一声断成两截了。'],
+    eb30: ['Half the black border is still sitting there.|I never even finished the back wall.', '周围那半圈黑框线还晾在那儿呢。|后头那面墙我压根没画完。'],
+    eb31: ['Listen to your boots on real wood.|Not a single pencil line left showing.', '听听鞋底踩在真木地板上的声响。|一根铅笔印子都没露在外头。'],
+    eb32: ['Five little eraser crumbs beside that stamp.|Leave them there. The page looks quieter.', '水印边上还落着五颗橡皮屑。|别扫了，留着反倒让纸面显得清静。']
+  };
+
+  const ensureLines = () => {
+    const tb = (X && X.L) || (typeof window !== 'undefined' && window.LINES);
+    if (!tb) return;
+    for (const id in EB_LINES) {
+      if (!tb[id]) tb[id] = EB_LINES[id];
+    }
+  };
+  ensureLines();
+
+  // ---- 2D 手绘铅笔纹理辅助（粗细不匀、微抖、收笔断开与轻微出头）
+  const sketchLine2D = (g, x1, y1, x2, y2, col = '#2f2c28', wBase = 2.0, passes = 2, gapChance = .18) => {
+    g.save();
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+    for (let p = 0; p < passes; p++) {
+      g.strokeStyle = col;
+      g.globalAlpha = p === 0 ? .84 : .36;
+      const segs = Math.max(3, Math.round(len / 28));
+      for (let i = 0; i < segs; i++) {
+        if (i > 0 && i < segs - 1 && R() < gapChance && p === 0) continue;
+        const u0 = i / segs, u1 = (i + 1) / segs;
+        const ov0 = i === 0 ? (R() - .45) * 7 : 0;
+        const ov1 = i === segs - 1 ? (R() - .45) * 7 : 0;
+        const j0 = (R() - .5) * 3.4, j1 = (R() - .5) * 3.4;
+        const ax = lerp(x1, x2, u0) - (x2 - x1) / len * ov0 + nx * j0;
+        const ay = lerp(y1, y2, u0) - (y2 - y1) / len * ov0 + ny * j0;
+        const bx = lerp(x1, x2, u1) + (x2 - x1) / len * ov1 + nx * j1;
+        const by = lerp(y1, y2, u1) + (y2 - y1) / len * ov1 + ny * j1;
+        const mx = (ax + bx) * .5 + nx * (R() - .5) * 2.8;
+        const my = (ay + by) * .5 + ny * (R() - .5) * 2.8;
+        g.lineWidth = Math.max(.7, wBase * (.58 + R() * .82) * (p === 0 ? 1 : .65));
+        g.beginPath();
+        g.moveTo(ax, ay);
+        g.quadraticCurveTo(mx, my, bx, by);
+        g.stroke();
+      }
+    }
+    g.restore();
+  };
+
+  const sketchBox2D = (g, x, y, w, h, col = '#35312c', wBase = 2.0) => {
+    sketchLine2D(g, x, y, x + w, y, col, wBase, 2, .14);
+    sketchLine2D(g, x + w, y, x + w, y + h, col, wBase, 2, .14);
+    sketchLine2D(g, x + w, y + h, x, y + h, col, wBase, 2, .14);
+    sketchLine2D(g, x, y + h, x, y, col, wBase, 2, .14);
+  };
+
+  function* play() {
+    ensureLines();
+    me.on = false;
+    hush();
+    const fadeEl = $('#fade');
+    const curOp = +(fadeEl && fadeEl.style.opacity || 0);
+    if (curOp < .92) yield fade(1, .42, '#f6f2e8');
+    clearWorld();
+    run(stage());
+  }
+
+  function* stage() {
+    ensureLines();
+    const W = X.W;
+    if (!W) return;
+    const myW = W;
+    const L = mem();
+    const prevLast = G.last, prevLoop = G.loop;
+
+    G.stage = G.route = 'end_b';
+    G.last = prevLast;
+    G.loop = prevLoop;
+    const t0 = G.T;
+    G.end = { seg: 1, choice: 'none', t: 0 };
+
+    X.H = { solid: false, walls: [], Ln: 190 };
+    me.p.set(0, 0, 2.2);
+    me.v.set(0, 0, 0);
+    me.yaw = 0;
+    me.pitch = .02;
+    me.roll = 0;
+    me.eye = 1.62;
+    me.g = 15;
+    me.jv = 4.65;
+    me.on = false;
+    me.look = null;
+
+    // 灯光与天空：只保留宿主唯一太阳阴影灯，调成温润手抄稿纸晨光
+    const skyCol = new T3.Color(0xf4efe2);
+    const skyTarget = new T3.Color(0xf4efe2);
+    const sunDirCur = new V3(-.36, 1, .32).normalize();
+    const sunDirTarget = new V3(-.36, 1, .32).normalize();
+    let skyNear = 24, skyFar = 155, sunInt = 1.32;
+    setSky(skyCol, skyNear, skyFar);
+    setSun(sunDirCur, sunInt);
+    if (X.hemi) {
+      X.hemi.color.setHex(0xfffdf8);
+      X.hemi.groundColor.setHex(0xd6cdbe);
+      X.hemi.intensity = 1.85;
+    }
+    hum(.025);
+
+    // ---- 1. 统一资源追踪（绝不释放 K.M 共享材质）
+    const sharedMats = new Set();
+    for (const k in M) if (M[k]) sharedMats.add(M[k]);
+
+    const ownObjs = [];
+    const ownGeos = [];
+    const ownMats = [];
+    const ownTexs = [];
+    const ownHits = [];
+
+    const trackGeo = g => { if (g && ownGeos.indexOf(g) < 0) ownGeos.push(g); return g; };
+    const trackMat = m => { if (m && !sharedMats.has(m) && ownMats.indexOf(m) < 0) ownMats.push(m); return m; };
+    const trackTex = t => { if (t && ownTexs.indexOf(t) < 0) ownTexs.push(t); return t; };
+    const addObj = (o, parent = W) => { if (parent) parent.add(o); ownObjs.push({ o, parent }); return o; };
+    const regHit = (o, r, click) => {
+      const h = { o, r, click };
+      ownHits.push(h);
+      hit(o, r, click);
+      return h;
+    };
+
+    // ---- 2. 专用贴图与哑光纸感材质（K.tile 铺地，温润非塑料感）
+    const paperFloorTex = trackTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#f5f0e4';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 4800; i++) {
+        g.fillStyle = R() < .55 ? 'rgba(130,118,100,.048)' : 'rgba(255,253,248,.24)';
+        g.fillRect(R() * w, R() * h, 1 + R() * 2.6, 1 + R() * 1.8);
+      }
+      // 淡淡水渍与棉纸细纤维
+      g.fillStyle = 'rgba(195,180,152,.07)';
+      g.beginPath(); g.arc(360, 180, 68, 0, 6.28); g.fill();
+      sketchLine2D(g, 38, 0, 38, h, 'rgba(181,92,76,.24)', 1.6, 1, .16);
+      for (let y = 64; y < h; y += 64) {
+        sketchLine2D(g, 0, y, w, y, 'rgba(128,124,116,.18)', 1.15, 1, .28);
+      }
+    }, [1, 1]));
+
+    const gridFloorTex = trackTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#f6f2e6';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3600; i++) {
+        g.fillStyle = 'rgba(115,108,96,.040)';
+        g.fillRect(R() * w, R() * h, 1.5, 1.5);
+      }
+      const step = 128;
+      for (let i = 0; i <= 4; i++) {
+        sketchLine2D(g, i * step, 0, i * step, h, 'rgba(84,106,96,.32)', 1.45, 2, .12);
+        sketchLine2D(g, 0, i * step, w, i * step, 'rgba(84,106,96,.32)', 1.45, 2, .12);
+      }
+    }, [1, 1]));
+
+    const cleanPaperTex = trackTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#fbf8f0';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 5200; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(145,136,120,.028)' : 'rgba(255,255,252,.28)';
+        g.fillRect(R() * w, R() * h, 1 + R() * 2, 1 + R() * 2);
+      }
+    }, [1, 1]));
+
+    const woodFloorTex = trackTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#c9ab85';
+      g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 64) {
+        g.fillStyle = `rgba(92,62,36,${(.06 + R() * .07).toFixed(3)})`;
+        g.fillRect(0, y, w, 62);
+        g.fillStyle = 'rgba(65,44,24,.36)';
+        g.fillRect(0, y + 62, w, 2);
+      }
+      for (let i = 0; i < 2800; i++) {
+        g.fillStyle = 'rgba(84,56,30,.055)';
+        g.fillRect(R() * w, R() * h, 10 + R() * 28, 1.5);
+      }
+    }, [1, 1]));
+
+    const paperFloorMat = trackMat(new T3.MeshStandardMaterial({ map: paperFloorTex, roughness: .94, metalness: 0 }));
+    const gridFloorMat = trackMat(new T3.MeshStandardMaterial({ map: gridFloorTex, roughness: .92, metalness: 0 }));
+    const cleanPaperMat = trackMat(new T3.MeshStandardMaterial({ map: cleanPaperTex, roughness: .96, metalness: 0 }));
+    const woodFloorMat = trackMat(new T3.MeshStandardMaterial({ map: woodFloorTex, roughness: .72, metalness: 0 }));
+
+    const pencilMat = trackMat(new T3.MeshStandardMaterial({ color: 0xffffff, roughness: .90, metalness: 0 }));
+    const wallMat = trackMat(new T3.MeshStandardMaterial({ color: 0x35312c, roughness: .92, metalness: 0 }));
+    const wallFaintMat = trackMat(new T3.MeshStandardMaterial({ color: 0x6c665d, roughness: .95, metalness: 0 }));
+    const eraserCrumbMat = trackMat(new T3.MeshStandardMaterial({ color: 0x7b7770, roughness: .95 }));
+    const paperBallMat = trackMat(new T3.MeshStandardMaterial({ color: 0xf7f3e8, roughness: .96 }));
+    const stickyRedMat = trackMat(new T3.MeshStandardMaterial({ color: 0xf8e2d8, roughness: .93 }));
+    const inkMat = trackMat(new T3.MeshStandardMaterial({ color: 0x242220, roughness: .42, metalness: .06 }));
+    const glowSquareMat = trackMat(new T3.MeshBasicMaterial({ color: 0xd99b3c, transparent: true, opacity: .34, depthWrite: false, side: T3.DoubleSide }));
+    const cedarMat = trackMat(new T3.MeshStandardMaterial({ color: 0xd19b58, roughness: .68 }));
+    const paintMat = trackMat(new T3.MeshStandardMaterial({ color: 0xd9a83e, roughness: .58 }));
+    const brassMat = trackMat(new T3.MeshStandardMaterial({ color: 0xc29e52, roughness: .35, metalness: .65 }));
+    const pinkCapMat = trackMat(new T3.MeshStandardMaterial({ color: 0xd48b84, roughness: .78 }));
+    const bigEraserMat = trackMat(new T3.MeshStandardMaterial({ color: 0xfaf8f3, roughness: .85 }));
+    const sleeveBlueMat = trackMat(new T3.MeshStandardMaterial({ color: 0x5c7282, roughness: .80 }));
+    const rulerWoodMat = trackMat(new T3.MeshStandardMaterial({ color: 0xd9c7a4, roughness: .82 }));
+    const farRidgeMat = trackMat(new T3.MeshStandardMaterial({ color: 0xe6dfd0, roughness: .98 }));
+    const midRidgeMat = trackMat(new T3.MeshStandardMaterial({ color: 0xd9d1bf, roughness: .98 }));
+    const ch42WallMat = trackMat(new T3.MeshStandardMaterial({ color: 0xe9e4d9, roughness: .88 }));
+    const carpetRedMat = trackMat(new T3.MeshStandardMaterial({ color: 0xb2513d, roughness: .86 }));
+    const proxyInvisibleMat = trackMat(new T3.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+
+    // ---- 3. InstancedMesh 铅笔线建造器（手绘：粗细不匀、微抖、有接不上/出头，支持 8Hz 动态微颤）
+    const pencilSegs = [];
+    const addPencilLine = (ax, ay, az, bx, by, bz, opts = {}) => {
+      const dx = bx - ax, dy = by - ay, dz = bz - az;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < .02) return;
+      const dir = new V3(dx / len, dy / len, dz / len);
+      const ref = Math.abs(dir.y) < .9 ? new V3(0, 1, 0) : new V3(1, 0, 0);
+      const n1 = new V3().crossVectors(dir, ref).normalize();
+      const n2 = new V3().crossVectors(dir, n1).normalize();
+
+      const passes = opts.passes || 1;
+      const wBase = opts.w || .024;
+      const jitter = opts.jitter !== undefined ? opts.jitter : .032;
+      const gapProb = opts.gap !== undefined ? opts.gap : .15;
+      const segs = opts.segs || clamp(Math.ceil(len / 1.25), 2, 7);
+      const colHex = opts.col || 0x36322d;
+      const groupId = opts.group || 0; // 1 = 室内草稿线（说“不”后消融 + 动态微颤）, 2 = 远景雪山线
+
+      for (let p = 0; p < passes; p++) {
+        const wPass = wBase * (p === 0 ? 1 : .60);
+        // 故意留出起点/终点接不上或微微画过头的手绘错位
+        const startOff = (R() - .42) * (opts.endErr !== undefined ? opts.endErr : .18);
+        const endOff = (R() - .42) * (opts.endErr !== undefined ? opts.endErr : .18);
+        let prev = null;
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          const along = lerp(startOff, len + endOff, u);
+          const jAmt = (i === 0 || i === segs) ? jitter * .55 : jitter;
+          const o1 = (R() - .5) * 2 * jAmt + (p > 0 ? (R() - .5) * .036 : 0);
+          const o2 = (R() - .5) * 2 * jAmt + (p > 0 ? (R() - .5) * .036 : 0);
+          const pt = new V3(
+            ax + dir.x * along + n1.x * o1 + n2.x * o2,
+            ay + dir.y * along + n1.y * o1 + n2.y * o2,
+            az + dir.z * along + n1.z * o1 + n2.z * o2
+          );
+          if (prev) {
+            if (i > 1 && i < segs && R() < gapProb) {
+              prev = pt;
+              continue;
+            }
+            const sx = pt.x - prev.x, sy = pt.y - prev.y, sz = pt.z - prev.z;
+            const slen = Math.hypot(sx, sy, sz);
+            if (slen > .01) {
+              // 笔压粗细不匀：两头轻中间略重再随机起伏
+              const taper = Math.sin(clamp(u, .08, .92) * Math.PI);
+              const pressure = (.55 + taper * .35) * (.65 + R() * .75);
+              const th = wPass * pressure;
+              const shade = p === 0 ? (.82 + R() * .34) : (1.18 + R() * .36);
+              const c = new T3.Color(colHex).multiplyScalar(clamp(shade, .50, 1.48));
+              pencilSegs.push({
+                mx: (prev.x + pt.x) * .5,
+                my: (prev.y + pt.y) * .5,
+                mz: (prev.z + pt.z) * .5,
+                dx: sx / slen, dy: sy / slen, dz: sz / slen,
+                len: slen + .016,
+                w: th,
+                col: c,
+                group: groupId,
+                ph: R() * 6.28
+              });
+            }
+          }
+          prev = pt;
+        }
+      }
+    };
+
+    const makeSketchLabel = (lines, w, h, o = {}) => {
+      const cw = 768, ch = Math.max(128, Math.round(768 * h / w));
+      const tex = trackTex(mkCanvasTex(cw, ch, (g, W_, H_) => {
+        if (o.bg) {
+          g.fillStyle = o.bg;
+          g.fillRect(0, 0, W_, H_);
+        } else {
+          g.clearRect(0, 0, W_, H_);
+        }
+        if (o.border) sketchBox2D(g, 14, 14, W_ - 28, H_ - 28, o.borderCol || '#3d3934', o.borderW || 3.2);
+        if (o.strike) {
+          sketchLine2D(g, 24, H_ * .52, W_ - 24, H_ * .48, '#9b3c2c', 4.6, 2, .05);
+          sketchLine2D(g, 32, H_ * .42, W_ - 32, H_ * .58, '#4a443d', 2.8, 1, .08);
+        }
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        for (const [txt, yFrac, sz, col, font] of lines) {
+          g.fillStyle = col || '#2b2824';
+          g.font = font || `600 ${Math.round(sz * H_)}px "Kaiti", "STKaiti", "Georgia", "PingFang SC", "Microsoft YaHei", serif`;
+          const k = Math.min(1, (W_ * .88) / Math.max(1, g.measureText(txt).width));
+          g.save();
+          g.translate(W_ / 2, yFrac * H_);
+          g.rotate((R() - .5) * .038);
+          g.scale(k, k);
+          g.fillText(txt, 0, 0);
+          g.restore();
+        }
+      }));
+      const mat = trackMat(new T3.MeshBasicMaterial({
+        map: tex,
+        transparent: !o.bg,
+        opacity: o.opacity !== undefined ? o.opacity : 1,
+        depthWrite: !!o.bg,
+        side: T3.DoubleSide
+      }));
+      const mesh = new T3.Mesh(trackGeo(new T3.PlaneGeometry(w, h)), mat);
+      return { mesh, mat };
+    };
+
+    // ---- 4. 屋外远近三层层次（远景暖纸山脊 / 中景铅笔排线雪山与手绘云 / 近景大木尺与未完门框）
+    // 远景层叠山脊
+    for (let i = 0; i < 20; i++) {
+      const side = i % 2 ? 1 : -1;
+      const dist = 74 + R() * 56;
+      const z = 14 - i * 11.2;
+      const rw = 28 + R() * 24;
+      const rh = 15 + R() * 19;
+      const m = new T3.Mesh(trackGeo(new T3.ConeGeometry(rw, rh, 4)), i % 3 ? farRidgeMat : midRidgeMat);
+      m.position.set(side * dist, rh * .32 - 4, z);
+      m.rotation.y = R() * 3.14;
+      m.scale.set(1.25, 1, .52);
+      m.castShadow = false; m.receiveShadow = false;
+      addObj(m);
+    }
+
+    // 中景铅笔线雪山（含素描斜排线与半画云弧）
+    for (let i = 0; i < 18; i++) {
+      const side = i % 2 ? 1 : -1;
+      const px = side * (30 + R() * 24);
+      const pz = 8 - i * 10.6;
+      const pw = 11 + R() * 9;
+      const ph = 9.5 + R() * 9.5;
+      addPencilLine(px, -2, pz - pw, px + side * 2, ph, pz, { w: .068, passes: 2, jitter: .24, gap: .12, col: 0x57524a, group: 2 });
+      addPencilLine(px + side * 2, ph, pz, px, -2, pz + pw, { w: .068, passes: 2, jitter: .24, gap: .14, col: 0x57524a, group: 2 });
+      // 雪线与素描排线
+      addPencilLine(px - side * 1.4, ph * .58, pz - pw * .34, px + side * 3.4, ph * .54, pz + pw * .34, { w: .042, jitter: .14, gap: .20, col: 0x767066, group: 2 });
+      addPencilLine(px + side * .5, ph * .35, pz + pw * .22, px + side * 1.6, ph * .72, pz - pw * .08, { w: .034, jitter: .10, gap: .24, col: 0x868075, group: 2 });
+      // 偶尔高处添几笔半圆手绘云
+      if (i % 3 === 0) {
+        const cy = ph + 5.5 + R() * 4;
+        addPencilLine(px, cy, pz - 4, px, cy + 1.4, pz, { w: .048, jitter: .16, gap: .18, col: 0x9b9488, group: 2 });
+        addPencilLine(px, cy + 1.4, pz, px, cy + .4, pz + 4.5, { w: .044, jitter: .16, gap: .22, col: 0x9b9488, group: 2 });
+      }
+    }
+
+    // 近景：浮空未画完的门框、斜立巨型木尺、插在纸外的铅笔桩
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? 1 : -1;
+      const rx = side * (12.5 + R() * 7.5);
+      const rz = -4 - i * 13.5;
+      const ry = 2.0 + R() * 5.0;
+      const w = 1.6, h = 2.8;
+      addPencilLine(rx, ry, rz, rx, ry + h, rz, { w: .036, jitter: .06, gap: .22, col: 0x4b463f, group: 2 });
+      addPencilLine(rx, ry + h, rz, rx, ry + h, rz - w, { w: .036, jitter: .06, gap: .22, col: 0x4b463f, group: 2 });
+      addPencilLine(rx, ry + h, rz - w, rx, ry + .6, rz - w, { w: .030, jitter: .06, gap: .32, col: 0x6c675e, group: 2 });
+      if (i % 4 === 1) {
+        // 一把斜立在走廊外的淡木尺
+        const ruler = box(.14, 9.5, 1.05, rulerWoodMat, rx + side * 2.5, 3.2, rz + 2.5, W);
+        ruler.rotation.z = side * .22;
+        ruler.rotation.y = side * .35;
+        ruler.castShadow = false;
+        addObj(ruler);
+      }
+    }
+
+    // =========================================================================
+    // 第 1 段（z = +4 .. -42）：铅笔勾线的未完成走廊（无天花板、墙缝透亮、蹭墙抖动掉橡皮屑）
+    // =========================================================================
+    const seg1Floor = tile(box(10.8, .16, 47, paperFloorMat, 0, -.08, -19, W), 10.8, 47, 3);
+    seg1Floor.castShadow = false;
+    seg1Floor.receiveShadow = true;
+    addObj(seg1Floor);
+
+    // 17 块虚线地砖（走过之处铅笔虚线渐连成实线）
+    const dashTiles = [];
+    for (let i = 0; i < 17; i++) {
+      const tz = -.6 - i * 2.35;
+      const g = new T3.Group();
+      g.position.set(0, .012, tz);
+      const mkTileMat = trackMat(new T3.MeshBasicMaterial({ color: 0x3b3731, transparent: true, opacity: .28 }));
+      const bars = [];
+      for (const s of [-1, 1]) {
+        for (let k = 0; k < 3; k++) {
+          const b = new T3.Mesh(trackGeo(new T3.BoxGeometry(.032 + (k % 2) * .01, .008, .48)), mkTileMat);
+          b.position.set(s * (1.14 + (R() - .5) * .04), 0, (k - 1) * .72);
+          b.rotation.y = (R() - .5) * .035;
+          g.add(b);
+          bars.push(b);
+        }
+        const hBar = new T3.Mesh(trackGeo(new T3.BoxGeometry(2.12, .008, .034)), mkTileMat);
+        hBar.position.set((R() - .5) * .08, 0, s * 1.06);
+        hBar.rotation.y = (R() - .5) * .03;
+        g.add(hBar);
+        bars.push(hBar);
+      }
+      addObj(g);
+      dashTiles.push({ g, z: tz, mat: mkTileMat, bars, inked: false, fill: 0 });
+    }
+
+    // 第 1 段两侧手绘线框墙（每段多笔不匀、接角故意留缝、斜向素描排线，蹭到会剧烈轻颤掉橡皮屑）
+    const wallPanels = [];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const z0 = 3.6 - i * 4.95;
+        const z1 = z0 - 4.38; // 0.57m 透亮墙缝，望得见外面雪山
+        const grp = new T3.Group();
+        const wx = side * 4.75;
+        grp.position.set(wx, 0, (z0 + z1) * .5);
+        const halfD = (z0 - z1) * .5;
+        const H_ = 3.75 + (R() - .5) * .55;
+
+        const addWBar = (w, h, d, lx, ly, lz, rz = 0, rx = 0, faint = false) => {
+          const m = new T3.Mesh(trackGeo(new T3.BoxGeometry(w, h, d)), faint ? wallFaintMat : wallMat);
+          m.position.set(lx, ly, lz);
+          m.rotation.set(rx, 0, rz);
+          m.castShadow = false;
+          grp.add(m);
+        };
+        // 前立柱（两截微错位，像手画没一气拉直）
+        addWBar(.036, H_ * .52, .040, 0, H_ * .26, halfD - .06, (R() - .5) * .03, (R() - .5) * .025);
+        addWBar(.024, H_ * .54, .030, .02, H_ * .76, halfD - .09, (R() - .5) * .035, (R() - .5) * .03);
+        // 后立柱（顶部差一截没接上顶梁）
+        addWBar(.028, H_ * .86, .034, 0, H_ * .43, -halfD + .14, (R() - .5) * .03, (R() - .5) * .03);
+        // 顶横线（左右出头 + 复描淡线）
+        addWBar(.034, .038, halfD * 2.08, 0, H_ - .14, .06, 0, (R() - .5) * .028);
+        addWBar(.020, .022, halfD * 1.72, .03, H_ - .04, -.12, 0, (R() - .5) * .032, true);
+        // 踢脚草稿线（中段断成两截）
+        addWBar(.030, .030, halfD * .86, 0, .07, halfD * .52);
+        addWBar(.024, .024, halfD * .82, 0, .09, -halfD * .48, 0, .01, true);
+        // 素描斜排线
+        if (i % 2 === 0) {
+          addWBar(.020, H_ * .95, .024, .03, H_ * .5, .1, 0, .68, true);
+        } else {
+          addWBar(.018, 1.35, .022, .03, 1.1, -.4, 0, -.55, true);
+          addWBar(.018, 1.25, .022, .03, 1.35, -.1, 0, -.55, true);
+        }
+        addObj(grp);
+        wallPanels.push({ g: grp, side, x: wx, z: (z0 + z1) * .5, halfD, shakeT: 0, lastHit: -9 });
+
+        // 额外手绘外延笔触进 InstancedMesh
+        addPencilLine(wx, 0, z0 + .18, wx, H_ + .42, z0 + .08, { w: .022, jitter: .048, gap: .24, passes: 2, group: 1 });
+        addPencilLine(wx, H_ + .06, z0 + .24, wx, H_ - .10, z1 - .28, { w: .028, jitter: .052, gap: .20, passes: 2, group: 1 });
+      }
+    }
+
+    // 头顶无天花板：两个手写潦草“走廊？” + 一盏半画的铅笔吊灯框
+    const signCorridor1 = makeSketchLabel([['走廊？', .44, .46, '#2f2b27'], ['Corridor?', .80, .20, '#6a645b']], 2.5, 1.18);
+    signCorridor1.mesh.position.set(-1.15, 4.15, -10.5);
+    signCorridor1.mesh.rotation.z = .09;
+    addObj(signCorridor1.mesh);
+
+    const signCorridor2 = makeSketchLabel([['走廊？', .46, .48, '#38342f'], ['Corridor?', .82, .19, '#736d64']], 2.3, 1.10);
+    signCorridor2.mesh.position.set(1.25, 4.65, -25.5);
+    signCorridor2.mesh.rotation.z = -.11;
+    addObj(signCorridor2.mesh);
+
+    // 悬空半画吊灯线框
+    addPencilLine(0, 6.4, -18.5, 0, 4.2, -18.5, { w: .024, jitter: .04, gap: .12, group: 1 });
+    addPencilLine(-.75, 3.8, -18.5, .75, 3.85, -18.5, { w: .026, jitter: .04, gap: .18, passes: 2, group: 1 });
+    addPencilLine(-.75, 3.8, -18.5, 0, 4.2, -18.5, { w: .022, jitter: .04, group: 1 });
+
+    // 第 1 段出口轻手绘铅笔帘（走完或旁白说完 eb2 后迅速擦净让路，不再硬卡太久）
+    const SEG1_GATE_Z = -40.8;
+    const seg1Curtain = [];
+    for (let i = 0; i < 7; i++) {
+      const m = new T3.Mesh(trackGeo(new T3.BoxGeometry(9.4, .034, .034)), wallFaintMat);
+      m.position.set((R() - .5) * .4, .42 + i * .45, SEG1_GATE_Z);
+      m.rotation.z = (R() - .5) * .18;
+      addObj(m);
+      seg1Curtain.push({ m });
+    }
+    let seg1Open = false;
+
+    // 橡皮灰屑粒子池（限制上限 72，防性能掉帧）
+    const crumbs = [];
+    const crumbGeo = trackGeo(new T3.BoxGeometry(.058, .028, .042));
+    const spawnCrumbs = (x, y, z, dirX, count = 6) => {
+      for (let i = 0; i < count; i++) {
+        if (crumbs.length >= 72) {
+          const old = crumbs.shift();
+          if (old && old.m && old.m.parent) old.m.parent.remove(old.m);
+        }
+        const m = new T3.Mesh(crumbGeo, eraserCrumbMat);
+        m.position.set(x + dirX * .2, y, z + (R() - .5) * 1.1);
+        m.rotation.set(R() * 3, R() * 3, R() * 3);
+        m.castShadow = false;
+        addObj(m);
+        crumbs.push({ m, vx: dirX * (.8 + R() * 1.7), vy: .7 + R() * 1.5, vz: (R() - .5) * 1.5, dead: false });
+      }
+    };
+
+    // =========================================================================
+    // 第 2 段（z = -42 .. -64）：没想好名字的试写角（半画椭圆镜框 + 废纸团 + 旧账清算）
+    // =========================================================================
+    const seg2Floor = tile(box(14.0, .16, 23, paperFloorMat, 0, -.08, -53, W), 14.0, 23, 3);
+    seg2Floor.castShadow = false;
+    seg2Floor.receiveShadow = true;
+    addObj(seg2Floor);
+
+    for (const s of [-1, 1]) {
+      addPencilLine(s * 6.7, 0, -42, s * 6.7, 3.3, -42, { w: .028, jitter: .045, passes: 2, group: 1 });
+      addPencilLine(s * 6.7, 2.9, -42, s * 6.7, 2.7, -63, { w: .026, jitter: .055, gap: .22, passes: 2, group: 1 });
+      addPencilLine(s * 6.7, .08, -42, s * 6.7, .08, -63, { w: .022, jitter: .04, gap: .28, group: 1 });
+    }
+
+    const MIRROR_Z = -62.2;
+    const ovalPts = 30;
+    const rxM = 1.72, ryM = 2.15, cyM = 2.12;
+    for (let i = 0; i < ovalPts; i++) {
+      const a0 = (i / ovalPts) * Math.PI * 2;
+      const a1 = ((i + 1) / ovalPts) * Math.PI * 2;
+      const x0 = Math.cos(a0) * rxM, y0 = cyM + Math.sin(a0) * ryM;
+      const x1 = Math.cos(a1) * rxM, y1 = cyM + Math.sin(a1) * ryM;
+      const onLeft = (x0 + x1) * .5 < .25;
+      if (!onLeft && i % 2 === 1) continue;
+      if (y0 < .22 && y1 < .22) continue;
+      addPencilLine(x0, y0, MIRROR_Z, x1, y1, MIRROR_Z, {
+        w: onLeft ? .046 : .022,
+        passes: onLeft ? 2 : 1,
+        jitter: onLeft ? .034 : .055,
+        gap: onLeft ? .06 : .30,
+        col: onLeft ? 0x262421 : 0x6f6960,
+        group: 1
+      });
+    }
+
+    // 镜框内旧账：有 G.L.dgWord 显示对应被抠走的词空框，否则显示未定名空框 [   ]
+    const bracketLbl = makeSketchLabel(
+      L.dgWord
+        ? [['[      ]', .45, .52, '#3a3630'], [`(${L.dgWord} ?)`, .82, .16, '#847e74']]
+        : [['[      ]', .46, .52, '#3a3630'], ['（还没定下名字）', .82, .15, '#847e74']],
+      1.68, .88, { opacity: .88 }
+    );
+    bracketLbl.mesh.position.set(0, 2.42, MIRROR_Z + .16);
+    addObj(bracketLbl.mesh);
+
+    const mirrorSketchBars = [];
+    for (let i = 0; i < 6; i++) {
+      const mb = new T3.Mesh(trackGeo(new T3.BoxGeometry(2.6, .026, .026)), wallFaintMat);
+      mb.position.set((R() - .5) * .3, .45 + i * .46, MIRROR_Z + .05);
+      mb.rotation.z = (R() - .5) * .16;
+      addObj(mb);
+      mirrorSketchBars.push({ m: mb, x0: mb.position.x });
+    }
+
+    // 废纸团与旧账批语
+    const paperNames = [
+      ['史密斯', 'Smith', true],
+      ['先生', 'Mr.', true],
+      ['无名氏', 'Nobody', true],
+      ['那谁', 'Someone', true],
+      ['路人甲', 'Passerby', true],
+      ['第零章', 'Chapter 0', true]
+    ];
+    if (L.naBoard4 || L.naChalk) {
+      paperNames.push(['记住把四去掉', 'Remove the 4', false, '#b53f32', '#fbe6df']);
+    } else if (L.naChairStar3) {
+      paperNames.push(['三号位别放星', 'No star at #3', false, '#b53f32', '#fbe6df']);
+    } else {
+      paperNames.push(['记住把四去掉', 'Remove the 4', false, '#b53f32', '#fbe6df']);
+    }
+    if (hasLedger('said_no') || hasLedger('cut_star')) {
+      paperNames.push(['下个主角得找个脾气好点的', 'Need a calmer hero next time', false, '#38342f', '#f4efe2']);
+    }
+
+    const crumpledGeo = trackGeo(new T3.IcosahedronGeometry(.25, 0));
+    const paperBalls = [];
+    const spawnPaperBall = (x, z, info, hiddenNote = false) => {
+      const grp = new T3.Group();
+      const ball = new T3.Mesh(crumpledGeo, (!hiddenNote && info[4]) ? stickyRedMat : paperBallMat);
+      ball.scale.set(1 + (R() - .5) * .38, .72 + R() * .26, 1 + (R() - .5) * .38);
+      ball.rotation.set(R() * 3, R() * 3, R() * 3);
+      ball.castShadow = true;
+      ball.receiveShadow = true;
+      grp.add(ball);
+
+      const card = makeSketchLabel(
+        [[info[0], .42, .36, info[3] || '#2b2824'], [info[1], .76, .20, info[3] ? '#93483e' : '#6f6960']],
+        1.18, .58,
+        { bg: info[4] || '#faf7ee', border: true, borderCol: info[3] || '#4c4740', strike: !!info[2] }
+      );
+      card.mesh.position.set(0, .58, 0);
+      card.mesh.scale.setScalar(.01);
+      card.mesh.visible = false;
+      grp.add(card.mesh);
+
+      grp.position.set(x, .19, z);
+      addObj(grp);
+
+      const pb = {
+        g: grp, ball, card: card.mesh, info,
+        x, y: .19, z, vx: 0, vy: 0, vz: 0,
+        opened: false, openT: 0, hiddenNote, kickT: -9
+      };
+      const openBall = (impulseX = 0, impulseZ = -2.2) => {
+        if (!pb.opened) {
+          pb.opened = true;
+          pb.card.visible = true;
+          FX.tick && FX.tick();
+          noise(1400, .11, .09, 'bandpass', 2400);
+        }
+        pb.vx += impulseX;
+        pb.vz += impulseZ;
+        pb.vy = 1.6;
+        pb.kickT = G.T;
+      };
+      regHit(ball, 5.5, () => {
+        if (!pb.opened) ballsKicked++;
+        openBall((R() - .5) * 1.4, -1.6);
+        if (pb.hiddenNote && !secretRevealed) { secretRevealed = true; qTalk('eb5', .3); }
+      });
+      pb.open = openBall;
+      paperBalls.push(pb);
+      return pb;
+    };
+
+    paperNames.forEach((info, idx) => {
+      const ang = idx * 1.18 + .42;
+      const rad = 1.45 + (idx % 3) * 1.35;
+      const px = clamp(Math.cos(ang) * rad, -4.9, 4.9);
+      const pz = -46.8 - (idx * 1.48);
+      spawnPaperBall(px, pz, info, false);
+    });
+
+    const secretBall = spawnPaperBall(1.05, -57.2, ['他其实不想走', 'He didn\'t want to leave', false, '#b5533c', '#fdf6e8'], true);
+
+    // =========================================================================
+    // 第 3 段（z = -64 .. -112）：巨大标点浮桥（8 块）+ 方格纸海（4 格透墨）
+    // =========================================================================
+    const chasmFloor = new T3.Mesh(trackGeo(new T3.PlaneGeometry(200, 180)), cleanPaperMat);
+    chasmFloor.rotation.x = -Math.PI / 2;
+    chasmFloor.position.set(0, -8.2, -88);
+    chasmFloor.receiveShadow = false;
+    addObj(chasmFloor);
+
+    // 纸缝下漂浮的淡墨草稿字浪线
+    for (let i = 0; i < 14; i++) {
+      addPencilLine(-14 + R() * 28, -6.5 + R() * 2.6, -65 - i * 2.1, -9 + R() * 19, -6.2 + R() * 2.6, -66 - i * 2.1, {
+        w: .062, jitter: .26, gap: .30, col: 0xaba497, group: 2
+      });
+    }
+
+    const punctBlocks = [];
+    const punctMat = trackMat(new T3.MeshStandardMaterial({ color: 0xf7f3e8, roughness: .88 }));
+    const punctOutlineMat = trackMat(new T3.MeshStandardMaterial({ color: 0x35312c, roughness: .85 }));
+
+    const addPunctBlock = (kind, x, z, y0) => {
+      const grp = new T3.Group();
+      grp.position.set(x, y0, z);
+      let hw = 1.5, hd = 1.5;
+
+      if (kind === 'dot') {
+        const s = new T3.Mesh(trackGeo(new T3.SphereGeometry(1.52, 22, 16)), punctMat);
+        s.scale.set(1.05, .38, 1.05);
+        s.castShadow = true; s.receiveShadow = true;
+        grp.add(s);
+        const ring = new T3.Mesh(trackGeo(new T3.TorusGeometry(1.52, .044, 8, 28)), punctOutlineMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = .12;
+        grp.add(ring);
+        hw = 1.56; hd = 1.56;
+      } else if (kind === 'comma') {
+        const head = new T3.Mesh(trackGeo(new T3.SphereGeometry(1.38, 20, 14)), punctMat);
+        head.scale.set(1.05, .38, 1.05);
+        head.castShadow = true; head.receiveShadow = true;
+        const tail = box(1.22, .42, 1.72, punctMat, .58, -.04, .98, grp);
+        tail.rotation.y = -.48;
+        tail.castShadow = true;
+        const ring = new T3.Mesh(trackGeo(new T3.TorusGeometry(1.38, .042, 8, 24)), punctOutlineMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = .10;
+        grp.add(head, ring);
+        hw = 1.62; hd = 1.82;
+      } else {
+        const plank = box(3.6, .42, 2.05, punctMat, 0, 0, 0, grp);
+        plank.castShadow = true; plank.receiveShadow = true;
+        box(3.64, .05, .05, punctOutlineMat, 0, .21, 1.02, grp).castShadow = false;
+        box(3.64, .05, .05, punctOutlineMat, 0, .21, -1.02, grp).castShadow = false;
+        hw = 1.86; hd = 1.15;
+      }
+      addObj(grp);
+      punctBlocks.push({ g: grp, kind, x, z, y0, y: y0, vy: 0, hw, hd, ph: R() * 6.28, stepped: false });
+    };
+
+    // 7 块错落宽容、跨距均匀的立体标点浮桥（普通走路与跳跃都能轻松通过）
+    addPunctBlock('dot',   -.40, -65.4, -.10);
+    addPunctBlock('comma',  .55, -68.9, -.04);
+    addPunctBlock('dash',  -.15, -72.6,  .02);
+    addPunctBlock('dot',    .50, -76.2,  .08);
+    addPunctBlock('comma', -.45, -79.8,  .04);
+    addPunctBlock('dot',    .30, -83.4,  .06);
+    addPunctBlock('dash',   0.0, -86.8,  .02);
+
+    // 方格纸海平地（z = -88.5 .. -112.5）
+    const seg3Plaza = tile(box(16.0, .20, 25, gridFloorMat, 0, -.10, -100.5, W), 16.0, 25, 3.2);
+    seg3Plaza.castShadow = false;
+    seg3Plaza.receiveShadow = true;
+    addObj(seg3Plaza);
+
+    const inkCells = [];
+    const cellWords = [
+      ['从前', 'Once', -1.8, -92.0],
+      ['有个人', 'someone', 1.7, -96.5],
+      ['翻过山前', 'before the peaks', -.5, -101.8],
+      ['停下了', 'and paused', .6, -107.0]
+    ];
+    for (const [zh, en, cx, cz] of cellWords) {
+      const g = new T3.Group();
+      g.position.set(cx, .016, cz);
+      const padMat = trackMat(new T3.MeshBasicMaterial({ color: 0x3b3730, transparent: true, opacity: .10, depthWrite: false }));
+      const pad = new T3.Mesh(trackGeo(new T3.PlaneGeometry(2.6, 2.6)), padMat);
+      pad.rotation.x = -Math.PI / 2;
+      g.add(pad);
+
+      const lbl = makeSketchLabel([[zh, .40, .42, '#24211e'], [en, .78, .20, '#5a554c']], 2.4, 2.4, { opacity: 0 });
+      lbl.mesh.rotation.x = -Math.PI / 2;
+      lbl.mesh.position.y = .008;
+      g.add(lbl.mesh);
+      addObj(g);
+      inkCells.push({ g, x: cx, z: cz, padMat, lblMat: lbl.mat, lit: false, alpha: 0 });
+    }
+
+    let carry3 = false;
+
+    // =========================================================================
+    // 第 4 段（z = -112.5 .. -136.5）：未落墨的巨型稿台 + 发光“莱特”格 + 大铅笔 + 大橡皮
+    // =========================================================================
+    const DESK_Y = .24;
+    const deskSlab = tile(box(18.0, .34, 24.5, gridFloorMat, 0, DESK_Y - .17, -124.7, W), 18.0, 24.5, 3.2);
+    deskSlab.castShadow = false;
+    deskSlab.receiveShadow = true;
+    addObj(deskSlab);
+    const deskStep = tile(box(9.0, .14, 1.5, paperFloorMat, 0, .06, -112.5, W), 9.0, 1.5, 2);
+    deskStep.castShadow = false;
+    addObj(deskStep);
+
+    const deskBorderMeshes = [];
+    for (const [bw, bd, bx, bz] of [
+      [18.0, .06, 0, -112.5], [18.0, .06, 0, -136.9],
+      [.06, 24.5, -9.0, -124.7], [.06, 24.5, 9.0, -124.7]
+    ]) {
+      const bm = new T3.Mesh(trackGeo(new T3.BoxGeometry(bw, .025, bd)), wallMat);
+      bm.position.set(bx, DESK_Y + .015, bz);
+      addObj(bm);
+      deskBorderMeshes.push(bm);
+    }
+
+    // 玻璃墨水瓶
+    const inkwellG = new T3.Group();
+    inkwellG.position.set(-1.35, DESK_Y, -124.2);
+    const bottleGlassMat = trackMat(new T3.MeshStandardMaterial({ color: 0x3b484c, roughness: .22, metalness: .15 }));
+    const bottle = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.36, .46, .62, 14)), bottleGlassMat);
+    bottle.position.y = .31;
+    bottle.castShadow = true;
+    const inkPool = new T3.Mesh(trackGeo(new T3.CircleGeometry(.34, 16)), inkMat);
+    inkPool.rotation.x = -Math.PI / 2;
+    inkPool.position.y = .63;
+    const rim = new T3.Mesh(trackGeo(new T3.TorusGeometry(.24, .055, 10, 20)), inkMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = .64;
+    inkwellG.add(bottle, inkPool, rim);
+    addObj(inkwellG);
+
+    // 发光的“莱特 / Wright”名字墨水格
+    const NAME_X = 0, NAME_Z = -122.4;
+    const nameGroup = new T3.Group();
+    nameGroup.position.set(NAME_X, DESK_Y + .016, NAME_Z);
+    const nameGlow = new T3.Mesh(trackGeo(new T3.PlaneGeometry(2.45, 2.45)), glowSquareMat);
+    nameGlow.rotation.x = -Math.PI / 2;
+    nameGroup.add(nameGlow);
+    const nameLbl = makeSketchLabel([['莱特', .40, .44, '#3a2c16'], ['Wright', .78, .22, '#6d542d']], 2.2, 2.2, {
+      bg: '#fbf5e4', border: true, borderCol: '#c68a32', borderW: 4
+    });
+    nameLbl.mesh.rotation.x = -Math.PI / 2;
+    nameLbl.mesh.position.y = .008;
+    nameGroup.add(nameLbl.mesh);
+
+    const chargeMat = trackMat(new T3.MeshBasicMaterial({ color: 0xc67c24, transparent: true, opacity: .65, depthWrite: false, side: T3.DoubleSide }));
+    const chargeRing = new T3.Mesh(trackGeo(new T3.RingGeometry(1.20, 1.36, 32)), chargeMat);
+    chargeRing.rotation.x = -Math.PI / 2;
+    chargeRing.position.y = .012;
+    chargeRing.scale.setScalar(.01);
+    nameGroup.add(chargeRing);
+    addObj(nameGroup);
+
+    // 比人还高的六棱柱木头铅笔（分成上下两段，挂机 35s 时可从中断裂）
+    const PENCIL_X = -2.55, PENCIL_Z = -123.4;
+    const pencilRoot = new T3.Group();
+    pencilRoot.position.set(PENCIL_X, DESK_Y, PENCIL_Z);
+    const pencilPivot = new T3.Group();
+    pencilRoot.add(pencilPivot);
+
+    const pBodyLow = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.22, .22, 1.15, 6)), paintMat);
+    pBodyLow.position.y = 1.05;
+    pBodyLow.castShadow = true; pBodyLow.receiveShadow = true;
+    const pCone = new T3.Mesh(trackGeo(new T3.ConeGeometry(.22, .48, 6)), cedarMat);
+    pCone.position.y = .24;
+    pCone.rotation.x = Math.PI;
+    pCone.castShadow = true;
+    const pTip = new T3.Mesh(trackGeo(new T3.ConeGeometry(.07, .16, 6)), inkMat);
+    pTip.position.y = .04;
+    pTip.rotation.x = Math.PI;
+    pencilPivot.add(pBodyLow, pCone, pTip);
+
+    const pencilUpper = new T3.Group();
+    pencilUpper.position.y = 1.62;
+    const pBodyHigh = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.22, .22, 1.22, 6)), paintMat);
+    pBodyHigh.position.y = .61;
+    pBodyHigh.castShadow = true; pBodyHigh.receiveShadow = true;
+    const pFerrule = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.228, .228, .22, 12)), brassMat);
+    pFerrule.position.y = 1.32;
+    pFerrule.castShadow = true;
+    const pCap = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.21, .21, .24, 12)), pinkCapMat);
+    pCap.position.y = 1.54;
+    pCap.castShadow = true;
+    pencilUpper.add(pBodyHigh, pFerrule, pCap);
+    pencilPivot.add(pencilUpper);
+
+    const pencilHitProxy = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.62, .62, 3.35, 8)), proxyInvisibleMat);
+    pencilHitProxy.position.y = 1.65;
+    pencilRoot.add(pencilHitProxy);
+    addObj(pencilRoot);
+
+    // 微斜的大白橡皮
+    const ERASER_X = 2.55, ERASER_Z = -122.2;
+    const eraserG = new T3.Group();
+    eraserG.position.set(ERASER_X, DESK_Y + .36, ERASER_Z);
+    eraserG.rotation.y = -.28;
+    eraserG.rotation.z = .04;
+    const erWhite = box(1.18, .72, 1.88, bigEraserMat, 0, 0, 0, eraserG);
+    erWhite.castShadow = true; erWhite.receiveShadow = true;
+    const erSleeve = box(1.22, .75, .96, sleeveBlueMat, 0, 0, .18, eraserG);
+    erSleeve.castShadow = true;
+    addObj(eraserG);
+
+    const draftInkBoard = makeSketchLabel([['从前，有一个人……', .48, .34, '#24211e'], ['Once upon a time, someone…', .78, .17, '#5c564e']], 3.9, 1.18, { opacity: .92 });
+    draftInkBoard.mesh.rotation.x = -Math.PI / 2;
+    draftInkBoard.mesh.position.set(0, DESK_Y + .018, -118.8);
+    addObj(draftInkBoard.mesh);
+
+    // =========================================================================
+    // 第 5 & 6 段（z = -136.5 .. -188）：按三种选择彻底分化的世界
+    // =========================================================================
+    // A. 'no'：无比宽阔、淡奶白的彻底干净空地 + 180 枚不排队飘散标点 + 可滚大铅笔 + 可滑行大橡皮
+    const blankWorldG = new T3.Group();
+    const cleanGround = tile(box(130, .2, 115, cleanPaperMat, 0, -.10, -172, blankWorldG), 130, 115, 4);
+    cleanGround.castShadow = false;
+    cleanGround.receiveShadow = true;
+    blankWorldG.visible = false;
+    addObj(blankWorldG);
+
+    // 倒在干净空地里的大铅笔（玩家撞上去能推滚一段）
+    const fallenPencil = pencilPivot.clone();
+    fallenPencil.position.set(-2.8, .24, -148);
+    fallenPencil.rotation.z = Math.PI * .5;
+    fallenPencil.rotation.y = .38;
+    blankWorldG.add(fallenPencil);
+    const fpState = { x: -2.8, z: -148, vx: 0, vz: 0 };
+
+    // 可踩上去滑行一段的大白橡皮
+    const slideEraserG = new T3.Group();
+    slideEraserG.position.set(2.9, .26, -152);
+    slideEraserG.rotation.y = -.22;
+    box(1.35, .52, 2.05, bigEraserMat, 0, 0, 0, slideEraserG);
+    box(1.39, .55, .96, sleeveBlueMat, 0, 0, .2, slideEraserG);
+    blankWorldG.add(slideEraserG);
+    const erSlide = { x: 2.9, z: -152, vx: 0, vz: 0, riding: false };
+
+    const FLOAT_PUNCT_N = 180;
+    const floatPunctMesh = new T3.InstancedMesh(trackGeo(new T3.BoxGeometry(.10, .10, .10)), inkMat, FLOAT_PUNCT_N);
+    floatPunctMesh.castShadow = false;
+    floatPunctMesh.receiveShadow = false;
+    floatPunctMesh.frustumCulled = false;
+    const floatPunctData = [];
+    const _m4 = new M4(), _p4 = new V3(), _q4 = new Q4(), _s4 = new V3(), _e4 = new T3.Euler();
+    for (let i = 0; i < FLOAT_PUNCT_N; i++) {
+      const kind = i % 3;
+      floatPunctData.push({
+        x: (R() - .5) * 66,
+        y: .8 + R() * 11,
+        z: -136 - R() * 64,
+        vy: .11 + R() * .17,
+        ph: R() * 6.28,
+        sx: kind === 2 ? 3.2 : 1.0,
+        sy: kind === 1 ? 2.0 : .7,
+        sz: .8
+      });
+    }
+    blankWorldG.add(floatPunctMesh);
+
+    // B. 'obey'：墨水长出的实木地板、白墙、暖灯、红毯与“第四十二章”轮回门
+    const obeyWorldG = new T3.Group();
+    obeyWorldG.visible = false;
+    const obeyFloor = tile(box(11.6, .2, 38, woodFloorMat, 0, -.10, -152, obeyWorldG), 11.6, 38, 2.5);
+    obeyFloor.castShadow = false; obeyFloor.receiveShadow = true;
+    const obeyCarpet = box(2.4, .02, 34, carpetRedMat, 0, .01, -151, obeyWorldG);
+    obeyCarpet.castShadow = false;
+    box(.24, 3.9, 34, ch42WallMat, -5.6, 1.95, -152, obeyWorldG);
+    box(.24, 3.9, 34, ch42WallMat, 5.6, 1.95, -152, obeyWorldG);
+    box(11.4, .14, 34, M.panel || ch42WallMat, 0, 3.92, -152, obeyWorldG).castShadow = false;
+    for (let z = -140; z >= -164; z -= 6) {
+      box(1.8, .03, .45, M.lamp || cleanPaperMat, 0, 3.84, z, obeyWorldG).castShadow = false;
+    }
+    box(4.9, 3.9, .24, ch42WallMat, -3.15, 1.95, -169, obeyWorldG);
+    box(4.9, 3.9, .24, ch42WallMat, 3.15, 1.95, -169, obeyWorldG);
+    box(1.4, 1.5, .24, ch42WallMat, 0, 3.15, -169, obeyWorldG);
+    const obeyDoor = door ? door(1.15, 2.25, 'THE END') : box(1.15, 2.25, .08, M.door || inkMat, 0, 1.125, 0);
+    obeyDoor.position.set(0, 0, -168.95);
+    obeyWorldG.add(obeyDoor);
+
+    const ch42RoomFloor = tile(box(8.4, .2, 16, woodFloorMat, 0, -.10, -177, obeyWorldG), 8.4, 16, 2.5);
+    ch42RoomFloor.castShadow = false;
+    box(.24, 3.9, 16, ch42WallMat, -4.1, 1.95, -177, obeyWorldG);
+    box(.24, 3.9, 16, ch42WallMat, 4.1, 1.95, -177, obeyWorldG);
+    box(8.4, 3.9, .24, ch42WallMat, 0, 1.95, -185, obeyWorldG);
+    box(8.4, .14, 16, M.panel || ch42WallMat, 0, 3.92, -177, obeyWorldG).castShadow = false;
+    const ch42Sign = makeSketchLabel([['第四十二章', .40, .44, '#b53b2c'], ['CHAPTER 42', .78, .22, '#4a443c']], 2.6, .95, { bg: '#faf6ec', border: true });
+    ch42Sign.mesh.position.set(0, 2.15, -184.8);
+    obeyWorldG.add(ch42Sign.mesh);
+    addObj(obeyWorldG);
+
+    // C. 'idle'：半涂半改、留着划痕与半圈未擦净框线的草稿纸
+    const idleWorldG = new T3.Group();
+    idleWorldG.visible = false;
+    const idleGround = tile(box(44, .2, 48, paperFloorMat, 0, -.10, -156, idleWorldG), 44, 48, 3);
+    idleGround.castShadow = false; idleGround.receiveShadow = true;
+    for (let i = 0; i < 12; i++) {
+      const a = -Math.PI * .2 + (i / 11) * Math.PI * 1.15;
+      const rx = Math.cos(a) * 14.5, rz = -154 + Math.sin(a) * 14.5;
+      const bar = box(3.2, .08, .08, wallMat, rx, .05, rz, idleWorldG);
+      bar.rotation.y = -a + Math.PI * .5;
+    }
+    const idleScribble = makeSketchLabel([['写不成了……', .46, .34, '#6d665c'], ['(crossed out)', .78, .18, '#8d867c']], 3.6, 1.4, { strike: true, opacity: .78 });
+    idleScribble.mesh.rotation.x = -Math.PI / 2;
+    idleScribble.mesh.position.set(0, .02, -150);
+    idleWorldG.add(idleScribble.mesh);
+    for (let i = 0; i < 5; i++) {
+      const b = new T3.Mesh(crumpledGeo, paperBallMat);
+      b.position.set(-4 + i * 2.1, .20, -148 - (i % 3) * 3.4);
+      b.scale.set(1.1, .75, .95);
+      b.rotation.set(i, i * 1.4, 0);
+      idleWorldG.add(b);
+    }
+    addObj(idleWorldG);
+
+    // D. 第 6 段纸角钢印水印（“初稿：写于我还不知道你叫什么之前。”）
+    const watermarkG = new T3.Group();
+    watermarkG.position.set(3.2, .024, -170);
+    const wmLbl = makeSketchLabel(
+      [['初稿：写于我还不知道你叫什么之前。', .44, .22, '#7b7468'], ['First draft: written before I knew your name.', .76, .15, '#948d80']],
+      4.5, 1.18, { opacity: 0 }
+    );
+    wmLbl.mesh.rotation.x = -Math.PI / 2;
+    watermarkG.add(wmLbl.mesh);
+    for (let i = 0; i < 6; i++) {
+      const c = new T3.Mesh(crumbGeo, eraserCrumbMat);
+      c.position.set(-1.6 + R() * 3.2, .02, -.35 + R() * .7);
+      c.rotation.y = R() * 3;
+      watermarkG.add(c);
+    }
+    watermarkG.visible = false;
+    addObj(watermarkG);
+
+    // 烘培全部铅笔线进单一 InstancedMesh
+    const pencilGeo = trackGeo(new T3.BoxGeometry(1, 1, 1));
+    const pencilInst = new T3.InstancedMesh(pencilGeo, pencilMat, Math.max(1, pencilSegs.length));
+    pencilInst.castShadow = false;
+    pencilInst.receiveShadow = false;
+    pencilInst.frustumCulled = false;
+    const upY = new V3(0, 1, 0);
+    const dirV = new V3();
+    let pencilDissolve = 1; // 1 = 全显, 0 = 室内草稿线消融完
+    const writePencilInstances = (boilStep = 0) => {
+      for (let i = 0; i < pencilSegs.length; i++) {
+        const s = pencilSegs[i];
+        const sc = s.group === 1 ? pencilDissolve : 1;
+        if (sc <= .002) {
+          _p4.set(0, -900, 0);
+          _s4.set(.001, .001, .001);
+          _m4.compose(_p4, _q4, _s4);
+          pencilInst.setMatrixAt(i, _m4);
+          continue;
+        }
+        dirV.set(s.dx, s.dy, s.dz);
+        _q4.setFromUnitVectors(upY, dirV);
+        // 8Hz 手绘铅笔微微抖（室内线幅度 ±3mm，远景线保持沉稳）
+        const j = s.group === 1 ? .0032 : 0;
+        const jx = j ? Math.sin(boilStep * 1.9 + s.ph * 3.1) * j : 0;
+        const jy = j ? Math.cos(boilStep * 2.3 + s.ph * 2.7) * j : 0;
+        const jw = j ? (1 + Math.sin(boilStep * 3.1 + s.ph) * .08) : 1;
+        _p4.set(s.mx + jx, s.my + jy, s.mz);
+        _s4.set(s.w * sc * jw, s.len * sc, s.w * sc * jw);
+        _m4.compose(_p4, _q4, _s4);
+        pencilInst.setMatrixAt(i, _m4);
+      }
+      pencilInst.instanceMatrix.needsUpdate = true;
+    };
+    for (let i = 0; i < pencilSegs.length; i++) {
+      pencilInst.setColorAt(i, pencilSegs[i].col);
+    }
+    if (pencilInst.instanceColor) pencilInst.instanceColor.needsUpdate = true;
+    writePencilInstances(0);
+    addObj(pencilInst);
+
+    // ---- 5. 串行旁白队列与“绝不超过 8 秒无人说话”导演
+    let alive = true, cleaned = false;
+    const said = Object.create(null);
+    const talkQ = [];
+    let lastSpeechEndT = G.T;
+    let silentHoldUntil = -1;
+    let talkBusyLocal = false;
+
+    const qTalk = (id, gap = .28, allowRepeat = false) => {
+      if (!alive) return;
+      if (!allowRepeat && said[id]) return;
+      ensureLines();
+      const tb = (X && X.L) || (typeof window !== 'undefined' && window.LINES);
+      if (!tb || !tb[id]) return;
+      said[id] = 1;
+      G.once = G.once || {};
+      G.once[id] = 1;
+      talkQ.push([id, gap]);
+    };
+
+    run(function* () {
+      while (alive && G.stage === 'end_b' && X.W === myW) {
+        if (!talkQ.length || busy() || G.T < silentHoldUntil) {
+          yield 0;
+          continue;
+        }
+        const [id, gap] = talkQ.shift();
+        talkBusyLocal = true;
+        if (typeof K.talk === 'function') {
+          const ret = K.talk(id);
+          if (ret && typeof ret.next === 'function') yield* ret;
+          else while (alive && G.stage === 'end_b' && X.W === myW && busy()) yield 0;
+        } else if (typeof say === 'function') {
+          yield* say(id, gap);
+        }
+        lastSpeechEndT = G.T;
+        talkBusyLocal = false;
+      }
+    });
+
+    // ---- 6. 交互状态与触控/点击适配
+    let choice = 'none'; // 'none' | 'obey' | 'no' | 'idle'
+    let choiceAtT = -1;
+    let curSeg = 1;
+    let segStartT = G.T;
+    let pushPencilProg = 0;
+    let pushEraserProg = 0;
+    let nameStandProg = 0;
+    let pencilToppled = false;
+    let eraseDone = false;
+    let mirrorBarsCleared = false;
+    let ballsKicked = 0;
+    let secretRevealed = false;
+    let obeyDoorOpened = false;
+    let ch42Triggered = false;
+    let seg6SilenceDone = false;
+    let seg6FinalStarted = false;
+    let seg6FreeWalkStart = -1;
+    let lastFootPos = me.p.clone();
+    const footprints = [];
+
+    const triggerNo = why => {
+      if (choice !== 'none') return;
+      choice = 'no';
+      choiceAtT = G.T;
+      G.end.choice = 'no';
+      if (why === 'pencil' && !pencilToppled) {
+        pencilToppled = true;
+        FX.slam && FX.slam(.9);
+        me.shake = .14;
+        tween(.68, k => {
+          pencilPivot.rotation.z = bounceEase(k) * 1.54;
+          pencilRoot.position.x = lerp(PENCIL_X, PENCIL_X - .95, ease(k));
+        });
+      }
+      if (!eraseDone) {
+        eraseDone = true;
+        tween(.85, k => {
+          draftInkBoard.mat.opacity = lerp(.92, 0, k);
+          nameLbl.mat.opacity = lerp(1, 0, k);
+          glowSquareMat.opacity = lerp(.34, 0, k);
+        });
+      }
+      blankWorldG.visible = true;
+      for (const bm of deskBorderMeshes) {
+        tween(1.4, k => { bm.scale.setScalar(Math.max(.001, 1 - k)); }, ease, () => { bm.visible = false; });
+      }
+      tween(1.9, k => {
+        pencilDissolve = Math.max(0, 1 - ease(k));
+        writePencilInstances(0);
+      });
+      hush();
+      talkQ.length = 0;
+      qTalk('eb10', .25);
+      qTalk('eb11', .30);
+      qTalk('eb11b', .25);
+      qTalk('eb12', .25);
+      qTalk('eb12b', .25);
+      qTalk('eb13', .25);
+    };
+
+    const triggerObey = () => {
+      if (choice !== 'none') return;
+      choice = 'obey';
+      choiceAtT = G.T;
+      G.end.choice = 'obey';
+      FX.ding && FX.ding();
+      obeyWorldG.visible = true;
+      obeyWorldG.scale.y = .02;
+      tween(1.1, k => { obeyWorldG.scale.y = Math.max(.02, ease(k)); });
+      hush();
+      talkQ.length = 0;
+      qTalk('eb16', .30);
+      qTalk('eb16b', .35);
+      qTalk('eb16c', .35);
+    };
+
+    const triggerIdle = () => {
+      if (choice !== 'none') return;
+      choice = 'idle';
+      choiceAtT = G.T;
+      G.end.choice = 'idle';
+      FX.bump && FX.bump();
+      tone(155, .28, .14, 'sawtooth', 85);
+      idleWorldG.visible = true;
+      // 铅笔从中断成两截掉在纸上
+      tween(.62, k => {
+        const e = bounceEase(k);
+        pencilPivot.rotation.z = -.52 * e;
+        pencilUpper.rotation.z = -1.65 * e;
+        pencilUpper.position.set(.85 * ease(k), lerp(1.62, .22, ease(k)), .35 * ease(k));
+      });
+      hush();
+      talkQ.length = 0;
+      qTalk('eb19', .35);
+      qTalk('eb19b', .40);
+    };
+
+    regHit(pencilHitProxy, 6.0, () => {
+      if (choice === 'none' && me.p.z < -111) triggerNo('pencil');
+    });
+    regHit(erWhite, 6.0, () => {
+      if (choice === 'none' && me.p.z < -111) {
+        tween(.55, k => {
+          eraserG.position.x = lerp(ERASER_X, 0, ease(k));
+          eraserG.position.z = lerp(ERASER_Z, -118.8, ease(k));
+        });
+        triggerNo('eraser');
+      }
+    });
+    regHit(nameLbl.mesh, 5.5, () => {
+      if (choice === 'none' && me.p.z < -111) triggerObey();
+    });
+
+    // 移动端“点一下就是互动”：支持 3D 射线 + 宽容屏幕投影拾取
+    const ray = new T3.Raycaster();
+    const ndc = new V2();
+    const projV = new V3();
+    const touchInfo = Object.create(null);
+
+    const screenDistPx = (worldPos, clientX, clientY, rect) => {
+      projV.copy(worldPos).project(X.cam);
+      if (projV.z > 1) return 1e9;
+      const sx = rect.left + (projV.x * .5 + .5) * rect.width;
+      const sy = rect.top + (-projV.y * .5 + .5) * rect.height;
+      return Math.hypot(clientX - sx, clientY - sy);
+    };
+
+    const tryTapAt = (clientX, clientY) => {
+      if (!X.cv || !X.cam) return false;
+      const rect = X.cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, X.cam);
+
+      // 1) 第 2 段废纸团
+      if (curSeg === 2 || me.p.z < -38 && me.p.z > -66) {
+        const ballMeshes = paperBalls.map(p => p.ball);
+        const hitBalls = ray.intersectObjects(ballMeshes, false);
+        let picked = null;
+        if (hitBalls.length && hitBalls[0].distance < 8.0) {
+          picked = paperBalls.find(p => p.ball === hitBalls[0].object);
+        } else {
+          let bestPx = 56;
+          for (const pb of paperBalls) {
+            if (Math.hypot(pb.x - me.p.x, pb.z - me.p.z) > 7.5) continue;
+            const dpx = screenDistPx(_p4.set(pb.x, pb.y + .1, pb.z), clientX, clientY, rect);
+            if (dpx < bestPx) { bestPx = dpx; picked = pb; }
+          }
+        }
+        if (picked) {
+          if (!picked.opened) ballsKicked++;
+          picked.open((R() - .5) * 1.4, -1.6);
+          if (picked.hiddenNote && !secretRevealed) { secretRevealed = true; qTalk('eb5', .3); }
+          return true;
+        }
+      }
+
+      // 2) 第 4 段铅笔 / 橡皮 / 名字格
+      if (choice === 'none' && me.p.z < -108) {
+        if (ray.intersectObject(pencilHitProxy, false).length ||
+            (Math.hypot(PENCIL_X - me.p.x, PENCIL_Z - me.p.z) < 7.5 && screenDistPx(_p4.set(PENCIL_X, DESK_Y + 1.4, PENCIL_Z), clientX, clientY, rect) < 62)) {
+          triggerNo('pencil');
+          return true;
+        }
+        if (ray.intersectObject(erWhite, false).length ||
+            (Math.hypot(ERASER_X - me.p.x, ERASER_Z - me.p.z) < 7.5 && screenDistPx(_p4.set(ERASER_X, DESK_Y + .4, ERASER_Z), clientX, clientY, rect) < 62)) {
+          tween(.55, k => {
+            eraserG.position.x = lerp(ERASER_X, 0, ease(k));
+            eraserG.position.z = lerp(ERASER_Z, -118.8, ease(k));
+          });
+          triggerNo('eraser');
+          return true;
+        }
+        if (ray.intersectObject(nameLbl.mesh, false).length ||
+            (Math.hypot(NAME_X - me.p.x, NAME_Z - me.p.z) < 6.5 && screenDistPx(_p4.set(NAME_X, DESK_Y + .1, NAME_Z), clientX, clientY, rect) < 58)) {
+          triggerObey();
+          return true;
+        }
+      }
+
+      // 3) 顺从路线的尽头红门
+      if (choice === 'obey' && !obeyDoorOpened && obeyDoor && ray.intersectObject(obeyDoor, true).length) {
+        obeyDoorOpened = true;
+        if (obeyDoor.open) obeyDoor.open(1.85, 1.0);
+        return true;
+      }
+
+      // 4) 第 5–6 段空白纸面推倒的大铅笔
+      if (choice === 'no' && blankWorldG.visible && Math.hypot(fpState.x - me.p.x, fpState.z - me.p.z) < 6.0) {
+        if (screenDistPx(_p4.set(fpState.x, .35, fpState.z), clientX, clientY, rect) < 56) {
+          fpState.vx += (fpState.x - me.p.x) * 1.4;
+          fpState.vz += (fpState.z - me.p.z) * 1.4;
+          FX.tick && FX.tick();
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const guardStage = () => {
+      if (!alive || G.stage !== 'end_b' || X.W !== myW) {
+        cleanup();
+        return false;
+      }
+      return true;
+    };
+
+    const onTouchStart = e => {
+      if (!guardStage()) return;
+      if (e.target && e.target.closest && e.target.closest('#ui')) return;
+      for (const t of e.changedTouches) {
+        touchInfo[t.identifier] = { x: t.clientX, y: t.clientY, t: performance.now() };
+      }
+    };
+    const onTouchEnd = e => {
+      if (!guardStage()) return;
+      if (e.target && e.target.closest && e.target.closest('#ui')) return;
+      for (const t of e.changedTouches) {
+        const q = touchInfo[t.identifier];
+        delete touchInfo[t.identifier];
+        if (!q) continue;
+        if (performance.now() - q.t < 260 && Math.hypot(t.clientX - q.x, t.clientY - q.y) < 16) {
+          if (tryTapAt(t.clientX, t.clientY)) {
+            if (e.cancelable) e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }
+      }
+    };
+    const onWindowKey = () => { guardStage(); };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('touchstart', onTouchStart, true);
+      window.addEventListener('touchend', onTouchEnd, true);
+      window.addEventListener('touchcancel', onTouchEnd, true);
+      window.addEventListener('keydown', onWindowKey, true);
+    }
+
+    // ---- 7. 高度函数与碰撞边界（绝不卡死）
+    setFloor((x, z) => {
+      if (z <= -63.6 && z >= -88.2) {
+        for (const pb of punctBlocks) {
+          if (Math.abs(x - pb.x) < pb.hw + .36 && Math.abs(z - pb.z) < pb.hd + .36) {
+            return pb.y + .22;
+          }
+        }
+        return carry3 ? .18 : -8.2;
+      }
+      if (z < -112.4 && z > -136.9) return DESK_Y;
+      if (choice === 'no' && blankWorldG.visible && Math.abs(x - erSlide.x) < .82 && Math.abs(z - erSlide.z) < 1.15) {
+        return .52;
+      }
+      return 0;
+    });
+
+    setClamp(p => {
+      const r = .34;
+      p.z = Math.min(p.z, [3.6, 3.6, -40, -61, -110, -134, -134][curSeg]); // no strolling back to page one
+      if (p.z > -42.2) {
+        p.x = clamp(p.x, -4.45 + r, 4.45 - r);
+        if (!seg1Open && p.z < SEG1_GATE_Z + .45) p.z = SEG1_GATE_Z + .45;
+        p.z = clamp(p.z, -195, 3.6);
+      } else if (p.z > -62.8) {
+        p.x = clamp(p.x, -6.3 + r, 6.3 - r);
+        if (p.z < MIRROR_Z + .45 && (!mirrorBarsCleared || Math.abs(p.x) > 1.45)) {
+          p.z = MIRROR_Z + .45;
+        }
+      } else if (p.z > -88.6) {
+        p.x = clamp(p.x, -5.4, 5.4);
+      } else if (p.z > -112.6) {
+        p.x = clamp(p.x, -7.6 + r, 7.6 - r);
+        if (curSeg === 3 && G.T - segStartT < 38) p.z = Math.max(p.z, -111.4);
+      } else if (p.z > -136.9) {
+        p.x = clamp(p.x, -8.5 + r, 8.5 - r);
+        if (choice === 'none' && p.z < -136.0) p.z = -136.0;
+      } else if (choice === 'obey') {
+        p.x = clamp(p.x, p.z < -169 ? -3.7 : -5.1, p.z < -169 ? 3.7 : 5.1);
+        const inDoor = obeyDoorOpened && Math.abs(p.x) < .68;
+        if (!inDoor && p.z > -169.3 && p.z < -168.4) p.z = -168.4;
+        p.z = Math.max(p.z, -183.5);
+      } else if (choice === 'idle') {
+        p.x = clamp(p.x, -13.5, 13.5);
+        p.z = Math.max(p.z, -168);
+      } else {
+        p.x = clamp(p.x, -42, 42);
+        p.z = Math.max(p.z, -198);
+      }
+      return null;
+    });
+
+    // ---- 8. 脚印与外部清场安全自拆
+    const footGeo = trackGeo(new T3.BoxGeometry(.16, .008, .32));
+    const footMat = trackMat(new T3.MeshBasicMaterial({ color: 0x3b3730, transparent: true, opacity: .34, depthWrite: false }));
+    const addFootprint = (x, z, yaw) => {
+      const m = new T3.Mesh(footGeo, footMat);
+      m.position.set(x, .016, z);
+      m.rotation.y = yaw;
+      addObj(m);
+      footprints.push(m);
+      if (footprints.length > 48) {
+        const old = footprints.shift();
+        if (old && old.parent) old.parent.remove(old);
+      }
+    };
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      alive = false;
+      talkQ.length = 0;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('touchstart', onTouchStart, true);
+        window.removeEventListener('touchend', onTouchEnd, true);
+        window.removeEventListener('touchcancel', onTouchEnd, true);
+        window.removeEventListener('keydown', onWindowKey, true);
+      }
+      const stillOwnsWorld = (G.stage === 'end_b' && X.W === myW);
+      if (stillOwnsWorld) {
+        for (const h of ownHits) unhit(h.o);
+        setLens(null);
+        setClamp(null);
+        setFloor(() => 0);
+        G.tick = null;
+        me.g = 15;
+        me.jv = 4.6;
+        me.eye = 1.62;
+        me.roll = 0;
+        me.look = null;
+        hum(.05);
+      }
+      ownHits.length = 0;
+      for (let i = ownObjs.length - 1; i >= 0; i--) {
+        const it = ownObjs[i];
+        if (it.o && it.o.parent) it.o.parent.remove(it.o);
+      }
+      ownObjs.length = 0;
+      for (let i = 0; i < ownGeos.length; i++) {
+        try { ownGeos[i].dispose(); } catch (e) {}
+      }
+      ownGeos.length = 0;
+      for (let i = 0; i < ownMats.length; i++) {
+        try { ownMats[i].dispose(); } catch (e) {}
+      }
+      ownMats.length = 0;
+      for (let i = 0; i < ownTexs.length; i++) {
+        try { ownTexs[i].dispose(); } catch (e) {}
+      }
+      ownTexs.length = 0;
+    };
+
+    try {
+      fade(0, .85, '#f6f2e8');
+      yield .55;
+      me.on = true;
+      qTalk('eb1', .3);
+
+      let hauled = false; // too long in one place: he is carried on, whichever way he pushes, then let go
+      const haul = (on, dt, x = 0) => {
+        if (on !== hauled) { hauled = on; me.on = !on; }
+        if (!on) return;
+        me.v.x = me.v.z = 0;
+        me.p.z -= 9 * dt;
+        me.p.x += clamp(x - me.p.x, -7 * dt, 7 * dt);
+      };
+      let prevT = G.T;
+      let stillTimer = 0;
+      let seg4IdleT = 0;
+      let seg4NearTipSaid = false;
+      let secretKicked = false;
+      let eb2Said = false, eb3Said = false, eb4Said = false, eb6Said = false, eb7Said = false, eb8Said = false;
+      let seg3Falls = 0;
+      let boilAcc = 0, boilStep = 0;
+
+      const fillerBySeg = {
+        1: ['eb1b', 'eb1c', 'eb2b', 'eb2c', 'eb21'],
+        2: ['eb3b', 'eb3c', 'eb4b', 'eb4c', 'eb5b'],
+        3: ['eb6b', 'eb6c', 'eb7b', 'eb7c', 'eb22', 'eb23', 'eb24'],
+        4: ['eb8b', 'eb25', 'eb9b', 'eb26', 'eb27', 'eb28'],
+        5: {
+          no: ['eb11c', 'eb12c'],
+          obey: ['eb16b', 'eb16c', 'eb31'],
+          idle: ['eb18b', 'eb29', 'eb30', 'eb19b']
+        },
+        6: {
+          no: ['eb14b', 'eb15b', 'eb15c', 'eb20b', 'eb32'],
+          obey: ['eb17b', 'eb20b', 'eb32'],
+          idle: ['eb20b', 'eb32']
+        }
+      };
+
+      // ---- 9. 主循环（6 段递进，总长 4–5.5 分钟，全分支绝不卡死、不超 8 秒静默）
+      while (alive && G.stage === 'end_b' && X.W === myW) {
+        yield 0;
+        const dt = Math.min(.05, Math.max(0, G.T - prevT));
+        prevT = G.T;
+        if (dt <= 0) continue;
+
+        const elapsed = G.T - t0;
+        G.end.t = +elapsed.toFixed(2);
+        if (busy()) lastSpeechEndT = G.T;
+
+        const hSp = Math.hypot(me.v.x, me.v.z);
+        const inSeg = G.T - segStartT;
+        haul((curSeg === 1 && seg1Open && inSeg > 40 && me.p.z > -42.2) || (curSeg === 2 && mirrorBarsCleared && inSeg > 32 && me.p.z > -63.4)
+          || (curSeg === 3 && inSeg > 40 && me.p.z > -113) || (curSeg === 4 && choice !== 'none' && choiceAtT > 0 && G.T - choiceAtT > 28 && me.p.z > -138), dt, choice === 'idle' ? 3.2 : 0);
+        const moving = hSp > .25 || Math.abs(me.v.y) > .4;
+        stillTimer = moving ? 0 : stillTimer + dt;
+
+        // 8Hz 手绘铅笔线微微抖动（60fps 零压力）
+        if (pencilDissolve > .02 && curSeg <= 4) {
+          boilAcc += dt;
+          if (boilAcc >= .125) {
+            boilAcc = 0;
+            boilStep++;
+            writePencilInstances(boilStep);
+          }
+        }
+
+        // 随段落平滑过渡灯光与天空色温（只改宿主唯一太阳光与天空雾）
+        if (curSeg === 1) { skyTarget.setHex(0xf4efe2); sunDirTarget.set(-.36, 1, .32).normalize(); }
+        else if (curSeg === 2) { skyTarget.setHex(0xf2eadc); sunDirTarget.set(-.22, 1, .28).normalize(); }
+        else if (curSeg === 3) { skyTarget.setHex(0xeef2f0); sunDirTarget.set(.18, 1, .24).normalize(); }
+        else if (curSeg === 4) { skyTarget.setHex(0xf5ede0); sunDirTarget.set(-.12, 1, .36).normalize(); }
+        else if (choice === 'no') { skyTarget.setHex(0xfbf9f2); sunDirTarget.set(-.55, .72, .42).normalize(); }
+        else if (choice === 'obey') { skyTarget.setHex(0xe4ded2); sunDirTarget.set(.10, 1, .16).normalize(); }
+        else { skyTarget.setHex(0xeee8db); sunDirTarget.set(-.25, .92, .30).normalize(); }
+
+        skyCol.lerp(skyTarget, Math.min(1, dt * 1.4));
+        sunDirCur.lerp(sunDirTarget, Math.min(1, dt * 1.2)).normalize();
+        setSky(skyCol, curSeg >= 5 && choice === 'no' ? 36 : 24, curSeg >= 5 && choice === 'no' ? 190 : 155);
+        setSun(sunDirCur, sunInt);
+
+        // 段落单向推进判定（正常游玩与挂机全长稳落在 4–5.5 分钟，不改动物体坐标）
+        let targetSeg = curSeg;
+        if (me.p.z < -41.6 && curSeg < 2) targetSeg = 2;
+        if (me.p.z < -62.8 && curSeg < 3) targetSeg = 3;
+        if (me.p.z < -112.2 && curSeg < 4) targetSeg = 4;
+        if (curSeg === 4 && choice !== 'none') {
+          const sinceChoice = choiceAtT > 0 ? G.T - choiceAtT : 0;
+          if ((me.p.z < -136.6 && sinceChoice > 34) || sinceChoice > 42) {
+            targetSeg = 5;
+          }
+        }
+        if (curSeg === 5) {
+          const s5Age = G.T - segStartT;
+          if (choice === 'no' && said.eb13 && !busy() && !talkQ.length && ((me.p.z < -158 && s5Age > 20) || s5Age > 28)) targetSeg = 6;
+          else if (choice === 'obey' && ((ch42Triggered && !busy() && !talkBusyLocal && !talkQ.length && G.T - lastSpeechEndT > 2.5) || (s5Age > 36 && !busy() && !talkQ.length))) targetSeg = 6;
+          else if (choice === 'idle' && s5Age > 9 && !busy() && !talkQ.length) targetSeg = 6;
+        }
+        if (targetSeg !== curSeg) {
+          curSeg = targetSeg;
+          segStartT = G.T;
+          G.end.seg = curSeg;
+        }
+
+        // ---- 第 1 段：铅笔虚线连成实线、蹭墙轻颤掉橡皮屑
+        if (curSeg === 1) {
+          for (const dtile of dashTiles) {
+            if (!dtile.inked && Math.abs(me.p.z - dtile.z) < 1.35) {
+              dtile.inked = true;
+              noise(2400, .08, .05, 'bandpass', 3600);
+            }
+            if (dtile.inked && dtile.fill < 1) {
+              dtile.fill = Math.min(1, dtile.fill + dt * 2.8);
+              dtile.mat.opacity = lerp(.28, .88, dtile.fill);
+              for (const b of dtile.bars) b.scale.z = lerp(1, 1.38, dtile.fill);
+            }
+          }
+          if (!eb2Said && (me.p.z < -10.0 || G.T - segStartT > 13)) { eb2Said = true; qTalk('eb2', .3); }
+
+          for (const wp of wallPanels) {
+            if (Math.abs(me.p.z - wp.z) < wp.halfD && Math.abs(me.p.x - wp.x) < .84 && G.T - wp.lastHit > .85) {
+              wp.lastHit = G.T;
+              wp.shakeT = .55;
+              FX.tick && FX.tick();
+              spawnCrumbs(wp.x, 1.3 + R() * 1.1, me.p.z, -wp.side, 6);
+            }
+            if (wp.shakeT > 0) {
+              wp.shakeT = Math.max(0, wp.shakeT - dt);
+              wp.g.rotation.z = Math.sin(G.T * 42) * .048 * (wp.shakeT / .55);
+            } else {
+              wp.g.rotation.z = Math.sin(G.T * 1.2 + wp.z) * .004;
+            }
+          }
+          signCorridor1.mesh.position.y = 4.15 + Math.sin(G.T * 1.1) * .12;
+          signCorridor2.mesh.position.y = 4.65 + Math.cos(G.T * .9) * .14;
+
+          if (!seg1Open && eb2Said && G.T - segStartT > 30) {
+            seg1Open = true;
+            FX.pop && FX.pop();
+            for (let i = 0; i < seg1Curtain.length; i++) {
+              const sc = seg1Curtain[i];
+              tween(.55 + i * .08, k => { sc.m.scale.x = Math.max(.01, 1 - k); }, ease, () => { sc.m.visible = false; });
+            }
+          }
+          if (seg1Open && stillTimer > 10 && me.p.z > -42.2) {
+            me.p.z -= 2.55 * dt;
+            me.p.x = lerp(me.p.x, 0, dt * 1.5);
+          }
+        }
+
+        // 橡皮灰屑物理
+        for (const cr of crumbs) {
+          if (cr.dead) continue;
+          cr.vy -= 11 * dt;
+          cr.m.position.x += cr.vx * dt;
+          cr.m.position.y += cr.vy * dt;
+          cr.m.position.z += cr.vz * dt;
+          if (cr.m.position.y <= .016) { cr.m.position.y = .016; cr.dead = true; }
+        }
+
+        // ---- 第 2 段：试写角废纸团、私心踢纸条、半画椭圆镜框
+        if (curSeg === 2) {
+          if (!eb3Said) { eb3Said = true; qTalk('eb3', .3); }
+          if (!eb4Said && (me.p.z < -52.5 || G.T - segStartT > 14)) { eb4Said = true; qTalk('eb4', .3); }
+
+          if (!secretKicked && (me.p.z < -54.5 || G.T - segStartT > 20)) {
+            secretKicked = true;
+            FX.tick && FX.tick();
+            secretBall.vx = -.85;
+            secretBall.vz = -3.1;
+            secretBall.vy = 1.15;
+          }
+
+          for (const pb of paperBalls) {
+            pb.vy -= 12 * dt;
+            pb.x += pb.vx * dt; pb.y += pb.vy * dt; pb.z += pb.vz * dt;
+            pb.vx *= Math.exp(-3.5 * dt); pb.vz *= Math.exp(-3.5 * dt);
+            if (pb.y < .19) { pb.y = .19; pb.vy = 0; }
+            pb.g.position.set(pb.x, pb.y, pb.z);
+
+            const dx = pb.x - me.p.x, dz = pb.z - me.p.z, d = Math.hypot(dx, dz);
+            if (d < .68 && G.T - pb.kickT > .4) {
+              if (!pb.opened) ballsKicked++;
+              const nx = d > .01 ? dx / d : 0, nz = d > .01 ? dz / d : -1;
+              pb.open(nx * 2.4, nz * 2.4);
+              if (pb.hiddenNote && !secretRevealed) {
+                secretRevealed = true;
+                qTalk('eb5', .3);
+              }
+            }
+            if (pb.opened && pb.openT < 1) {
+              pb.openT = Math.min(1, pb.openT + dt * 4.5);
+              pb.card.scale.setScalar(backEase(pb.openT));
+            }
+            if (pb.opened) {
+              pb.card.lookAt(me.p.x, pb.card.getWorldPosition(_p4).y, me.p.z);
+            }
+          }
+
+          if (!secretRevealed && G.T - segStartT > 34) {
+            secretRevealed = true;
+            secretBall.open(.6, .9);
+            qTalk('eb5', .3);
+          }
+
+          if (!mirrorBarsCleared && ((G.T - segStartT > 45 && (ballsKicked >= 3 || secretRevealed)) || G.T - segStartT > 50)) {
+            mirrorBarsCleared = true;
+            FX.pop && FX.pop();
+            for (const mb of mirrorSketchBars) {
+              tween(.7, k => {
+                mb.m.position.x = mb.x0 + (mb.x0 >= 0 ? 1 : -1) * 2.2 * ease(k);
+                mb.m.scale.x = Math.max(.02, 1 - k);
+              }, ease, () => { mb.m.visible = false; });
+            }
+          }
+
+          if (mirrorBarsCleared && stillTimer > 10 && me.p.z > -63.4) {
+            me.p.z -= 2.35 * dt;
+            me.p.x = lerp(me.p.x, 0, dt * 1.8);
+          }
+        }
+
+        // ---- 第 3 段：巨大标点浮桥 + 方格纸海透墨
+        if (curSeg === 3) {
+          if (!eb6Said && (me.p.z < -63.2 || G.T - segStartT > 1.5)) { eb6Said = true; qTalk('eb6', .3); }
+          for (const pb of punctBlocks) {
+            const onThis = Math.abs(me.p.x - pb.x) < pb.hw + .28 && Math.abs(me.p.z - pb.z) < pb.hd + .28 && Math.abs(me.p.y - (pb.y + .22)) < .34;
+            const wantY = pb.y0 + Math.sin(G.T * 1.6 + pb.ph) * .06 - (onThis ? .18 : 0);
+            pb.vy += (wantY - pb.y) * 26 * dt;
+            pb.vy *= Math.exp(-5.2 * dt);
+            pb.y += pb.vy * dt;
+            pb.g.position.y = pb.y;
+            if (onThis && !pb.stepped) {
+              pb.stepped = true;
+              FX.tick && FX.tick();
+            }
+          }
+          // 失足防卡死：温软上升气流托回浮桥，连摔几次则前送一格
+          if (me.p.y < -1.1) {
+            seg3Falls++;
+            let bestIdx = 0, bd = 1e9;
+            for (let i = 0; i < punctBlocks.length; i++) {
+              const pb = punctBlocks[i];
+              const d = Math.hypot(pb.x - me.p.x, pb.z - me.p.z);
+              if (d < bd) { bd = d; bestIdx = i; }
+            }
+            if (seg3Falls >= 3) {
+              if (bestIdx < punctBlocks.length - 1) {
+                const nxt = punctBlocks[bestIdx + 1];
+                me.p.set(nxt.x, nxt.y + .62, nxt.z);
+              } else {
+                const lastPb = punctBlocks[punctBlocks.length - 1];
+                me.p.set(0, .5, lastPb.z - 4.2);
+              }
+            } else {
+              const best = punctBlocks[bestIdx];
+              me.p.set(best.x, best.y + .62, best.z);
+            }
+            me.v.set(0, 1.8, 0);
+            FX.rise && FX.rise();
+          }
+
+          for (const ic of inkCells) {
+            if (!ic.lit && Math.hypot(me.p.x - ic.x, me.p.z - ic.z) < 2.3) {
+              ic.lit = true;
+              noise(1900, .14, .06, 'bandpass', 2800);
+              if (!eb7Said) { eb7Said = true; qTalk('eb7', .3); }
+            }
+            if (ic.lit && ic.alpha < 1) {
+              ic.alpha = Math.min(1, ic.alpha + dt * 1.6);
+              ic.padMat.opacity = lerp(.10, .28, ic.alpha);
+              ic.lblMat.opacity = ic.alpha;
+            }
+          }
+          if (!eb7Said && G.T - segStartT > 24) { eb7Said = true; qTalk('eb7', .3); }
+
+          // 挂机不动超过 12 秒，纸风自动托起滑过标点裂谷并送往第 4 段稿台
+          const late3 = G.T - segStartT > 40;
+          if (late3) carry3 = true; else if (hSp > 1.2) carry3 = false;
+          else if (stillTimer > 12) carry3 = true;
+          if (carry3 && me.p.z > -113.0) {
+            me.p.z -= 2.4 * dt;
+            me.p.x = lerp(me.p.x, 0, dt * 1.6);
+          }
+        }
+
+        // ---- 第 4 段：未落墨的巨型稿台 & 抉择
+        if (curSeg === 4) {
+          if (hSp > 1.2) carry3 = false;
+          if (carry3 && choice === 'none' && me.p.z > -115.5) me.p.z -= 2.2 * dt;
+          if (choice !== 'none' && stillTimer > 4.5 && me.p.z > -138.0) {
+            // 已经做出选择后如果停在原处不往前走，柔和送往第 5 段分支区域
+            me.p.z -= 2.35 * dt;
+            me.p.x = lerp(me.p.x, choice === 'idle' ? 3.2 : 0, dt * 1.6);
+          }
+        }
+
+        if (curSeg === 4 && choice === 'none') {
+          if (!eb8Said) { eb8Said = true; qTalk('eb8', .3); }
+          glowSquareMat.opacity = .26 + Math.sin(G.T * 3.0) * .10;
+
+          const dPencil = Math.hypot(me.p.x - PENCIL_X, me.p.z - PENCIL_Z);
+          const dEraser = Math.hypot(me.p.x - ERASER_X, me.p.z - ERASER_Z);
+          if (!seg4NearTipSaid && Math.abs(me.p.x) > 1.35 && (dPencil < 3.6 || dEraser < 3.6)) {
+            seg4NearTipSaid = true;
+            talkQ.length = 0;
+            lastSpeechEndT = G.T;
+            qTalk('eb9', .3);
+          }
+
+          // 顺从：站进发光的“莱特”格 1.15 秒
+          const dName = Math.hypot(me.p.x - NAME_X, me.p.z - NAME_Z);
+          if (dName < 1.25) {
+            nameStandProg = Math.min(1, nameStandProg + dt / 1.15);
+            chargeRing.scale.setScalar(.2 + nameStandProg * .85);
+            if (nameStandProg >= 1) triggerObey();
+          } else {
+            nameStandProg = Math.max(0, nameStandProg - dt * 1.5);
+            chargeRing.scale.setScalar(Math.max(.01, nameStandProg));
+          }
+
+          // 说“不”A：走近推倒巨型木头铅笔（带微沉阻力手感，给 eb9 央求留出呼吸）
+          if (dPencil < 1.12 && moving) {
+            pushPencilProg = Math.min(1, pushPencilProg + dt / .95);
+            pencilPivot.rotation.z = pushPencilProg * .32;
+            if (pushPencilProg >= 1) triggerNo('pencil');
+          } else {
+            pushPencilProg = Math.max(0, pushPencilProg - dt * 1.2);
+            if (!pencilToppled) pencilPivot.rotation.z = pushPencilProg * .32;
+          }
+
+          // 说“不”B：推动微斜的大白橡皮擦去“从前有个人”（兼顾初始与滑移位置防脱手）
+          const dErNow = Math.hypot(me.p.x - eraserG.position.x, me.p.z - eraserG.position.z);
+          const dErOrig = Math.hypot(me.p.x - ERASER_X, me.p.z - ERASER_Z);
+          if ((dErNow < 1.55 || dErOrig < 1.55) && moving) {
+            pushEraserProg = Math.min(1, pushEraserProg + dt / .85);
+            eraserG.position.x = lerp(ERASER_X, .35, pushEraserProg);
+            eraserG.position.z = lerp(ERASER_Z, -118.8, pushEraserProg);
+            if (pushEraserProg >= 1) triggerNo('eraser');
+          }
+
+          // 不动手挂机：18 秒焦急自写 -> 35 秒铅笔咔嚓折断（兜底 58 秒哪怕原地打转也不卡死）
+          if (stillTimer > 0 && me.p.z < -113.5) {
+            seg4IdleT += dt;
+            if (seg4IdleT > 18.0 && !said.eb18) qTalk('eb18', .3);
+            if (seg4IdleT > 35.0 && (!(busy() || talkBusyLocal) || seg4IdleT > 44)) triggerIdle(); // lets him finish the sentence
+          } else if (moving && dName > 1.5) {
+            seg4IdleT = Math.max(0, seg4IdleT - dt * .4);
+          }
+          if (choice === 'none' && G.T - segStartT > 44 && !said.eb18) qTalk('eb18', .3);
+          if (choice === 'none' && G.T - segStartT > 58 && (!(busy() || talkBusyLocal) || G.T - segStartT > 67)) triggerIdle();
+        }
+
+        // ---- 第 5 & 6 段动态世界演化
+        if (curSeg >= 5) {
+          if (choice === 'no') {
+            for (let i = 0; i < FLOAT_PUNCT_N; i++) {
+              const q = floatPunctData[i];
+              q.y += q.vy * dt;
+              if (q.y > 12.2) q.y = .6;
+              _p4.set(q.x + Math.sin(G.T * .4 + q.ph) * .35, q.y, q.z);
+              _q4.setFromEuler(_e4.set(G.T * .2 + q.ph, G.T * .15, q.ph));
+              _s4.set(q.sx, q.sy, q.sz);
+              _m4.compose(_p4, _q4, _s4);
+              floatPunctMesh.setMatrixAt(i, _m4);
+            }
+            floatPunctMesh.instanceMatrix.needsUpdate = true;
+
+            // 推推躺平的大铅笔
+            const dFP = Math.hypot(me.p.x - fpState.x, me.p.z - fpState.z);
+            if (dFP < 1.35 && moving) {
+              fpState.vx += (fpState.x - me.p.x) * 2.2 * dt;
+              fpState.vz += (fpState.z - me.p.z) * 2.2 * dt;
+            }
+            fpState.x += fpState.vx * dt;
+            fpState.z += fpState.vz * dt;
+            fpState.vx *= Math.exp(-2.8 * dt);
+            fpState.vz *= Math.exp(-2.8 * dt);
+            fallenPencil.position.set(fpState.x, .24, fpState.z);
+            fallenPencil.rotation.x += Math.hypot(fpState.vx, fpState.vz) * dt * 2.2;
+
+            // 踩上大白橡皮滑行一段
+            const onSlideEr = Math.abs(me.p.x - erSlide.x) < .82 && Math.abs(me.p.z - erSlide.z) < 1.15 && me.p.y > .42 && me.p.y < .78;
+            if (onSlideEr) {
+              if (!erSlide.riding) {
+                erSlide.riding = true;
+                const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+                erSlide.vx = fx * 3.6;
+                erSlide.vz = fz * 3.6;
+                noise(1800, .18, .06, 'bandpass', 900);
+                spawnCrumbs(erSlide.x, .25, erSlide.z, -fx, 4);
+              }
+              me.p.x += erSlide.vx * dt;
+              me.p.z += erSlide.vz * dt;
+            } else {
+              erSlide.riding = false;
+            }
+            erSlide.x += erSlide.vx * dt;
+            erSlide.z += erSlide.vz * dt;
+            erSlide.vx *= Math.exp(-1.5 * dt);
+            erSlide.vz *= Math.exp(-1.5 * dt);
+            slideEraserG.position.set(erSlide.x, .26, erSlide.z);
+
+            // 干净白纸留下零星墨水脚印
+            if (Math.hypot(me.p.x - lastFootPos.x, me.p.z - lastFootPos.z) > .98 && !me.air && !onSlideEr) {
+              lastFootPos.copy(me.p);
+              addFootprint(me.p.x, me.p.z, me.yaw);
+            }
+            if (curSeg === 5 && stillTimer > 12 && me.p.z > -159) {
+              me.p.z -= 1.85 * dt;
+            }
+          }
+
+          if (choice === 'obey') {
+            if (!obeyDoorOpened && me.p.z < -165.0 && Math.abs(me.p.x) < 2.0) {
+              obeyDoorOpened = true;
+              if (obeyDoor.open) obeyDoor.open(1.85, 1.0);
+            }
+            if (obeyDoorOpened && !ch42Triggered && me.p.z < -169.8) {
+              ch42Triggered = true;
+              qTalk('eb17', .35);
+            }
+            // 顺从路线若一直不动，实木走廊温和送向红门，绝不卡死
+            if (curSeg === 5 && stillTimer > 10 && me.p.z > -170.5) {
+              me.p.z -= 2.4 * dt;
+              me.p.x = lerp(me.p.x, 0, dt * 2.5);
+            }
+          }
+
+          if (choice === 'idle') {
+            if (curSeg === 5 && me.p.z > -150) {
+              me.p.z -= 1.65 * dt;
+            }
+          }
+        }
+
+        // ---- 第 6 段收束：说“不”先故意安静 6 秒 -> 角落钢印水印 -> 自由走 20 秒 -> 变白 -> home(0)
+        if (curSeg === 6) {
+          if (choice === 'no' && !seg6SilenceDone) {
+            seg6SilenceDone = true;
+            hush();
+            talkQ.length = 0;
+            hum(.005);
+            silentHoldUntil = G.T + 6.1; // 精准 6 秒故意安静留白（防止补句抢在 eb14 前）
+            run(function* () {
+              yield 5.85;
+              if (!alive || G.stage !== 'end_b' || X.W !== myW) return;
+              hum(.02);
+              lastSpeechEndT = G.T;
+              silentHoldUntil = -1;
+              qTalk('eb14', .35);
+              qTalk('eb15', .40);
+              watermarkG.position.set(clamp(me.p.x + 2.8, -30, 30), .024, clamp(me.p.z - 4.2, -190, -142));
+              watermarkG.visible = true;
+              tween(1.8, k => { wmLbl.mat.opacity = lerp(0, .78, ease(k)); });
+              qTalk('eb20', .40);
+              seg6FinalStarted = true;
+              seg6FreeWalkStart = G.T;
+            });
+          } else if (choice !== 'no' && !seg6FinalStarted) {
+            seg6FinalStarted = true;
+            if (choice === 'obey' && !ch42Triggered) {
+              ch42Triggered = true;
+              qTalk('eb17', .35);
+            }
+            watermarkG.visible = true;
+            watermarkG.position.set(choice === 'obey' ? 2.1 : 3.2, .024, choice === 'obey' ? -177 : -156);
+            tween(1.5, k => { wmLbl.mat.opacity = lerp(0, .75, ease(k)); });
+            qTalk('eb20', .40);
+            seg6FreeWalkStart = G.T;
+          }
+
+          if (seg6FinalStarted && seg6FreeWalkStart > 0 && G.T - seg6FreeWalkStart >= 20.0) {
+            break;
+          }
+        }
+
+        // ---- 严守 8 秒台词保底（每句优先只说一次、不打断主线，严格避开故意安静 6 秒期间）
+        if (G.T >= silentHoldUntil && !busy() && !talkBusyLocal && !talkQ.length && G.T - lastSpeechEndT > 5.2) {
+          const effSeg = (curSeg === 4 && choice !== 'none') ? 5 : curSeg;
+          const pool = (effSeg >= 5 && fillerBySeg[effSeg])
+            ? (fillerBySeg[effSeg][choice] || fillerBySeg[effSeg].no || [])
+            : (fillerBySeg[effSeg] || []);
+          let picked = null;
+          for (let i = 0; i < pool.length; i++) {
+            const cand = pool[i];
+            if (!said[cand]) { picked = cand; break; }
+          }
+          if (picked) {
+            qTalk(picked, .3);
+          } // never the same line twice
+        }
+      }
+
+      if (!alive || G.stage !== 'end_b' || X.W !== myW) return;
+
+      // ---- 10. 慢慢变白，然后 yield* K.home(0)
+      me.on = false;
+      const waitVoiceT = G.T;
+      while (alive && G.stage === 'end_b' && X.W === myW && (busy() || talkQ.length) && G.T - waitVoiceT < 4.5) {
+        yield 0;
+      }
+      yield fade(1, 2.8, '#ffffff');
+      cleanup();
+      yield* home(0);
+    } finally {
+      cleanup();
+    }
+  }
+
+  return { run: play, when: () => true };
+};
+
+/*
+===============================================================================
+三种走法各怎么操作：
+1. 顺从（'obey'，陪他写出来）：
+   - 沿第 1 段铅笔虚线走廊往前走 -> 第 2 段踢开/点开废纸团并穿过半画椭圆镜框 -> 第 3 段踩着
+     7 块立体标点浮桥跨越纸缝、走过透墨方格纸海并迈上第 4 段巨型稿台。
+   - 站进稿台正中央亮着微光的“莱特 (Wright)”墨水格停留约 1.15 秒（或电脑准星左键/按 E、
+     手机直接点一下“莱特”格），地板与墙壁会随墨水长出，沿红毯走进第 5–6 段崭新红门看见
+     “第四十二章”循环与纸角钢印水印，自由漫步 20 秒后慢慢变白回到主走廊。
+2. 说“不”（'no'，把东西还回去，不让他写）：
+   - 全程不出现任何按钮与提示文字。到第 4 段巨型稿台后绕开发光的“莱特”格，任选其一：
+     a) 走去顶住 3.2 米高六棱柱木头铅笔持续推约 0.95 秒（或电脑点击/按 E、手机直接点铅笔）推倒；
+     b) 走去推动微斜的大白橡皮约 0.85 秒（或电脑/手机直接点橡皮）把“从前有个人”擦成纯白。
+   - 四周草稿框线无声消融，进入第 5 段干净无边空地（可推滚倒下的大铅笔、踩上大白橡皮滑行、
+     在白纸上踩出零星墨脚印，伴随 180 枚飘散标点），第 6 段经历 6 秒故意留白与角落水印后
+     自由漫步 20 秒再慢慢变白回到主走廊。
+3. 不动手挂机（'idle'，让他自己涂改断笔）：
+   - 全程放手不动即可（第 1–3 段草稿通道敞开后，滞留超时会有轻柔纸风托送过缝进入下段）；
+   - 到第 4 段稿台站着不动满 18 秒触发焦急自写（eb18），满 35 秒铅笔从中断成两截掉在纸上
+     （eb19），进入半涂半改、仍留半圈边界框线的第 5–6 段收尾，同样自由漫步 20 秒后慢慢变白。
+
+我没把握的地方：
+1. “全长 4 到 6 分钟”与“任何玩法下超过 8 秒没人说话都算错”同时满足的衔接台词：
+   ends2.txt B 部分的原始编号为 eb1–eb20（单条分支实际触发约 15 句，纯朗读总长约 80–95 秒），
+   若完全不补句，在 4–6 分钟里必然出现超过 8 秒的静默。因此在不改动任何外部文件的前提下，
+   在 X.L 兜底表里补充了 eb1b..eb32 这批同声线草稿碎念（严格控制每半句 <=10 词，只在非留白
+   静默达到 5.2 秒时补位）；若项目后续配音文件 VO 只录了 eb1–eb20，这批补充句会走字幕或 TTS。
+2. 8Hz 动态铅笔微颤（Line Boil）在超低端旧手机上的矩阵更新开销：
+   当前 pencilInst 约含 650–850 个实例，每 0.125 秒（8Hz）写一次 instanceMatrix，且在第 5–6 段
+   消融后完全停止更新；在中高端手机和电脑上完全 60 帧，但如果遇到极老的低端移动 GPU，
+   把 boilAcc >= 0.125 调大到 0.18 或仅在 curSeg <= 2 更新会更省电。
+3. 移动端“点一下就是互动”与 game.js 原生触屏跳跃的边界：
+   捕获阶段监听对纸团、铅笔、橡皮、名字格、红门做了 3D 射线 + 约 58px 屏幕投影容错拾取，
+   命中时阻止事件冒泡避免误跳；但若玩家想在第 2/4 段紧贴这些互动体原地起跳且点到其 58px 范围内，
+   会优先触发互动而非起跳，点周围空白纸面即可正常跳跃。
+===============================================================================
+*/
+
+// 结局 C《不准时》（end_c｜味道：好看）
+// 接口：window.PLAY_end_c = K => ({ run: function* () {...}, when: L => true })
+window.PLAY_end_c = K => {
+  const { T3, M, C, box, door, label, tone, FX, me, run, tween, fade, say, busy, hush, G, home, tile, X } = K || {};
+  const V3 = T3 ? T3.Vector3 : null;
+  const V2 = T3 ? T3.Vector2 : null;
+  const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
+  const R = Math.random;
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const sm = (x, a, b) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const ease = x => x * x * (3 - 2 * x);
+
+  // 安全包装 K / X 中可能缺失的可选能力（绝不假定未提供的接口）
+  const safeTile = (mesh, w, d, e = 2) => {
+    if (typeof tile === 'function') return tile(mesh, w, d, e);
+    const u = mesh && mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.uv;
+    if (u) for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * w / e, u.getY(i) * d / e);
+    return mesh;
+  };
+  const safeNoise = (f, dur, vol, type = 'lowpass', f2) => {
+    if (X && typeof X.noise === 'function') X.noise(f, dur, vol, type, f2);
+  };
+  const safeHum = v => {
+    if (X && typeof X.hum === 'function') X.hum(v);
+  };
+  const safeJump = () => {
+    if (X && typeof X.jump === 'function') return !!X.jump();
+    const j = G && G.jump_;
+    if (G) G.jump_ = 0;
+    return !!j;
+  };
+  const mkCanvasTex = (w, h, fn, rep) => {
+    if (X && typeof X.canvasTex === 'function') return X.canvasTex(w, h, fn, rep);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    fn(c.getContext('2d'), w, h);
+    const t = new T3.CanvasTexture(c);
+    t.colorSpace = T3.SRGBColorSpace;
+    if (rep) {
+      t.wrapS = t.wrapT = T3.RepeatWrapping;
+      t.repeat.set(rep[0], rep[1]);
+    }
+    return t;
+  };
+
+  // 台词表（ends2.txt C 部分 ec1..ec20）
+  const EC_LINES = {
+    ec1:  ['Through the roof, and right on schedule.|Almost. Give or take three metres.', '一头撞穿屋顶，倒是挺准时的。|差不离吧，顶多偏了三米远。'],
+    ec2:  ['Mind the odd rattle underfoot.|That\'s just my old clock, still sulking.', '脚底下要是跟着一颤一颤的，别理。|是我那只破节拍器，还在那儿赌气呢。'],
+    ec3:  ['Look down if you dare.|The corridor looks rather small from up here.', '有胆子往下瞟一眼看看。|那条走廊从这儿瞧着，真跟火柴盒似的。'],
+    ec4:  ['Wait, don\'t outrun the ladder!|That white string is a safety rail!', '等等，别跑得比梯子还快！|那根白线是我给你拉的防滑栏杆！'],
+    ec5:  ['Right, a spider\'s web then. Never mind.|Could you slow down slightly?', '行吧，算蜘蛛丝，不提了。|你到底能不能稍微走慢半拍？'],
+    ec6:  ['Even the little moon climbed up here.|Nobody gave it permission to leave the hall.', '连那颗小月球也跟着飘上来了。|我可没准它擅自离开走廊啊。'],
+    ec7:  ['Wait a moment. Let me check the next page.|…Ah.', '慢着，等我翻一翻下一页。|……啊。'],
+    ec8:  ['Strictly speaking, the notes stop at the ceiling.|Nothing to worry about. I brought spare bricks.', '严格说来，我的草稿只写到天花板那儿。|别慌，我随身还带了几块备用砖。'],
+    ec9:  ['Take the warm bridge back down, Wright.|Five seconds, and we finish properly.', '顺着这座暖光桥走回去，莱特。|五秒钟，咱们就能体体面面收尾了。'],
+    ec10: ['Don\'t you step near that black drop!|There isn\'t a single floorboard written there!', '千万别往那道黑窟窿边上凑！|那外头我连半块木板都没写啊！'],
+    ec11: ['You jumped! You actually kicked the bridge loose!|Don\'t expect me to catch you now!', '你真跳了！还一脚把桥给踢散了！|摔下去了可别指望我伸手接你！'],
+    ec12: ['Freezing up there, isn\'t it? Good!|Dreadful forecast tonight. Zero atmosphere.', '上头冷得够呛吧？活该！|今晚天象糟糕透顶，连半点空气都没有。'],
+    ec13: ['I was trying to keep you safe!|Some people simply can\'t bear a tidy finish.', '我还不是怕你摔着才搭的桥！|有些人，就是见不得一个稳当收场。'],
+    ec14: ['…I have no idea what comes next.|None at all. That\'s a first.', '……我是真不知道下文该怎么接了。|半个字也没了。头一回碰上这种事。'],
+    ec15: ['Look at the blue marble hanging over there.|Wait, is my corridor inside that?', '瞧那边挂着的那颗蓝珠子。|等等，我那条走廊就在那里面头吗？'],
+    ec16: ['What\'s over the ridge, then?|Walk on, I\'ll take notes from behind.', '那道山脊后头还有什么东西？|你往前走吧，我在后头跟着记笔记。'],
+    ec17: ['Good boy. Straight onto the nice dry bridge.|Nothing beats a punctual ending.', '真听话，一步踩上干爽体面的桥了。|天底下什么都比不过准时收工。'],
+    ec18: ['Standing still on a cloud? Very poetic.|Mind the breeze doesn\'t blow you off.', '站在云端一动不动？倒挺有诗意。|留神别让这股高空风给吹歪了。'],
+    ec19: ['Well, the wind settled it for both of us.|At least my bridge is still standing there.', '行，这阵风替咱俩一块拿了主意。|好在我那座桥还好好立在半空呢。'],
+    ec20: ['There\'s a green signpost stuck in that crater.|Half buried. Says “North to…” and stops.', '前面那个坑里斜插着块绿路牌。|埋了一半，只露着“此路向北，直通……”'],
+
+    // 《不准时》专属补句（按六段与三路走法情绪贴合，绝不借用他处旧句）
+    ec1b: ['That hole in the roof is a skylight now.|Never mind those bare lamp frames sticking out.', '屋顶撞开那道口子，正好当个天窗。|两边露出来的灯箱铁架，别管它。'],
+    ec2b: ['Mind the gap between those white roof slabs.|Those tilted wood signs are meant to lean.', '两块白屋脊中间空着道缝，留神脚下。|前头那两块旧木牌本来就是斜着摆的。'],
+    ec2c: ['Not a bad sunset past the clouds, eh?|I painted that orange glow there myself.', '云海外头这片黄昏落日还不赖吧？|那圈橘黄光晕，是我特意画在那儿的。'],
+    ec3b: ['That floating desk always had its chair underneath.|Good timber too, holds your boots just fine.', '那张浮着的桌子本来就把椅子倒挂在底下的。|木板结实着呢，踩上去一点不晃。'],
+    ec4b: ['Wait, those three gold stars are slipping away!|My voice barely clears the lower clouds now.', '等等，残墙上那三颗金星快溜走了！|我这嗓子喊穿底下那层云都费劲。'],
+    ec5b: ['Look down through that cloud gap, that red dot.|That tiny speck is my whole front door.', '顺着云洞往下瞧那粒小红点。|那么一丁点儿，就是我整扇红门啊。'],
+    ec6b: ['Half my brass clock rod is stuck in marble.|It never had business flying above the clouds.', '我半截铜摆杆还斜插在这白台上呢。|它本来压根不该飞到云层上头来。'],
+    ec6c: ['Those red apples are orbiting the little moon.|Nobody invited them up to this terrace.', '那些红苹果居然绕着小月球打转。|谁请它们一块飘上这座白台的。'],
+    ec7b: ['Hold on, those silver steps just lit up!|Stop kicking things, let me check my notes.', '慢着，前头那排银台阶怎么自己亮了！|别乱踢东西，让我先翻翻笔记。'],
+    ec7c: ["Don't walk past the white ledge yet!|My notebook feels awfully thin at the back.", '先别迈过那道白台边去！|我手里这本稿子翻到后头，薄得吓人。'],
+    ec9b: ["Look how warm those spare bricks glow, Wright.|One short slide and you're back indoors.", '莱特，你看这排备用砖照得多暖和。|顺着滑下去，眨眼就回屋里了。'],
+    ec10b: ["Leave that little moon holding the bridge down.|There's only black drop past your toes.", '压住桥头那颗小月球，千万别碰。|你鞋尖前头可全是黑窟窿。'],
+    ec12b: ['Look at my bricks drifting into the dark!|Not a single plank left to walk back!', '瞧我那些砖块全飘进黑太空里了！|连块能走回去的木板都没剩！'],
+    ec15b: ['Look how high your boots bounce in that dust.|And the blue earth keeps turning right there.', '瞧你靴子在这月灰里一蹦多高。|远处那颗蓝地球还在那儿慢悠悠转着。'],
+    ec15c: ['My broken bricks turned into tiny silver specks.|Never guessed a broken bridge would look nice.', '摔散的砖头飘远了倒像一串银星点。|真没想到桥塌了还能这么好看。'],
+    ec16b: ["Give that red apple a kick across the dust.|It'll drift halfway across the crater.", '把脚边那颗红苹果往灰里踢一脚吧。|它顺着大坑能飘出去老远。'],
+    ec17b: ['Thick curtains drawn, warm lamp over the table.|Not a stray star can peek through now.', '厚窗帘拉得严实，桌上灯也暖烘烘的。|这会儿半颗星星都透不进来了。'],
+    ec17c: ["The book is shut flat on the desk.|That red door won't open onto clouds again.", '书已经在桌面上合平了。|这扇红门外头，再不会通到云上去了。'],
+    ec19b: ['Soft grey dust in this little crater, alright.|And my warm bridge is still hanging behind you.', '这小浅坑里的灰月尘踩着倒还软和。|我那座暖光桥还在你身后好好挂着呢。'],
+    ec19c: ['That green sign sits half buried by the rim.|Stay in the pit if the dust feels nice.', '那块绿路牌半截埋在坑边上。|觉得这坑里避风，就在这儿多待会儿吧。']
+  };
+
+  const ensureLines = () => {
+    const L = X && X.L;
+    if (!L) return;
+    for (const k in EC_LINES) {
+      if (!L[k]) L[k] = EC_LINES[k];
+    }
+  };
+
+  const when = () => true;
+
+  function* play() {
+    if (!K || !X || !T3 || !G || !me) return;
+    ensureLines();
+    try {
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    } catch (e) {}
+    me.on = false;
+    hush();
+    const fadeEl = $('#fade');
+    const curOp = +(fadeEl && fadeEl.style.opacity || 0);
+    if (curOp < .92) yield fade(1, .45, '#2b3248');
+    X.clearWorld();
+    G.stage = 'end_c';
+    G.route = 'end_c';
+    run(stage());
+  }
+
+  function* stage() {
+    ensureLines();
+    const worldRef = X.W;
+    const W = X.W;
+    const L = G.L || (G.L = {});
+    const la = G.last;
+    const lp = G.loop;
+
+    G.stage = 'end_c';
+    G.route = 'end_c';
+    G.last = la;
+    G.loop = lp;
+    X.H = { solid: false, walls: [], Ln: 44 };
+
+    const stageStartT = G.T;
+    let curSeg = 1;
+    let choice = '';
+    G.end = { seg: 1, choice: '', t: 0 };
+
+    // 初始站在屋顶天窗豁口前沿，面向黄昏云海与远方月亮
+    const ROOF_Y = 4.74;
+    me.p.set(0, ROOF_Y, 3.8);
+    me.v.set(0, 0, 0);
+    me.yaw = 0;
+    me.pitch = .05;
+    me.roll = 0;
+    me.eye = 1.62;
+    me.g = 4.6;
+    me.jv = 5.0;
+    me.look = null;
+    me.on = false;
+
+    // 资源追踪：全部场景对象统一挂入 rootG，外部清场或退场时一键拆净（绝不碰 K.M 共享材质）
+    const rootG = new T3.Group();
+    W.add(rootG);
+    const sharedMats = new Set(M ? Object.values(M) : []);
+    const ownMats = [];
+    const ownGeos = [];
+    const ownTexs = [];
+    const localHits = [];
+    const mkMat = m => { ownMats.push(m); return m; };
+    const mkGeo = g => { ownGeos.push(g); return g; };
+    const mkTex = t => { ownTexs.push(t); return t; };
+    const addObj = (o, p = rootG) => { p.add(o); return o; };
+    const addHit = (o, r, click, over) => {
+      const h = { o, r, click, over };
+      localHits.push(h);
+      if (typeof K.hit === 'function') K.hit(o, r, click);
+      else if (X && typeof X.hit === 'function') X.hit(o, r, click);
+      return h;
+    };
+    const dropHit = o => {
+      if (X && typeof X.unhit === 'function') X.unhit(o);
+      for (let i = localHits.length - 1; i >= 0; i--) {
+        if (localHits[i].o === o) localHits.splice(i, 1);
+      }
+    };
+
+    // ---- 1. 程序化质感纹理（非塑料感 PBR：高粗糙度 + 细粒度纹理）
+    const texRoofPlaster = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#ddd7ca';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2400; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(90,82,72,.08)' : 'rgba(255,252,245,.16)';
+        g.fillRect(R() * w, R() * h, 2 + R() * 5, 2 + R() * 5);
+      }
+      g.strokeStyle = 'rgba(110,104,95,.34)';
+      g.lineWidth = 2.5;
+      g.strokeRect(2, 2, w - 4, h - 4);
+      g.strokeStyle = 'rgba(110,104,95,.22)';
+      g.beginPath();
+      g.moveTo(w / 2, 0);
+      g.lineTo(w / 2, h);
+      g.moveTo(0, h / 2);
+      g.lineTo(w, h / 2);
+      g.stroke();
+    }, [1, 1]));
+    texRoofPlaster.wrapS = texRoofPlaster.wrapT = T3.RepeatWrapping;
+
+    const texMarbleDeck = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#e8e5dc';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(165,160,152,.13)' : 'rgba(255,255,252,.22)';
+        const x = R() * w, y = R() * h, r = 1 + R() * 4;
+        g.beginPath();
+        g.arc(x, y, r, 0, 6.28);
+        g.fill();
+      }
+      g.strokeStyle = 'rgba(140,136,128,.24)';
+      g.lineWidth = 2;
+      for (let r = 64; r <= 240; r += 64) {
+        g.beginPath();
+        g.arc(w / 2, h / 2, r, 0, 6.28);
+        g.stroke();
+      }
+    }, [1, 1]));
+    texMarbleDeck.wrapS = texMarbleDeck.wrapT = T3.RepeatWrapping;
+
+    const texLunarDust = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#8b8f98';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2800; i++) {
+        g.fillStyle = R() < .52 ? 'rgba(54,58,66,.22)' : 'rgba(218,224,234,.18)';
+        g.fillRect(R() * w, R() * h, 1.5 + R() * 3.5, 1.5 + R() * 3.5);
+      }
+      for (let i = 0; i < 36; i++) {
+        const cx = R() * w, cy = R() * h, cr = 4 + R() * 14;
+        g.strokeStyle = 'rgba(210,214,224,.16)';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.arc(cx, cy, cr, 0, 6.28);
+        g.stroke();
+      }
+    }, [1, 1]));
+    texLunarDust.wrapS = texLunarDust.wrapT = T3.RepeatWrapping;
+
+    const texEarth = mkTex(mkCanvasTex(1024, 512, (g, w, h) => {
+      const oc = g.createLinearGradient(0, 0, 0, h);
+      oc.addColorStop(0, '#4d7798');
+      oc.addColorStop(.14, '#1b4b75');
+      oc.addColorStop(.5, '#17426b');
+      oc.addColorStop(.86, '#1b4b75');
+      oc.addColorStop(1, '#587d9a');
+      g.fillStyle = oc;
+      g.fillRect(0, 0, w, h);
+      // 大陆轮廓（多层软笔触）
+      const landCols = ['#627f54', '#7a8a59', '#948862', '#4c6d48'];
+      for (let i = 0; i < 28; i++) {
+        const x = R() * w, y = 75 + R() * (h - 150);
+        g.fillStyle = landCols[i % landCols.length];
+        for (let k = 0; k < 18; k++) {
+          g.beginPath();
+          g.ellipse(x + (R() - .5) * 120, y + (R() - .5) * 55, 8 + R() * 28, 6 + R() * 18, R() * 3, 0, 6.28);
+          g.fill();
+        }
+      }
+      // 南北极冰冠
+      g.fillStyle = 'rgba(235,244,252,.82)';
+      g.fillRect(0, 0, w, 26);
+      g.fillRect(0, h - 26, w, 26);
+      // 大气涡旋云带
+      for (let i = 0; i < 190; i++) {
+        g.fillStyle = `rgba(244,249,255,${.22 + R() * .48})`;
+        g.beginPath();
+        g.ellipse(R() * w, R() * h, 14 + R() * 68, 2 + R() * 7, (R() - .5) * .35, 0, 6.28);
+        g.fill();
+      }
+    }));
+
+    const texEarthCloud = mkTex(mkCanvasTex(512, 256, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      for (let i = 0; i < 160; i++) {
+        g.fillStyle = `rgba(255,255,255,${.12 + R() * .32})`;
+        g.beginPath();
+        g.ellipse(R() * w, R() * h, 10 + R() * 44, 2 + R() * 5, (R() - .5) * .28, 0, 6.28);
+        g.fill();
+      }
+    }));
+
+    const texWood = mkTex(mkCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#7b634b';
+      g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 8) {
+        g.fillStyle = R() < .5 ? 'rgba(46,32,20,.14)' : 'rgba(154,126,95,.12)';
+        g.fillRect(0, y, w, 4 + R() * 4);
+      }
+    }, [1, 1]));
+    texWood.wrapS = texWood.wrapT = T3.RepeatWrapping;
+
+    const texCottageWall = mkTex(mkCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#dfd6c5';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1200; i++) {
+        g.fillStyle = R() < .5 ? 'rgba(110,98,82,.07)' : 'rgba(255,250,242,.12)';
+        g.fillRect(R() * w, R() * h, 2, 2 + R() * 3);
+      }
+    }, [2, 2]));
+    texCottageWall.wrapS = texCottageWall.wrapT = T3.RepeatWrapping;
+
+    // ---- 2. 材质库（全部追踪进 ownMats）
+    const matRoof = mkMat(new T3.MeshStandardMaterial({ map: texRoofPlaster, roughness: .86, metalness: .02 }));
+    const matRib = mkMat(new T3.MeshStandardMaterial({ color: 0x8f8a81, roughness: .78, metalness: .12 }));
+    const matLampBone = mkMat(new T3.MeshStandardMaterial({ color: 0x5c5b57, roughness: .74, metalness: .18 }));
+    const matSkylightGlow = mkMat(new T3.MeshBasicMaterial({ color: 0xffe4ad, transparent: true, opacity: .75, side: T3.DoubleSide }));
+    const matWood = mkMat(new T3.MeshStandardMaterial({ map: texWood, roughness: .88 }));
+    const matMarble = mkMat(new T3.MeshStandardMaterial({ map: texMarbleDeck, roughness: .76, metalness: .04 }));
+    const matMoonTerrain = mkMat(new T3.MeshStandardMaterial({ map: texLunarDust, roughness: .96, metalness: .0 }));
+    const matMoonPebble = mkMat(new T3.MeshStandardMaterial({ color: 0x6f747e, roughness: .94 }));
+    const matBrass = mkMat(new T3.MeshStandardMaterial({ color: 0xc89549, metalness: .74, roughness: .32 }));
+    const matApple = mkMat(new T3.MeshStandardMaterial({ color: 0xb3382a, roughness: .42 }));
+    const matStem = mkMat(new T3.MeshStandardMaterial({ color: 0x4a3624, roughness: .9 }));
+    const matString = mkMat(new T3.MeshBasicMaterial({ color: 0xfefaf0 }));
+    const matStarPad = mkMat(new T3.MeshStandardMaterial({
+      color: 0xd9e4f5, roughness: .45, emissive: 0x9ab8ec, emissiveIntensity: .38, transparent: true, opacity: .88
+    }));
+    const matStarPadDim = mkMat(new T3.MeshStandardMaterial({
+      color: 0x687791, roughness: .68, emissive: 0x3b4d70, emissiveIntensity: .12, transparent: true, opacity: .45
+    }));
+    const matBridgeFloor = mkMat(new T3.MeshStandardMaterial({
+      map: texRoofPlaster, color: 0xf9ebd2, roughness: .78, emissive: 0xf5b864, emissiveIntensity: .22
+    }));
+    const matBridgeWall = mkMat(new T3.MeshStandardMaterial({
+      color: 0xede3d2, roughness: .85, emissive: 0xd99b48, emissiveIntensity: .12
+    }));
+    const matWarmGlow = mkMat(new T3.MeshBasicMaterial({ color: 0xffe4a8 }));
+    const matCloudLower = mkMat(new T3.MeshStandardMaterial({ color: 0xffffff, roughness: .98, metalness: 0 }));
+    const matCloudUpper = mkMat(new T3.MeshStandardMaterial({ color: 0xffffff, roughness: .95, metalness: 0, transparent: true, opacity: .92 }));
+    const matFarRidge = mkMat(new T3.MeshStandardMaterial({ color: 0x424a6e, roughness: 1 }));
+    const matCurtain = mkMat(new T3.MeshStandardMaterial({ color: 0x5c362e, roughness: .92 }));
+    const matCottageWall = mkMat(new T3.MeshStandardMaterial({ map: texCottageWall, roughness: .88 }));
+    const matDust = mkMat(new T3.MeshBasicMaterial({ color: 0xeaf1ff, transparent: true, opacity: .65, depthWrite: false }));
+
+    // 唯一额外非阴影点光源（阴影光源只留 game.js 自带的 sun）
+    const warmPoint = new T3.PointLight(0xffcf82, 0, 28, 1.35);
+    warmPoint.castShadow = false;
+    addObj(warmPoint);
+
+    // ---- 3. 渐变穹顶天幕（黄昏金橙 -> 暮紫 -> 群青 -> 深空黑）+ 1800 颗星点
+    const skyGeo = mkGeo(new T3.SphereGeometry(480, 36, 22));
+    const skyPos = skyGeo.attributes.position;
+    const skyColAttr = new T3.BufferAttribute(new Float32Array(skyPos.count * 3), 3);
+    skyGeo.setAttribute('color', skyColAttr);
+    const skyMat = mkMat(new T3.MeshBasicMaterial({
+      vertexColors: true, side: T3.BackSide, fog: false, depthWrite: false
+    }));
+    const skyDome = new T3.Mesh(skyGeo, skyMat);
+    skyDome.frustumCulled = false;
+    skyDome.onBeforeRender = () => {
+      if (X && X.cam) {
+        skyDome.position.copy(X.cam.position);
+        skyDome.updateMatrixWorld();
+      }
+    };
+    addObj(skyDome);
+
+    // 黄昏地平线落日圆盘与双层柔光晕（随海拔升高沉入脚下云海，强化黄昏到深空的截屏层次）
+    const sunsetG = new T3.Group();
+    const sunDiscMat = mkMat(new T3.MeshBasicMaterial({ color: 0xffdfaa, transparent: true, opacity: .94, fog: false, depthWrite: false }));
+    const sunHalo1Mat = mkMat(new T3.MeshBasicMaterial({ color: 0xffa65e, transparent: true, opacity: .34, fog: false, depthWrite: false }));
+    const sunHalo2Mat = mkMat(new T3.MeshBasicMaterial({ color: 0xe87a58, transparent: true, opacity: .14, fog: false, depthWrite: false }));
+    const sunDisc = new T3.Mesh(mkGeo(new T3.CircleGeometry(14, 36)), sunDiscMat);
+    const sunHalo1 = new T3.Mesh(mkGeo(new T3.CircleGeometry(30, 36)), sunHalo1Mat);
+    const sunHalo2 = new T3.Mesh(mkGeo(new T3.CircleGeometry(56, 36)), sunHalo2Mat);
+    sunHalo1.position.z = -.3;
+    sunHalo2.position.z = -.6;
+    sunsetG.add(sunDisc, sunHalo1, sunHalo2);
+    sunsetG.position.set(-148, 28, -320);
+    sunsetG.lookAt(0, 14, -40);
+    addObj(sunsetG);
+
+    const cLowA = new T3.Color(), cMidA = new T3.Color(), cTopA = new T3.Color();
+    const cUnderA = new T3.Color(), cTmp = new T3.Color();
+    const applySkyGradient = (spaceK, inCottage) => {
+      if (inCottage) {
+        cUnderA.setHex(0x8e7d69);
+        cLowA.setHex(0xcabca6);
+        cMidA.setHex(0xd8cbb6);
+        cTopA.setHex(0xe5dac7);
+      } else {
+        // spaceK = 0: 暖金黄昏 + 群青天顶 -> 0.5: 暮蓝平流层 -> 1.0: 深黑太空 + 远方细大气蓝金光晕
+        cUnderA.setHex(0x283254).lerp(new T3.Color(0x05070e), sm(spaceK, .2, .95));
+        cLowA.setHex(0xf2a866).lerp(new T3.Color(0xd2706b), sm(spaceK, 0, .35)).lerp(new T3.Color(0x1f3668), sm(spaceK, .35, .82)).lerp(new T3.Color(0x070a14), sm(spaceK, .75, 1));
+        cMidA.setHex(0x465b91).lerp(new T3.Color(0x13224a), sm(spaceK, 0, .55)).lerp(new T3.Color(0x050811), sm(spaceK, .5, 1));
+        cTopA.setHex(0x14224b).lerp(new T3.Color(0x04060d), sm(spaceK, 0, .75));
+      }
+      for (let i = 0; i < skyPos.count; i++) {
+        const ny = skyPos.getY(i) / 480;
+        if (ny < 0) {
+          cTmp.copy(cLowA).lerp(cUnderA, sm(-ny, 0, .42));
+        } else if (ny < .28) {
+          cTmp.copy(cLowA).lerp(cMidA, sm(ny, 0, .28));
+        } else {
+          cTmp.copy(cMidA).lerp(cTopA, sm(ny, .28, .92));
+        }
+        skyColAttr.setXYZ(i, cTmp.r, cTmp.g, cTmp.b);
+      }
+      skyColAttr.needsUpdate = true;
+    };
+    applySkyGradient(0, false);
+
+    // 星空粒子（微带冷暖星色）
+    const STAR_N = 1800;
+    const starPos = new Float32Array(STAR_N * 3);
+    const starCol = new Float32Array(STAR_N * 3);
+    for (let i = 0; i < STAR_N; i++) {
+      const u = lerp(-.35, 1, R());
+      const a = R() * Math.PI * 2;
+      const r = Math.sqrt(Math.max(0, 1 - u * u));
+      starPos.set([r * Math.cos(a) * 440, u * 440, r * Math.sin(a) * 440], i * 3);
+      const tint = R();
+      if (tint < .22) starCol.set([1.0, .88, .74], i * 3);
+      else if (tint < .45) starCol.set([.78, .88, 1.0], i * 3);
+      else starCol.set([.98, .98, 1.0], i * 3);
+    }
+    const starGeo = mkGeo(new T3.BufferGeometry());
+    starGeo.setAttribute('position', new T3.BufferAttribute(starPos, 3));
+    starGeo.setAttribute('color', new T3.BufferAttribute(starCol, 3));
+    const starMat = mkMat(new T3.PointsMaterial({
+      size: 1.85, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: .18, fog: false, depthWrite: false
+    }));
+    const starsObj = new T3.Points(starGeo, starMat);
+    starsObj.frustumCulled = false;
+    starsObj.onBeforeRender = () => {
+      if (X && X.cam) {
+        starsObj.position.copy(X.cam.position);
+        starsObj.updateMatrixWorld();
+      }
+    };
+    addObj(starsObj);
+
+    // ---- 4. 脚下真正的走廊（y = 0）与屋顶外脊 + InstancedMesh 灯箱骨架 + 暖窗格 + 远近层次云海
+    const COR_Z0 = 8.0, COR_Z1 = -38.0;
+    const COR_LEN = COR_Z0 - COR_Z1;
+    const COR_MID = (COR_Z0 + COR_Z1) / 2;
+    const COR_W = 8.8;
+    // 走廊本体底座（随攀升缩成火柴棍）
+    box(COR_W, 4.4, COR_LEN, M.wall, 0, 2.2, COR_MID, rootG).castShadow = false;
+    // 走廊尽头小红门（在上方俯瞰像一粒红豆！）
+    const tinyEndDoor = door(1.2, 2.25, null, M.door);
+    tinyEndDoor.position.set(0, 0, COR_Z1 - .1);
+    addObj(tinyEndDoor);
+    // 走廊屋顶白色外脊行走带（分段制造 2 处真实断口供高飘跳跃）
+    const roofSlabs = [
+      { z0: 6.5, z1: -8.5, w: 3.6, y: ROOF_Y },
+      { z0: -11.4, z1: -17.6, w: 3.4, y: ROOF_Y + .18 },
+      { z0: -20.4, z1: -26.0, w: 3.4, y: ROOF_Y + .36 }
+    ];
+    for (const rs of roofSlabs) {
+      const len = rs.z0 - rs.z1;
+      const m = safeTile(box(rs.w, .24, len, matRoof, 0, rs.y - .12, (rs.z0 + rs.z1) / 2, rootG), rs.w, len, 2);
+      m.castShadow = false;
+      box(rs.w + .2, .08, len + .04, matRib, 0, rs.y - .26, (rs.z0 + rs.z1) / 2, rootG).castShadow = false;
+    }
+    // 走廊两侧暖黄窗缝微光（InstancedMesh，高空俯瞰云洞底下火柴棍走廊清晰发光）
+    const winCount = 36;
+    const winIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.08, .55, 1.35)), matWarmGlow, winCount);
+    const dummy = new T3.Object3D();
+    let wIdx = 0;
+    for (let i = 0; i < 18; i++) {
+      const wz = 4.2 - i * 2.3;
+      for (const s of [-1, 1]) {
+        dummy.position.set(s * (COR_W * .5 + .03), 3.15, wz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        winIM.setMatrixAt(wIdx++, dummy.matrix);
+      }
+    }
+    winIM.frustumCulled = false;
+    addObj(winIM);
+    // 走廊背后刚撞穿的暖光天窗豁口
+    const holeLight = new T3.Mesh(mkGeo(new T3.PlaneGeometry(2.6, 2.8)), matSkylightGlow);
+    holeLight.rotation.x = -Math.PI / 2;
+    holeLight.position.set(0, ROOF_Y + .03, 5.4);
+    addObj(holeLight);
+
+    // InstancedMesh: 走廊屋顶两侧 112 根外露灯箱反面骨架
+    const boneCount = 112;
+    const boneIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(1.15, .16, .16)), matLampBone, boneCount);
+    let bIdx = 0;
+    for (let i = 0; i < 28 && bIdx < boneCount; i++) {
+      const z = 5.5 - i * 1.55;
+      for (const s of [-1, 1]) {
+        dummy.position.set(s * 2.55, ROOF_Y - .22, z);
+        dummy.rotation.set(0, 0, s * .08);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        boneIM.setMatrixAt(bIdx++, dummy.matrix);
+        if (bIdx < boneCount) {
+          dummy.position.set(s * 3.10, ROOF_Y - .42, z);
+          dummy.rotation.set(0, 0, s * .38);
+          dummy.scale.set(.62, .8, .8);
+          dummy.updateMatrix();
+          boneIM.setMatrixAt(bIdx++, dummy.matrix);
+        }
+      }
+    }
+    boneIM.castShadow = true;
+    boneIM.frustumCulled = false;
+    addObj(boneIM);
+
+    // 第 1 段末尾两块被震斜/承接起跳的旧木牌（读 G.L.mtAfter）
+    const mtMode = L.mtAfter || ''; // 'fast' | 'slow' | ''
+    const mtPeriod = clamp(L.mtPeriod || 1.25, .65, 2.2);
+    const tiltPlanks = [];
+    for (let i = 0; i < 2; i++) {
+      const g = new T3.Group();
+      const pz = -26.2 - i * 2.9;
+      const py = ROOF_Y + .55 + i * .85;
+      g.position.set(i % 2 ? .55 : -.55, py, pz);
+      const boardMesh = safeTile(box(2.3, .14, 2.4, matWood, 0, 0, 0, g), 2.3, 2.4, 2);
+      boardMesh.castShadow = true;
+      const tag = label([
+        [i ? '云顶请留神' : '第四十二章', .42, .38, C.ink, 700],
+        [i ? 'MIND THE CLOUDS' : 'CH.42 ROOF', .78, .19, '#5e564c', 600]
+      ], 1.5, .48, { bg: '#e6dfd0' });
+      tag.rotation.x = -Math.PI / 2;
+      tag.position.set(0, .08, 0);
+      g.add(tag);
+      addObj(g);
+      tiltPlanks.push({ g, baseY: py, x: g.position.x, z: pz, w: 2.3, d: 2.4, tilt: mtMode === 'fast' ? .14 : .08 });
+    }
+
+    // 第 1 段屋脊上可踩滚的 3 颗旧红苹果（'slow' 时速度减半）
+    const mkAppleMesh = () => {
+      const g = new T3.Group();
+      const b = new T3.Mesh(mkGeo(new T3.SphereGeometry(.10, 14, 10)), matApple);
+      b.scale.y = .88;
+      b.castShadow = true;
+      const st = new T3.Mesh(mkGeo(new T3.CylinderGeometry(.007, .009, .06, 6)), matStem);
+      st.position.y = .10;
+      st.rotation.z = .25;
+      g.add(b, st);
+      return g;
+    };
+    const roofApples = [];
+    for (let i = 0; i < 3; i++) {
+      const ao = mkAppleMesh();
+      const ax = (i - 1) * .95, az = -4.2 - i * 8.4;
+      const ay = (az > -8.5 ? ROOF_Y : az > -17.6 ? ROOF_Y + .18 : ROOF_Y + .36) + .10;
+      ao.position.set(ax, ay, az);
+      addObj(ao);
+      const item = { o: ao, x: ax, y: ay, z: az, vx: 0, vy: 0, vz: 0, minY: ay, kickT: -9 };
+      addHit(ao, 5.5, () => {
+        item.vx = (R() - .5) * 2.4;
+        item.vz = -5.2;
+        item.vy = 2.4;
+        FX.tick();
+      });
+      roofApples.push(item);
+    }
+
+    // InstancedMesh 远近双层云海（180 下层黄昏云 + 140 上层暮蓝银云 = 仅 2 次 Draw Call）
+    const puffGeo = mkGeo(new T3.IcosahedronGeometry(1, 1));
+    const LOWER_CLOUD_N = 180;
+    const cloudLowerIM = new T3.InstancedMesh(puffGeo, matCloudLower, LOWER_CLOUD_N);
+    const cColor = new T3.Color();
+    for (let i = 0; i < LOWER_CLOUD_N; i++) {
+      const ang = R() * Math.PI * 2;
+      const dist = 16 + R() * 195;
+      const cx = Math.cos(ang) * dist;
+      const cz = -40 + Math.sin(ang) * dist * 1.15;
+      // 避开正中下方走廊观测井（留下“云洞”好让玩家往下瞥见火柴棍走廊与红豆红门！）
+      if (Math.abs(cx) < 11 && cz > -48 && cz < 16) {
+        dummy.position.set(cx + (cx >= 0 ? 15 : -15), 7.5 + R() * 4.5, cz);
+      } else {
+        dummy.position.set(cx, 6.2 + R() * 5.8, cz);
+      }
+      dummy.rotation.set(0, R() * 6.28, 0);
+      dummy.scale.set(4.5 + R() * 11, 1.3 + R() * 2.1, 3.8 + R() * 9.5);
+      dummy.updateMatrix();
+      cloudLowerIM.setMatrixAt(i, dummy.matrix);
+      // 越靠近黄昏地平线越暖橘桃粉，越远偏暮紫蓝
+      const warmMix = clamp(1 - dist / 185, .15, 1);
+      cColor.setHex(0x8893b8).lerp(new T3.Color(0xf8cfb2), warmMix);
+      cloudLowerIM.setColorAt(i, cColor);
+    }
+    cloudLowerIM.instanceMatrix.needsUpdate = true;
+    if (cloudLowerIM.instanceColor) cloudLowerIM.instanceColor.needsUpdate = true;
+    cloudLowerIM.frustumCulled = false;
+    addObj(cloudLowerIM);
+
+    const UPPER_CLOUD_N = 140;
+    const cloudUpperIM = new T3.InstancedMesh(puffGeo, matCloudUpper, UPPER_CLOUD_N);
+    for (let i = 0; i < UPPER_CLOUD_N; i++) {
+      const ang = R() * Math.PI * 2;
+      const dist = 22 + R() * 185;
+      let cx = Math.cos(ang) * dist;
+      const cz = -72 + Math.sin(ang) * dist;
+      if (Math.abs(cx) < 14 && cz > -96 && cz < -26) cx += cx >= 0 ? 16 : -16;
+      dummy.position.set(cx, 23.0 + R() * 7.5, cz);
+      dummy.rotation.set(0, R() * 6.28, 0);
+      dummy.scale.set(4.2 + R() * 8.5, 1.1 + R() * 1.7, 3.5 + R() * 7.5);
+      dummy.updateMatrix();
+      cloudUpperIM.setMatrixAt(i, dummy.matrix);
+      cColor.setHex(0xb4c4de).lerp(new T3.Color(0xfff1e4), clamp(.4 + R() * .6, 0, 1));
+      cloudUpperIM.setColorAt(i, cColor);
+    }
+    cloudUpperIM.instanceMatrix.needsUpdate = true;
+    if (cloudUpperIM.instanceColor) cloudUpperIM.instanceColor.needsUpdate = true;
+    cloudUpperIM.frustumCulled = false;
+    addObj(cloudUpperIM);
+
+    // 远景黄昏山脊剪影圈（增强屋外远近层次）
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const r = 240 + (i % 3) * 35;
+      const h = 24 + (i % 4) * 11;
+      const ridge = new T3.Mesh(mkGeo(new T3.ConeGeometry(88, h, 7)), matFarRidge);
+      ridge.position.set(Math.cos(a) * r, -6 + h * .3, -60 + Math.sin(a) * r);
+      ridge.scale.set(1.5, 1, .9);
+      addObj(ridge);
+    }
+
+    // ---- 5. 第 2 段：高空家具云海栈道（z = -31 .. -74, y = 7.6 -> 33.8）
+    const skyPlatforms = [];
+    const addPlat = (x, y, z, w, d, opts = {}) => {
+      const g = new T3.Group();
+      g.position.set(x, y, z);
+      const top = safeTile(box(w, .16, d, opts.mat || matMarble, 0, -.08, 0, g), w, d, 2);
+      top.castShadow = true;
+      top.receiveShadow = true;
+      if (opts.trim !== false) {
+        box(w + .1, .06, d + .1, matBrass, 0, -.18, 0, g).castShadow = false;
+      }
+      addObj(g);
+      const p = { g, x, y, z, hw: w / 2, hd: d / 2, baseY: y, ph: R() * 6.28, isStringTile: !!opts.isStringTile };
+      skyPlatforms.push(p);
+      return p;
+    };
+
+    // 第 1 阶：云边浮空板
+    addPlat(-1.6, 8.2, -32.6, 2.8, 2.8);
+    // 第 2 阶：横飘的十六门半扇红门板
+    {
+      const p = addPlat(1.5, 11.4, -37.2, 3.0, 2.6, { mat: M.door });
+      const knob = new T3.Mesh(mkGeo(new T3.SphereGeometry(.08, 12, 10)), matBrass);
+      knob.position.set(1.0, .06, -.7);
+      p.g.add(knob);
+    }
+    // 第 3 阶：倒挂椅子的算术桌（桌面可踩，桌底倒挂 4 条椅腿+椅背）
+    {
+      const p = addPlat(-1.4, 15.0, -42.4, 3.4, 3.0, { mat: matWood });
+      const ch = new T3.Group();
+      box(.65, .07, .65, M.door, 0, -.25, 0, ch);
+      box(.65, .7, .07, M.door, 0, -.62, .29, ch);
+      for (const sx of [-.27, .27]) for (const sz of [-.27, .27]) {
+        box(.06, .55, .06, M.door, sx, -.55, sz, ch);
+      }
+      p.g.add(ch);
+      const card4 = label([['4', .54, .82, C.ink, 700]], .6, .48, { bg: '#f5f1e6' });
+      card4.rotation.x = -Math.PI / 2;
+      card4.position.set(.8, .02, .4);
+      p.g.add(card4);
+    }
+    // 第 4 阶：半截评星残墙（横卧半截墙 + 3 颗残缺金星）
+    {
+      const p = addPlat(1.6, 18.8, -47.8, 3.6, 2.6, { mat: matRoof });
+      for (let i = 0; i < 3; i++) {
+        const st = X.star ? X.star(.26) : new T3.Mesh(mkGeo(new T3.OctahedronGeometry(.22, 0)), M.star);
+        st.material = M.star;
+        st.position.set((i - 1) * .85, .28, -1.1);
+        st.castShadow = true;
+        p.g.add(st);
+      }
+    }
+    // 第 5 阶（关键：旁白偷偷从云下甩出细白绳钩住此吊顶板拉慢半米！）
+    const stringTile = addPlat(-1.1, 22.8, -53.6, 3.6, 3.2, { mat: matRoof, isStringTile: true });
+    // 细长白绳（从深云底垂直斜拉到 stringTile 边缘，绷直颤动）
+    const stringG = new T3.Group();
+    const stringMesh = box(.055, 19.0, .055, matString, 0, -9.5, 0, stringG);
+    stringMesh.castShadow = false;
+    // 打结套圈
+    const knot = new T3.Mesh(mkGeo(new T3.TorusGeometry(.16, .03, 8, 16)), matString);
+    knot.rotation.x = Math.PI / 2;
+    stringG.add(knot);
+    stringG.position.set(stringTile.x + 1.5, stringTile.y, stringTile.z + 1.3);
+    stringG.rotation.z = .14;
+    stringG.rotation.x = -.16;
+    stringG.visible = false;
+    addObj(stringG);
+
+    // 第 6–8 阶：通往平流层云上圆台的星阶
+    addPlat(1.4, 26.8, -59.5, 3.3, 2.9);
+    addPlat(-1.0, 30.8, -65.4, 3.4, 3.0);
+    addPlat(0.0, 34.4, -71.2, 4.0, 3.4);
+
+    // ---- 6. 第 3 段：云上钟摆台（纯白平流层圆台 + 铜摆杆 + 小月球苹果环 + 自转小门圈 + 银白月尘跳道）
+    const TERRACE = { x: 0, y: 36.2, z: -83.5, r: 7.4 };
+    const terraceMesh = safeTile(new T3.Mesh(mkGeo(new T3.CylinderGeometry(TERRACE.r, TERRACE.r * .86, .46, 48)), matMarble), 14, 14, 3);
+    terraceMesh.position.set(TERRACE.x, TERRACE.y - .23, TERRACE.z);
+    terraceMesh.receiveShadow = true;
+    terraceMesh.castShadow = true;
+    addObj(terraceMesh);
+    // 圆台外圈细金边环
+    const terraceRim = new T3.Mesh(mkGeo(new T3.TorusGeometry(TERRACE.r + .04, .06, 10, 48)), matBrass);
+    terraceRim.rotation.x = Math.PI / 2;
+    terraceRim.position.set(TERRACE.x, TERRACE.y - .02, TERRACE.z);
+    addObj(terraceRim);
+
+    // 半截崩断的巨型铜摆杆（斜插在圆台边缘指向深空星道）
+    const pendulumG = new T3.Group();
+    pendulumG.position.set(-4.3, TERRACE.y + .1, -85.0);
+    pendulumG.rotation.set(-.34, -.26, -.28);
+    const pendRod = new T3.Mesh(mkGeo(new T3.CylinderGeometry(.11, .16, 7.6, 16)), matBrass);
+    pendRod.position.y = 3.6;
+    pendRod.castShadow = true;
+    const pendWeight = new T3.Mesh(mkGeo(new T3.BoxGeometry(.88, .58, .48)), M.star);
+    pendWeight.position.y = 2.5;
+    pendWeight.castShadow = true;
+    pendulumG.add(pendRod, pendWeight);
+    addObj(pendulumG);
+
+    // 小月球（34cm）与绕转红苹果（读 G.L.moonOut；未设时默认也留3颗苹果以保可玩性）
+    const hasMoonDebt = !!L.moonOut;
+    const littleMoonMesh = new T3.Mesh(mkGeo(new T3.SphereGeometry(.34, 24, 18)), M.moon);
+    littleMoonMesh.castShadow = true;
+    const littleMoon = {
+      o: littleMoonMesh, x: 1.8, y: TERRACE.y + .68, z: -83.2,
+      vx: 0, vy: 0, vz: 0, launched: false, pathLit: false
+    };
+    littleMoonMesh.position.set(littleMoon.x, littleMoon.y, littleMoon.z);
+    addObj(littleMoonMesh);
+
+    const orbitApples = [];
+    const orbitN = hasMoonDebt ? 6 : 3;
+    for (let i = 0; i < orbitN; i++) {
+      const ao = mkAppleMesh();
+      addObj(ao);
+      orbitApples.push({ o: ao, a: (i / orbitN) * Math.PI * 2, R: .78 + (i % 3) * .18, w: (i % 2 ? 1 : -1) * 1.9, tilt: .18 + (i % 2) * .12 });
+    }
+
+    // 自转小门圈（读 G.L.wlRing >= 1）
+    const hasWlRing = (L.wlRing || 0) >= 1;
+    let wlRingG = null;
+    if (hasWlRing) {
+      wlRingG = new T3.Group();
+      wlRingG.position.set(-2.3, TERRACE.y + .06, -80.4);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const d = door(.34, .64, null);
+        d.position.set(Math.cos(a) * 1.35, 0, Math.sin(a) * 1.35);
+        d.rotation.y = -a;
+        wlRingG.add(d);
+      }
+      addObj(wlRingG);
+    }
+
+    // 撞亮后的银白月尘跳道（z: -91 -> -104, y: 36.8 -> 40.4）
+    let dustPathLit = false;
+    const starPads = [];
+    const starPadSpecs = [
+      { x: .8, y: 37.0, z: -92.6, w: 2.5, d: 2.4 },
+      { x: -.9, y: 38.0, z: -96.2, w: 2.5, d: 2.4 },
+      { x: .7, y: 39.0, z: -99.8, w: 2.6, d: 2.4 },
+      { x: 0, y: 40.0, z: -103.5, w: 3.0, d: 2.6 }
+    ];
+    for (const sp of starPadSpecs) {
+      const m = safeTile(box(sp.w, .14, sp.d, matStarPadDim, sp.x, sp.y - .07, sp.z, rootG), sp.w, sp.d, 2);
+      m.castShadow = false;
+      starPads.push({ m, ...sp, hw: sp.w / 2, hd: sp.d / 2 });
+    }
+    // 小月球飞掠点亮星道时留下的银光尘带
+    const trailDusts = [];
+    for (let i = 0; i < 24; i++) {
+      const tm = new T3.Mesh(mkGeo(new T3.OctahedronGeometry(.09, 0)), matDust);
+      tm.visible = false;
+      addObj(tm);
+      trailDusts.push({ m: tm, ph: i * .6 });
+    }
+    const lightDustPath = () => {
+      if (dustPathLit) return;
+      dustPathLit = true;
+      FX.ding();
+      tone(660, .6, .12, 'sine', 990);
+      for (let i = 0; i < starPads.length; i++) {
+        const sp = starPads[i];
+        run(function* () {
+          yield i * .14;
+          sp.m.material = matStarPad;
+          FX.tick();
+          tween(.36, k => sp.m.scale.setScalar(1 + Math.sin(k * Math.PI) * .18));
+        });
+      }
+      for (let i = 0; i < trailDusts.length; i++) {
+        const u = i / (trailDusts.length - 1);
+        trailDusts[i].m.position.set(Math.sin(u * 4.5) * .9, lerp(36.9, 40.6, u) + (R() - .5) * .6, lerp(-89.5, -106.5, u));
+        trailDusts[i].m.visible = true;
+      }
+    };
+
+    // ---- 7. 第 4 段：深空边缘悬台、半空现拼安全折返桥、压桥最后一颗小月球
+    const LEDGE = { x: 0, y: 40.5, z: -110.2, w: 8.4, d: 8.2 };
+    const ledgeMesh = safeTile(box(LEDGE.w, .26, LEDGE.d, matMarble, LEDGE.x, LEDGE.y - .13, LEDGE.z, rootG), LEDGE.w, LEDGE.d, 2);
+    ledgeMesh.castShadow = true;
+    ledgeMesh.receiveShadow = true;
+
+    // 压在桥头的最后一颗小月球（踢飞它 或 跨栏跳入月亮深渊，皆算说“不”！）
+    const anchorMoonMesh = new T3.Mesh(mkGeo(new T3.SphereGeometry(.34, 24, 18)), M.moon);
+    anchorMoonMesh.castShadow = true;
+    anchorMoonMesh.position.set(1.45, LEDGE.y + .34, LEDGE.z - 2.6);
+    addObj(anchorMoonMesh);
+    let anchorMoonKicked = false;
+
+    // 现拼安全折返滑梯桥（初始隐藏，ec8 时逐块拼起，向右后下方滑向温馨红门小屋）
+    const bridgeG = new T3.Group();
+    bridgeG.visible = false;
+    addObj(bridgeG);
+    const bridgePieces = []; // { o, x, y, z, vx, vy, vz, rx, rz }
+    const BRIDGE_STEPS = 8;
+    const bridgeOrigin = { x: 3.8, y: LEDGE.y, z: LEDGE.z - .4 };
+    const bridgeDir = new V3(.84, -.46, .28).normalize(); // 向 +X 偏 +Z 斜下延伸约 14 米
+    const bridgeSide = new V3(-bridgeDir.z, 0, bridgeDir.x).normalize();
+
+    const bridgeBounds = []; // 用于脚底支撑与碰撞检测
+    for (let i = 0; i < BRIDGE_STEPS; i++) {
+      const dist = .7 + i * 1.85;
+      const bx = bridgeOrigin.x + bridgeDir.x * dist;
+      const by = bridgeOrigin.y + bridgeDir.y * dist;
+      const bz = bridgeOrigin.z + bridgeDir.z * dist;
+      const tileM = safeTile(box(2.6, .18, 2.2, matBridgeFloor, bx, by - .09, bz, bridgeG), 2.6, 2.2, 2);
+      tileM.rotation.y = Math.atan2(bridgeDir.x, bridgeDir.z);
+      tileM.rotation.x = .32;
+      tileM.castShadow = true;
+      bridgePieces.push({ o: tileM, orig: tileM.position.clone() });
+      bridgeBounds.push({ x: bx, y: by, z: bz });
+
+      // 两侧暖白栏墙
+      if (i % 2 === 0) {
+        for (const s of [-1, 1]) {
+          const wallM = box(.16, 1.05, 3.6, matBridgeWall, bx + bridgeSide.x * s * 1.38, by + .52, bz + bridgeSide.z * s * 1.38, bridgeG);
+          wallM.rotation.y = Math.atan2(bridgeDir.x, bridgeDir.z);
+          wallM.castShadow = true;
+          bridgePieces.push({ o: wallM, orig: wallM.position.clone() });
+        }
+      }
+    }
+    // 桥尽头“终点”红门 + 暖光小屋轮廓
+    const bEndDist = 1.2 + BRIDGE_STEPS * 1.85;
+    const bridgeDoorPos = new V3(
+      bridgeOrigin.x + bridgeDir.x * bEndDist,
+      bridgeOrigin.y + bridgeDir.y * bEndDist,
+      bridgeOrigin.z + bridgeDir.z * bEndDist
+    );
+    const bridgeRedDoor = door(1.22, 2.32, 'THE END');
+    bridgeRedDoor.position.copy(bridgeDoorPos);
+    bridgeRedDoor.rotation.y = Math.atan2(-bridgeDir.x, -bridgeDir.z);
+    bridgeG.add(bridgeRedDoor);
+    const bridgeDoorGlow = new T3.Mesh(mkGeo(new T3.PlaneGeometry(1.3, 2.3)), matWarmGlow);
+    bridgeDoorGlow.position.set(0, 1.15, -.16);
+    bridgeRedDoor.add(bridgeDoorGlow);
+    bridgePieces.push({ o: bridgeRedDoor, orig: bridgeRedDoor.position.clone() });
+
+    let bridgeBroken = false;
+    const shatterPieces = [];
+    const shatterSafeBridge = () => {
+      if (bridgeBroken) return;
+      bridgeBroken = true;
+      FX.slam(1.1);
+      FX.creak();
+      me.shake = Math.max(me.shake, .16);
+      for (const bp of bridgePieces) {
+        shatterPieces.push({
+          o: bp.o,
+          vx: (R() - .2) * 3.8 + 1.4,
+          vy: (R() - .3) * 2.8 + .9,
+          vz: (R() - .5) * 4.2,
+          rx: (R() - .5) * 1.4,
+          ry: (R() - .5) * 1.4,
+          rz: (R() - .5) * 1.4
+        });
+      }
+    };
+
+    // ---- 8. 第 4–6 段：巨型真实可走月亮环形山地形 + 240 颗 InstancedMesh 月石 + 远方旋转蓝绿地球 + 绿路牌
+    const MOON_CENTER_Z = -182.0;
+    const MOON_BASE_Y = 40.2;
+    const moonGeo = mkGeo(new T3.PlaneGeometry(240, 220, 128, 120));
+    moonGeo.rotateX(-Math.PI / 2);
+    const mPos = moonGeo.attributes.position;
+
+    // 环形山数组（刻意留出着陆安全区与路线走向）
+    const craters = [];
+    for (let i = 0; i < 58; i++) {
+      const cx = (R() - .5) * 190;
+      const cz = -126 - R() * 145;
+      const cr = 2.4 + R() * 11.5;
+      // 避开正中着陆入口带与挂机浅坑中心，单独定置主线坑位
+      if (Math.abs(cx) < cr + 4.5 && cz > -142) continue;
+      craters.push([cx, cz, cr]);
+    }
+    // 明确一个宽浅的着陆环形山 & 远方斜插路牌的环形山
+    craters.push([-12.0, -138.0, 6.2]); // idle 挂机落入的避风小浅坑
+    craters.push([4.5, -162.0, 7.6]);   // ec20 绿路牌所在的远方环形山
+
+    const moonHeightAt = (wx, wz) => {
+      // wz 相对于 MOON_CENTER_Z 的局部坐标
+      const lz = wz - MOON_CENTER_Z;
+      // 月面宏大球冠微弧：离边缘越远略微下倾，形成地平线远景感
+      const rimFade = sm(wz, -125.0, -131.0);
+      const curve = -(wx * wx + lz * lz) * .00048;
+      let y = MOON_BASE_Y + curve
+        + (Math.sin(wx * .09 + wz * .07) * .65 + Math.cos(wx * .05 - wz * .11) * .95) * rimFade;
+      for (const c of craters) {
+        const d = Math.hypot(wx - c[0], wz - c[1]) / c[2];
+        if (d < 1.65) {
+          const bowl = d < 1 ? (d * d * 1.35 - .95) : (.40 * (1 - (d - 1) / .65) ** 2);
+          y += c[2] * .14 * bowl;
+        }
+      }
+      return y;
+    };
+
+    for (let i = 0; i < mPos.count; i++) {
+      const lx = mPos.getX(i);
+      const lz = mPos.getZ(i);
+      const wz = MOON_CENTER_Z + lz;
+      mPos.setY(i, moonHeightAt(lx, wz) - MOON_BASE_Y);
+    }
+    moonGeo.computeVertexNormals();
+    const moonTerrain = safeTile(new T3.Mesh(moonGeo, matMoonTerrain), 54, 50, 2);
+    moonTerrain.position.set(0, MOON_BASE_Y, MOON_CENTER_Z);
+    moonTerrain.receiveShadow = true;
+    moonTerrain.castShadow = true;
+    moonTerrain.visible = false;
+    addObj(moonTerrain);
+
+    // 月球近端断崖底裙（第 3–6 段隔着深空裂隙望去厚实立体，绝不穿帮成薄片）
+    const moonCliff = new T3.Mesh(
+      mkGeo(new T3.CylinderGeometry(86, 62, 16, 48, 1, false, Math.PI * .7, Math.PI * .6)),
+      matMoonTerrain
+    );
+    moonCliff.position.set(0, MOON_BASE_Y - 8.2, -206);
+    moonCliff.visible = false;
+    addObj(moonCliff);
+
+    // 第 1–2 段抬头可见的黄昏深空大月亮球体（攀升进平流层圆台后由真实可走月面地形接棒）
+    const skyMoon = new T3.Mesh(
+      mkGeo(new T3.SphereGeometry(26, 42, 28)),
+      mkMat(new T3.MeshStandardMaterial({ map: texLunarDust, roughness: .92, emissive: 0x3e4658, emissiveIntensity: .45, fog: false }))
+    );
+    skyMoon.position.set(4, 62, -172);
+    addObj(skyMoon);
+
+    // InstancedMesh: 240 颗月面碎石散落在环形山坡间
+    const PEB_N = 240;
+    const moonPebIM = new T3.InstancedMesh(mkGeo(new T3.DodecahedronGeometry(.18, 0)), matMoonPebble, PEB_N);
+    for (let i = 0; i < PEB_N; i++) {
+      const px = (R() - .5) * 140;
+      const pz = -128 - R() * 110;
+      const py = moonHeightAt(px, pz);
+      dummy.position.set(px, py + .04, pz);
+      dummy.rotation.set(R() * 3.14, R() * 3.14, R() * 3.14);
+      const sc = .5 + R() * 2.1;
+      dummy.scale.set(sc, sc * (.45 + R() * .4), sc);
+      dummy.updateMatrix();
+      moonPebIM.setMatrixAt(i, dummy.matrix);
+    }
+    moonPebIM.castShadow = true;
+    moonPebIM.receiveShadow = true;
+    moonPebIM.frustumCulled = false;
+    moonPebIM.visible = false;
+    addObj(moonPebIM);
+
+    // 悬于月脊前方的漂亮蓝绿地球 + 半透明旋转大气云层 + 外层淡蓝辉光环
+    const earthG = new T3.Group();
+    earthG.position.set(-44, 88, -285);
+    const earthMesh = new T3.Mesh(
+      mkGeo(new T3.SphereGeometry(28, 48, 32)),
+      mkMat(new T3.MeshStandardMaterial({ map: texEarth, roughness: .72, metalness: .04, fog: false }))
+    );
+    const earthCloudMesh = new T3.Mesh(
+      mkGeo(new T3.SphereGeometry(28.45, 40, 28)),
+      mkMat(new T3.MeshStandardMaterial({ map: texEarthCloud, transparent: true, opacity: .78, depthWrite: false, fog: false }))
+    );
+    const earthHaloMesh = new T3.Mesh(
+      mkGeo(new T3.SphereGeometry(29.8, 32, 24)),
+      mkMat(new T3.MeshBasicMaterial({ color: 0x67aef8, transparent: true, opacity: .16, side: T3.BackSide, fog: false, depthWrite: false }))
+    );
+    earthG.add(earthMesh, earthCloudMesh, earthHaloMesh);
+    addObj(earthG);
+
+    // 跟随飘上月亮的半颗红苹果（在月面踢出不会轻易落地的超长抛物线）
+    const moonApple = { o: mkAppleMesh(), x: 1.1, y: moonHeightAt(1.1, -135) + .12, z: -135, vx: 0, vy: 0, vz: 0, kickT: -9 };
+    moonApple.o.scale.setScalar(1.35);
+    moonApple.o.position.set(moonApple.x, moonApple.y, moonApple.z);
+    addObj(moonApple.o);
+    addHit(moonApple.o, 6.0, () => {
+      const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+      moonApple.vx = fx * 7.2;
+      moonApple.vz = fz * 7.2;
+      moonApple.vy = 3.8;
+      moonApple.kickT = G.T;
+      FX.pop();
+    });
+
+    // 漂浮的细微月尘光点（第 5–6 段氛围）
+    const lunarDusts = [];
+    for (let i = 0; i < 36; i++) {
+      const m = new T3.Mesh(mkGeo(new T3.BoxGeometry(.045, .045, .045)), matDust);
+      m.position.set((R() - .5) * 42, MOON_BASE_Y + .5 + R() * 7.5, -130 - R() * 48);
+      addObj(m);
+      lunarDusts.push({ o: m, ph: R() * 6.28, sp: .35 + R() * .6 });
+    }
+
+    // 留下的线头：月背最远环形山坡上斜插的绿色路牌（“此路向北，直通……”）
+    const signX = 4.5, signZ = -161.2, signY = moonHeightAt(signX, signZ);
+    const greenSignG = new T3.Group();
+    greenSignG.position.set(signX, signY - .18, signZ);
+    greenSignG.rotation.set(.16, -.22, -.24);
+    box(.08, 2.1, .08, M.dark, -.7, .85, 0, greenSignG);
+    const signPlate = label([
+      ['此路向北，直通……', .40, .36, '#f4f1e8', 700],
+      ['NORTH TO…', .78, .22, '#cfd8d1', 600]
+    ], 1.95, .48, { bg: '#486557' });
+    signPlate.position.set(.15, 1.55, .05);
+    const signBack = signPlate.clone();
+    signBack.rotation.y = Math.PI;
+    signBack.position.z = -.05;
+    greenSignG.add(signPlate, signBack);
+    addObj(greenSignG);
+
+    // ---- 9. 顺从分支专属：关着窗帘的小屋（x = 60, y = 0, z = -110）
+    const COTTAGE = { x: 60, y: 0, z: -110 };
+    const cottageG = new T3.Group();
+    cottageG.position.set(COTTAGE.x, COTTAGE.y, COTTAGE.z);
+    cottageG.visible = false;
+    const cotFloor = safeTile(box(8.4, .16, 9.6, matWood, 0, -.08, -3.2, cottageG), 8.4, 9.6, 2);
+    cotFloor.castShadow = false;
+    box(8.4, .12, 9.6, M.panel, 0, 3.6, -3.2, cottageG).castShadow = false;
+    box(8.4, 3.6, .2, matCottageWall, 0, 1.8, 1.6, cottageG);
+    box(8.4, 3.6, .2, matCottageWall, 0, 1.8, -8.0, cottageG);
+    box(.2, 3.6, 9.6, matCottageWall, -4.2, 1.8, -3.2, cottageG);
+    box(.2, 3.6, 9.6, matCottageWall, 4.2, 1.8, -3.2, cottageG);
+    // 紧闭的厚窗帘（左右各一扇被帘布遮死的窗，透不出星光）
+    for (const s of [-1, 1]) {
+      box(.18, 2.2, 2.4, matCurtain, s * 4.02, 1.75, -3.4, cottageG);
+    }
+    // 桌前摆着的合上红门模型 & 合上的书本
+    box(2.2, .78, 1.2, matWood, 0, .39, -5.6, cottageG);
+    const deskBook = box(.55, .10, .72, M.door, -.35, .83, -5.6, cottageG);
+    deskBook.rotation.y = .18;
+    const cottageDoor = door(1.15, 2.25, 'THE END');
+    cottageDoor.position.set(0, 0, -7.88);
+    cottageG.add(cottageDoor);
+    const cotSign = label([
+      ['准时归来 · 全书完', .40, .34, C.ink, 700],
+      ['PUNCTUALLY RETURNED · THE END', .78, .18, '#6d6860', 600]
+    ], 1.75, .52, { bg: '#ece6d9' });
+    cotSign.position.set(0, 2.6, -7.86);
+    cottageG.add(cotSign);
+    addObj(cottageG);
+
+    // ---- 10. 串行不抢断旁白队列 + 防超 8 秒无声保护
+    let alive = true;
+    let cleaned = false;
+    const said = Object.create(null);
+    const talkQ = [];
+    let lastVoiceEndT = G.T;
+    let inIntentionalSilence = false;
+    let fadeOutStarted = false;
+
+    const enqueueTalk = (id, gap = .30) => {
+      if (!alive || said[id] || !X.L || !X.L[id]) return;
+      said[id] = 1;
+      G.once[id] = 1;
+      talkQ.push([id, gap]);
+    };
+
+    run(function* () {
+      while (alive && G.stage === 'end_c' && X.W === worldRef) {
+        if (!talkQ.length || busy()) { yield 0; continue; }
+        const [id, gap] = talkQ.shift();
+        if (typeof K.talk === 'function') {
+          K.talk(id, gap);
+          while (alive && G.stage === 'end_c' && busy()) yield 0;
+          yield gap;
+        } else {
+          yield* say(id, gap);
+        }
+        lastVoiceEndT = G.T;
+      }
+    });
+
+    const silenceExceeded = () => {
+      if (busy() || talkQ.length || inIntentionalSilence || fadeOutStarted) {
+        if (busy()) lastVoiceEndT = G.T;
+        return false;
+      }
+      return G.T - lastVoiceEndT >= 5.2;
+    };
+
+    const speakBridgeIfNeeded = pool => {
+      if (!silenceExceeded()) return false;
+      for (const id of pool) {
+        if (!said[id] && X.L && X.L[id]) {
+          enqueueTalk(id, .25);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // ---- 11. 输入监听与自毁清理（电脑鼠标/键盘 + 手机左摇杆/右滑看/点一下互动）
+    let stillTime = 0;
+    let inCottage = false;
+    let airStartT = -9;
+    let prevAir = false;
+    let lastHopNudgeT = -9;
+    let stringBroken = false;
+    let stringAttached = false;
+    let midAirNudgeCount = 0;
+
+    const ray = new T3.Raycaster();
+    const ndc = V2 ? new V2() : null;
+
+    const doAirNudge = () => {
+      if (!me.on || !me.air || curSeg > 3) return false;
+      if (G.T - airStartT < .18 || G.T - lastHopNudgeT < .32) return false;
+      lastHopNudgeT = G.T;
+      midAirNudgeCount++;
+      const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+      me.v.x += fx * 1.45;
+      me.v.z += fz * 1.45;
+      me.v.y = Math.min(me.v.y - 2.6, -2.2);
+      FX.pop();
+      tone(440, .12, .07, 'sine', 260);
+      return true;
+    };
+
+    const tryDirectTapHit = (clientX, clientY) => {
+      if (!ndc || !X.cv || !X.cam) return false;
+      const rect = X.cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return false;
+      ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, X.cam);
+      let best = null, bestDist = 1e9;
+      for (const h of localHits) {
+        if (!h.o || !h.o.parent || !h.o.visible) continue;
+        const res = ray.intersectObject(h.o, true);
+        if (res.length && res[0].distance <= Math.min(h.r || 6.5, bestDist)) {
+          best = h;
+          bestDist = res[0].distance;
+        }
+      }
+      if (best && typeof best.click === 'function') {
+        best.click();
+        return true;
+      }
+      return false;
+    };
+
+    const guardStage = () => {
+      if (!alive || G.stage !== 'end_c' || X.W !== worldRef) {
+        cleanup();
+        return false;
+      }
+      return true;
+    };
+
+    const touchMap = Object.create(null);
+    const onTouchStart = e => {
+      if (!guardStage()) return;
+      if (e.target && e.target.closest && e.target.closest('#ui')) return;
+      for (const t of e.changedTouches) {
+        touchMap[t.identifier] = { x: t.clientX, y: t.clientY, t: performance.now(), moved: false };
+      }
+    };
+    const onTouchMove = e => {
+      if (!guardStage()) return;
+      for (const t of e.changedTouches) {
+        const q = touchMap[t.identifier];
+        if (q && Math.hypot(t.clientX - q.x, t.clientY - q.y) > 12) q.moved = true;
+      }
+    };
+    const onTouchEnd = e => {
+      if (!guardStage()) return;
+      for (const t of e.changedTouches) {
+        const q = touchMap[t.identifier];
+        delete touchMap[t.identifier];
+        if (!q || q.moved || performance.now() - q.t > 280) continue;
+        if (e.target && e.target.closest && e.target.closest('#ui')) continue;
+        if (!me.on) continue;
+        // 手机点一下屏幕：优先射线触发互动，空中其次触发微调下蹬
+        if (tryDirectTapHit(t.clientX, t.clientY)) {
+          e.stopImmediatePropagation();
+        } else if (me.air && doAirNudge()) {
+          e.stopImmediatePropagation();
+        }
+      }
+    };
+    const onMouseDown = e => {
+      if (!guardStage() || e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest('#ui')) return;
+      if (!me.on) return;
+      if (!document.pointerLockElement) {
+        if (!tryDirectTapHit(e.clientX, e.clientY) && me.air) doAirNudge();
+      } else if (me.air) {
+        doAirNudge();
+      }
+    };
+    const onKeyDown = e => {
+      if (!guardStage()) return;
+      if (!e.repeat && e.code === 'Space' && me.air) doAirNudge();
+    };
+
+    let rafId = 0;
+    const watchdog = () => {
+      if (cleaned) return;
+      if (!alive || G.stage !== 'end_c' || X.W !== worldRef) {
+        cleanup();
+        return;
+      }
+      rafId = requestAnimationFrame(watchdog);
+    };
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      alive = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      talkQ.length = 0;
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('touchmove', onTouchMove, true);
+      window.removeEventListener('touchend', onTouchEnd, true);
+      window.removeEventListener('touchcancel', onTouchEnd, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      for (const h of [...localHits]) dropHit(h.o);
+      X.lens(null);
+      X.clamp(null);
+      X.floor(() => 0);
+      G.tick = null;
+      me.g = 15;
+      me.jv = 4.6;
+      me.eye = 1.62;
+      me.roll = 0;
+      me.look = null;
+      safeHum(.05);
+      if (rootG.parent) rootG.parent.remove(rootG);
+      rootG.traverse(o => {
+        if (o.geometry && !ownGeos.includes(o.geometry)) {
+          try { o.geometry.dispose(); } catch (e) {}
+        }
+        if (o.material) {
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) {
+            if (!m || sharedMats.has(m)) continue;
+            if (m.map && !ownTexs.includes(m.map)) { try { m.map.dispose(); } catch (e) {} }
+            if (!ownMats.includes(m)) { try { m.dispose(); } catch (e) {} }
+          }
+        }
+      });
+      for (const g of ownGeos) { try { g.dispose(); } catch (e) {} }
+      ownGeos.length = 0;
+      for (const m of ownMats) { try { m.dispose(); } catch (e) {} }
+      ownMats.length = 0;
+      for (const t of ownTexs) { try { t.dispose(); } catch (e) {} }
+      ownTexs.length = 0;
+    };
+
+    window.addEventListener('touchstart', onTouchStart, true);
+    window.addEventListener('touchmove', onTouchMove, true);
+    window.addEventListener('touchend', onTouchEnd, true);
+    window.addEventListener('touchcancel', onTouchEnd, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    rafId = requestAnimationFrame(watchdog);
+
+    // ---- 12. 全流程地面高度与无卡死边界
+    let bridgeActive = false;
+    let slidingToCottage = false;
+
+    X.floor((x, z) => {
+      if (inCottage) return COTTAGE.y;
+      if (slidingToCottage) return me.p.y;
+      let best = -60;
+      const tol = me.v.y > .5 ? .20 : .65;
+
+      // 第 1 段屋脊 3 块踏面
+      for (const rs of roofSlabs) {
+        if (Math.abs(x) < rs.w * .54 && z <= rs.z0 + .35 && z >= rs.z1 - .35) {
+          if (me.p.y >= rs.y - tol) best = Math.max(best, rs.y);
+        }
+      }
+      // 屋脊末端 2 块斜木牌
+      for (const tp of tiltPlanks) {
+        if (Math.abs(x - tp.x) < tp.w * .58 && Math.abs(z - tp.z) < tp.d * .58) {
+          const u = clamp((tp.z + tp.d * .5 - z) / tp.d, 0, 1);
+          const y = tp.baseY + (u - .5) * .35;
+          if (me.p.y >= y - tol - .25) best = Math.max(best, y);
+        }
+      }
+      // 第 2 段浮空家具云海栈道
+      for (const sp of skyPlatforms) {
+        if (Math.abs(x - sp.x) < sp.hw + .34 && Math.abs(z - sp.z) < sp.hd + .34) {
+          if (me.p.y >= sp.y - tol) best = Math.max(best, sp.y);
+        }
+      }
+      // 第 3 段纯白圆台
+      if (Math.hypot(x - TERRACE.x, z - TERRACE.z) < TERRACE.r + .36) {
+        if (me.p.y >= TERRACE.y - tol - .2) best = Math.max(best, TERRACE.y);
+      }
+      // 第 3->4 段银白月尘跳道
+      for (const pd of starPads) {
+        if (Math.abs(x - pd.x) < pd.hw + .35 && Math.abs(z - pd.z) < pd.hd + .35) {
+          if (me.p.y >= pd.y - tol) best = Math.max(best, pd.y);
+        }
+      }
+      // 第 4 段深空悬台
+      if (Math.abs(x - LEDGE.x) < LEDGE.w * .54 && Math.abs(z - LEDGE.z) < LEDGE.d * .54) {
+        if (me.p.y >= LEDGE.y - tol - .3) best = Math.max(best, LEDGE.y);
+      }
+      // 第 4 段现拼安全折返桥面
+      if (bridgeActive && !bridgeBroken) {
+        for (const bb of bridgeBounds) {
+          if (Math.hypot(x - bb.x, z - bb.z) < 2.05) {
+            if (me.p.y >= bb.y - 1.35) best = Math.max(best, bb.y);
+          }
+        }
+      }
+      // 第 4–6 段：大月亮环形山表面（z <= -123.5，包含防跌落捕获网：若在黑渊中下落低过 33 米直接由月球Rim接住）
+      if (z <= -123.0 || (curSeg >= 4 && me.p.y < 33.5 && !inCottage)) {
+        const mh = moonHeightAt(x, Math.min(z, -124.5));
+        best = Math.max(best, mh);
+      }
+      return best;
+    });
+
+    X.clamp(p => {
+      if (inCottage) {
+        p.x = clamp(p.x, COTTAGE.x - 3.7, COTTAGE.x + 3.7);
+        p.z = clamp(p.z, COTTAGE.z - 7.4, COTTAGE.z + 1.1);
+        return null;
+      }
+      if (curSeg === 4 && !choice && p.z > -114.6 && p.z < -105.5) {
+        // 第 4 段悬台限制：要么往右(+X)踏上安全桥，要么往北(-Z)跨出悬台跳入月亮深空
+        const onBridgeMouth = p.x > 3.2 && p.z > LEDGE.z - 2.2 && p.z < LEDGE.z + 1.4;
+        if (!onBridgeMouth) {
+          p.x = clamp(p.x, -LEDGE.w * .5 + .4, LEDGE.w * .5 - .2);
+        }
+      } else {
+        p.x = clamp(p.x, -44, 44);
+      }
+      p.z = clamp(p.z, -210, 6.2);
+      // 第 1–3 段如果玩家意外跳出平台掉下去，由下方云海气垫柔和托回最近安全平台上方，绝不无限坠落卡死
+      if (curSeg <= 3 && p.y < (curSeg === 1 ? 1.5 : curSeg === 2 ? 4.0 : 28.0)) {
+        FX.rise();
+        if (curSeg === 1) {
+          p.x = 0;
+          p.z = clamp(p.z, -24, 3);
+          p.y = ROOF_Y + 1.2;
+        } else if (curSeg === 2) {
+          let bestP = skyPlatforms[0];
+          for (const sp of skyPlatforms) if (Math.abs(sp.z - p.z) < Math.abs(bestP.z - p.z)) bestP = sp;
+          p.x = bestP.x;
+          p.z = bestP.z;
+          p.y = bestP.y + 1.1;
+        } else {
+          p.x = TERRACE.x;
+          p.z = TERRACE.z;
+          p.y = TERRACE.y + 1.4;
+        }
+        me.v.set(0, 1.0, 0);
+      }
+      return null;
+    });
+
+    // ---- 13. 物理与画面每帧推进
+    let nextTremorT = G.T + mtPeriod;
+    let sunDir = new V3(-.65, .36, -.65).normalize();
+    let sunInt = 1.65;
+    let lastSpaceK = -1;
+
+    const stepWorld = (dt, now) => {
+      G.end.seg = curSeg;
+      G.end.choice = choice;
+      G.end.t = +(now - stageStartT).toFixed(2);
+
+      const spH = Math.hypot(me.v.x, me.v.z);
+      if (spH > .22 || me.air) stillTime = 0;
+      else if (me.on) stillTime += dt;
+
+      if (!prevAir && me.air) airStartT = now;
+      prevAir = me.air;
+
+      // 根据海拔平滑渐变天色、星光与光照（黄昏 -> 深蓝 -> 深空）
+      if (!inCottage) {
+        const spaceK = clamp((me.p.y - 6.0) / 33.0, 0, 1);
+        if (Math.abs(spaceK - lastSpaceK) > .005) {
+          lastSpaceK = spaceK;
+          applySkyGradient(spaceK, false);
+          starMat.opacity = lerp(.16, 1.0, sm(spaceK, .12, .72));
+          const fogC = new T3.Color(0xc59a84).lerp(new T3.Color(0x2d4375), sm(spaceK, 0, .55)).lerp(new T3.Color(0x060913), sm(spaceK, .5, 1));
+          X.sky(fogC, lerp(48, 220, spaceK), lerp(310, 860, spaceK));
+          sunDir.set(lerp(-.65, -.75, spaceK), lerp(.36, .48, spaceK), lerp(-.65, .42, spaceK)).normalize();
+          sunInt = lerp(1.65, 3.05, spaceK);
+          X.sun(sunDir, sunInt);
+          X.hemi.color.setHex(0xffd6af).lerp(new T3.Color(0xd2e0ff), spaceK);
+          X.hemi.groundColor.setHex(0x4b5675).lerp(new T3.Color(0x181c26), spaceK);
+          X.hemi.intensity = lerp(1.35, .28, spaceK);
+        }
+        // 云海随风慢移，随着攀升云海留在脚下越来越远；落日随之沉入云海淡出
+        cloudLowerIM.position.x = Math.sin(now * .04) * 5.0;
+        cloudUpperIM.position.x = Math.cos(now * .05) * 6.5;
+        const sunFade = clamp(1 - spaceK * 1.45, 0, 1);
+        sunsetG.visible = sunFade > .01;
+        if (sunsetG.visible) {
+          sunsetG.position.y = lerp(28, -18, spaceK);
+          sunDiscMat.opacity = .94 * sunFade;
+          sunHalo1Mat.opacity = .34 * sunFade;
+          sunHalo2Mat.opacity = .14 * sunFade;
+        }
+      }
+
+      // 地球缓慢自转 + 大气云层略快自转 + 云上巨型铜摆杆轻微共振
+      earthMesh.rotation.y += dt * .018;
+      earthCloudMesh.rotation.y += dt * .026;
+      pendulumG.rotation.z = -.28 + Math.sin(now * (Math.PI / mtPeriod)) * .055;
+      if (dustPathLit) {
+        for (const td of trailDusts) {
+          td.m.rotation.y += dt * 1.5;
+          td.m.position.y += Math.sin(now * 2.2 + td.ph) * .08 * dt;
+        }
+      }
+
+      // 第 1 段：mtAfter 崩簧余震 / 慢半拍苹果与木牌
+      const appleSlow = mtMode === 'slow' ? .48 : 1.0;
+      if (curSeg === 1 && mtMode === 'fast' && now >= nextTremorT) {
+        nextTremorT = now + mtPeriod;
+        me.shake = Math.max(me.shake, .028);
+        FX.tick();
+        for (const tp of tiltPlanks) tp.tilt = -.22;
+      }
+      for (const tp of tiltPlanks) {
+        tp.tilt = lerp(tp.tilt, mtMode === 'fast' ? .14 : .08, Math.min(1, dt * 4));
+        tp.g.rotation.x = tp.tilt;
+      }
+      for (const ap of roofApples) {
+        if (curSeg === 1 && Math.hypot(me.p.x - ap.x, me.p.z - ap.z) < .58 && now - ap.kickT > .35) {
+          ap.kickT = now;
+          ap.vx = (ap.x - me.p.x) * 3.8;
+          ap.vz = (ap.z - me.p.z) * 3.8 - 1.4;
+          ap.vy = 1.9;
+          FX.tick();
+        }
+        if (Math.abs(ap.vx) + Math.abs(ap.vz) + Math.abs(ap.vy) > .01) {
+          const adt = dt * appleSlow;
+          ap.vy -= 9 * adt;
+          ap.x += ap.vx * adt;
+          ap.y += ap.vy * adt;
+          ap.z += ap.vz * adt;
+          if (ap.y < ap.minY) { ap.y = ap.minY; ap.vy = Math.abs(ap.vy) > .8 ? -ap.vy * .45 : 0; }
+          ap.vx *= Math.exp(-.9 * adt);
+          ap.vz *= Math.exp(-.9 * adt);
+          ap.o.position.set(ap.x, ap.y, ap.z);
+          ap.o.rotation.x += ap.vz * adt * 4;
+        }
+      }
+
+      // 第 2 段：浮空板微呼吸 + 被白绳钩住时的回拉抵抗
+      for (const sp of skyPlatforms) {
+        sp.y = sp.baseY + Math.sin(now * 1.3 + sp.ph) * .08;
+        sp.g.position.y = sp.y;
+      }
+      if (stringAttached && !stringBroken) {
+        stringG.position.set(stringTile.x + 1.5, stringTile.y, stringTile.z + 1.3);
+        // 站在被拉住的那块板上时轻微往后扯半米
+        if (Math.hypot(me.p.x - stringTile.x, me.p.z - stringTile.z) < 2.1 && !me.air) {
+          me.p.z += .38 * dt;
+        }
+      }
+
+      // 第 3 段：圆台小月球、绕转红苹果与自转小门圈
+      if (!littleMoon.launched) {
+        littleMoon.y = TERRACE.y + .68 + Math.sin(now * 1.5) * .09;
+        littleMoon.o.position.set(littleMoon.x, littleMoon.y, littleMoon.z);
+        littleMoon.o.rotation.y += dt * .4;
+        for (const oa of orbitApples) {
+          oa.a += dt * oa.w;
+          oa.o.position.set(
+            littleMoon.x + Math.cos(oa.a) * oa.R,
+            littleMoon.y + Math.sin(oa.a * 1.3) * oa.tilt,
+            littleMoon.z + Math.sin(oa.a) * oa.R
+          );
+          oa.o.rotation.y += dt * 1.6;
+        }
+      } else {
+        littleMoon.x += littleMoon.vx * dt;
+        littleMoon.y += littleMoon.vy * dt;
+        littleMoon.z += littleMoon.vz * dt;
+        littleMoon.vy -= 1.2 * dt;
+        littleMoon.o.position.set(littleMoon.x, littleMoon.y, littleMoon.z);
+        littleMoon.o.rotation.x += dt * 2.4;
+        for (let i = 0; i < orbitApples.length; i++) {
+          const oa = orbitApples[i];
+          oa.a += dt * oa.w * 1.6;
+          oa.o.position.set(
+            littleMoon.x + Math.cos(oa.a) * (oa.R + .25),
+            littleMoon.y + Math.sin(oa.a) * .35,
+            littleMoon.z + Math.sin(oa.a) * (oa.R + .25)
+          );
+        }
+      }
+      if (wlRingG) wlRingG.rotation.y += dt * 1.35;
+
+      // 第 4–6 段：碎桥星带缓慢漂远
+      if (bridgeBroken) {
+        for (const sp of shatterPieces) {
+          sp.o.position.x += sp.vx * dt;
+          sp.o.position.y += sp.vy * dt;
+          sp.o.position.z += sp.vz * dt;
+          sp.o.rotation.x += sp.rx * dt;
+          sp.o.rotation.y += sp.ry * dt;
+          sp.o.rotation.z += sp.rz * dt;
+        }
+      }
+
+      // 月球上的红苹果 & 微尘光点
+      if (curSeg >= 4 && !inCottage) {
+        if (Math.hypot(me.p.x - moonApple.x, me.p.z - moonApple.z) < .75 && Math.abs(me.p.y - moonApple.y) < 1.2 && now - moonApple.kickT > .4) {
+          moonApple.kickT = now;
+          const dx = moonApple.x - me.p.x, dz = moonApple.z - me.p.z, d = Math.hypot(dx, dz) || 1;
+          moonApple.vx = dx / d * 5.8;
+          moonApple.vz = dz / d * 5.8;
+          moonApple.vy = 3.2;
+          FX.pop();
+        }
+        if (Math.abs(moonApple.vx) + Math.abs(moonApple.vz) + Math.abs(moonApple.vy) > .01) {
+          moonApple.vy -= 1.9 * dt;
+          moonApple.x += moonApple.vx * dt;
+          moonApple.y += moonApple.vy * dt;
+          moonApple.z += moonApple.vz * dt;
+          const floorM = moonHeightAt(moonApple.x, moonApple.z) + .12;
+          if (moonApple.y < floorM) {
+            moonApple.y = floorM;
+            if (moonApple.vy < -.6) { moonApple.vy *= -.55; FX.tick(); }
+            else moonApple.vy = 0;
+          }
+          moonApple.vx *= Math.exp(-.25 * dt);
+          moonApple.vz *= Math.exp(-.25 * dt);
+          moonApple.o.position.set(moonApple.x, moonApple.y, moonApple.z);
+          moonApple.o.rotation.x += moonApple.vz * dt * 2;
+        }
+        for (const ld of lunarDusts) {
+          ld.o.position.y += Math.sin(now * ld.sp + ld.ph) * .16 * dt;
+        }
+      }
+    };
+
+    G.tick = dt => {
+      if (!guardStage()) return;
+      stepWorld(dt, G.T);
+    };
+
+    try {
+      // ======================================================================
+      // 第 1 段（0:00–0:45）：走廊屋脊与松脱的灯架
+      // ======================================================================
+      curSeg = 1;
+      fade(0, .9, '#2b3248');
+      safeHum(.03);
+      yield .5;
+      enqueueTalk('ec1', .35);
+
+      const seg1Start = G.T;
+      let prevLoopT = G.T;
+      me.on = true;
+
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = Math.min(.05, Math.max(0, G.T - prevLoopT));
+        prevLoopT = G.T;
+        const t1 = G.T - seg1Start;
+
+        if (!said.ec2 && (t1 > 9.5 || me.p.z < -6.5) && !busy()) {
+          enqueueTalk('ec2', .35);
+        }
+
+        // 不动手保底：12 秒不动后高空微风温柔托起玩家越过屋脊断口
+        if (stillTime > 12.0 && t1 > 16.0 && me.p.z > -32.0) {
+          me.p.z -= 2.3 * dt;
+          me.p.x = lerp(me.p.x, -.4, Math.min(1, dt * 1.8));
+          if (me.p.z < -8.0 && me.p.z > -11.8 || me.p.z < -17.0 && me.p.z > -20.8 || me.p.z < -25.5) {
+            me.p.y = Math.max(me.p.y, ROOF_Y + 1.4);
+          }
+        }
+
+        speakBridgeIfNeeded(['ec1b', 'ec2b', 'ec2c']);
+
+        if ((me.p.z <= -30.5 && me.p.y >= 6.8 && t1 >= 42.0) || t1 >= 47.0) {
+          if (me.p.z > -31.5) {
+            me.p.set(-1.6, 8.3, -32.4);
+            me.v.set(0, 0, 0);
+          }
+          break;
+        }
+      }
+
+      // ======================================================================
+      // 第 2 段（0:45–1:35）：家具云海栈道（走廊在脚下缩成火柴棍）
+      // ======================================================================
+      curSeg = 2;
+      const seg2Start = G.T;
+      prevLoopT = G.T;
+      enqueueTalk('ec3', .35);
+
+      const breakWhiteString = () => {
+        if (stringBroken) return;
+        stringBroken = true;
+        FX.pop();
+        tone(520, .25, .10, 'triangle', 180);
+        tween(.45, k => {
+          stringG.scale.y = Math.max(.01, 1 - k);
+          stringG.position.y -= .22;
+        }, ease, () => { stringG.visible = false; });
+        enqueueTalk('ec5', .35);
+      };
+      addHit(stringMesh, 7.5, breakWhiteString);
+
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = Math.min(.05, Math.max(0, G.T - prevLoopT));
+        prevLoopT = G.T;
+        const t2 = G.T - seg2Start;
+
+        // 走到中段栈道时，旁白偷偷甩出白绳钩住第 5 阶吊顶板
+        if (!stringAttached && (me.p.z < -45.5 || t2 > 14.0)) {
+          stringAttached = true;
+          stringG.visible = true;
+          stringG.scale.y = .01;
+          FX.creak();
+          tween(.55, k => { stringG.scale.y = Math.max(.01, k); }, X.back);
+          enqueueTalk('ec4', .35);
+        }
+        // 越过白绳板往前跳跃即挣断白绳
+        if (stringAttached && !stringBroken && (me.p.z < -56.5 || t2 > 28.0)) {
+          breakWhiteString();
+        }
+
+        // 不动手保底：高空上升气流载着玩家顺浮空家具板逐级上跃
+        if (stillTime > 10.5 && t2 > 14.0) {
+          let nextP = skyPlatforms.find(sp => sp.z < me.p.z - 1.2) || skyPlatforms[skyPlatforms.length - 1];
+          if (nextP) {
+            me.p.x = lerp(me.p.x, nextP.x, Math.min(1, dt * 2.2));
+            me.p.z = lerp(me.p.z, nextP.z, Math.min(1, dt * 1.8));
+            me.p.y = Math.max(me.p.y, lerp(me.p.y, nextP.y + .2, Math.min(1, dt * 3.6)));
+          }
+        }
+
+        speakBridgeIfNeeded(['ec3b', 'ec4b', 'ec5b']);
+
+        if ((me.p.z <= -69.5 && me.p.y >= 32.5 && t2 >= 45.0) || t2 >= 51.0) {
+          if (me.p.z > -74.0) {
+            me.p.set(0, TERRACE.y + .5, -77.5);
+            me.v.set(0, 0, 0);
+          }
+          break;
+        }
+      }
+      dropHit(stringMesh);
+
+      // ======================================================================
+      // 第 3 段（1:35–2:25）：云上钟摆台（算账与反转一：纸翻到底）
+      // ======================================================================
+      curSeg = 3;
+      const seg3Start = G.T;
+      prevLoopT = G.T;
+      skyMoon.visible = false;
+      moonTerrain.visible = true;
+      moonCliff.visible = true;
+      moonPebIM.visible = true;
+      me.g = 3.6;
+      me.jv = 4.9;
+      enqueueTalk('ec6', .35);
+
+      const launchLittleMoon = () => {
+        if (littleMoon.launched) return;
+        littleMoon.launched = true;
+        FX.bump();
+        FX.pop();
+        me.shake = Math.max(me.shake, .06);
+        littleMoon.vx = -.9;
+        littleMoon.vy = 2.4;
+        littleMoon.vz = -13.5;
+        lightDustPath();
+      };
+      addHit(littleMoonMesh, 6.5, launchLittleMoon);
+
+      let wlLaunched = false;
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = Math.min(.05, Math.max(0, G.T - prevLoopT));
+        prevLoopT = G.T;
+        const t3 = G.T - seg3Start;
+
+        // 碰撞踢动小月球
+        if (!littleMoon.launched && Math.hypot(me.p.x - littleMoon.x, me.p.z - littleMoon.z) < .92 && Math.abs(me.p.y - littleMoon.y) < 1.5) {
+          launchLittleMoon();
+        }
+        // 踩入自转小门圈被切线甩起高跳并点亮星道
+        if (hasWlRing && !wlLaunched && Math.hypot(me.p.x - (-2.3), me.p.z - (-80.4)) < 1.75) {
+          wlLaunched = true;
+          FX.rise();
+          me.v.set(.5, 6.2, -5.8);
+          me.air = true;
+          lightDustPath();
+        }
+        // 到 16 秒自动让星道微微亮起以防卡关
+        if (!dustPathLit && (t3 > 16.0 || me.p.z < -88.5)) {
+          lightDustPath();
+        }
+
+        // 不动手保底
+        if (stillTime > 10.5 && t3 > 16.0) {
+          if (!littleMoon.launched) launchLittleMoon();
+          me.p.x = lerp(me.p.x, 0, Math.min(1, dt * 1.8));
+          me.p.z -= 2.4 * dt;
+          me.p.y = Math.max(me.p.y, lerp(TERRACE.y, LEDGE.y, clamp((-86 - me.p.z) / 22, 0, 1)) + .2);
+        }
+
+        speakBridgeIfNeeded(['ec6b', 'ec6c', 'ec7b', 'ec7c']);
+
+        // 踏上深空悬台边缘，触发反转 ec7
+        if ((me.p.z <= -104.5 && me.p.y >= 38.5 && t3 >= 45.0) || t3 >= 50.0) {
+          if (me.p.z > -106.5) {
+            me.p.set(0, LEDGE.y + .2, -107.2);
+            me.v.set(0, 0, 0);
+          }
+          break;
+        }
+      }
+      dropHit(littleMoonMesh);
+
+      // 反转一：翻纸声响了两下突然停住 —— 原来草稿只写到天花板
+      FX.flip();
+      yield .38;
+      FX.flip();
+      while (alive && busy()) yield 0;
+      enqueueTalk('ec7', .35);
+      while (alive && (!said.ec7 || busy())) yield 0;
+
+      // ======================================================================
+      // 第 4 段（2:25–3:25）：半空现拼安全桥 & 说“不”的抉择
+      // ======================================================================
+      curSeg = 4;
+      const seg4Start = G.T;
+      prevLoopT = G.T;
+      me.g = 2.4;
+      me.jv = 5.4; // 低重力足够轻松一跃跨越 11 米深空裂隙登上月亮
+
+      // 旁白慌忙搬出走廊砖块在裂隙旁向右搭出暖光安全折返桥
+      bridgeActive = true;
+      bridgeG.visible = true;
+      bridgeG.scale.setScalar(.01);
+      warmPoint.position.set(bridgeOrigin.x + 3.5, LEDGE.y + 1.8, bridgeOrigin.z + 1.0);
+      warmPoint.intensity = 3.2;
+      FX.rise();
+      tween(1.15, k => {
+        bridgeG.scale.setScalar(Math.max(.01, ease(k)));
+      }, X.back);
+      enqueueTalk('ec8', .35);
+
+      let clickedDoorObey = false;
+      addHit(bridgeRedDoor, 24.0, () => {
+        if (curSeg === 4 && !choice) clickedDoorObey = true;
+      });
+      // 点击桥面本身同样响应顺从踏上折返桥
+      const bridgeEntrySlab = bridgePieces[0] && bridgePieces[0].o;
+      if (bridgeEntrySlab) {
+        addHit(bridgeEntrySlab, 9.0, () => {
+          if (curSeg === 4 && !choice) clickedDoorObey = true;
+        });
+      }
+
+      const kickAnchorMoon = () => {
+        if (anchorMoonKicked || curSeg !== 4 || choice) return;
+        anchorMoonKicked = true;
+        FX.bump();
+        tween(.9, k => {
+          anchorMoonMesh.position.set(
+            lerp(1.45, -4.5, k),
+            LEDGE.y + .34 + Math.sin(k * Math.PI) * 2.2 - 1.5 * k,
+            lerp(LEDGE.z - 2.6, -138, k)
+          );
+        });
+        shatterSafeBridge();
+        choice = 'no';
+        // 给一个柔和的向前弧跃托力，确保脚下不留桥时直接划弧落上月亮
+        me.v.set(-.2, 4.4, -7.8);
+        me.air = true;
+      };
+      addHit(anchorMoonMesh, 6.5, kickAnchorMoon);
+
+      let seg4IdleT = 0;
+      let warnedEdge = false;
+      for (;;) {
+        yield 0;
+        if (!alive) return;
+        const dt = Math.min(.05, Math.max(0, G.T - prevLoopT));
+        prevLoopT = G.T;
+        const t4 = G.T - seg4Start;
+
+        if (!said.ec9 && t4 > 7.5 && !busy()) {
+          enqueueTalk('ec9', .35);
+        }
+
+        // 走近裂隙边缘时旁白急切喊停（ec10 [精彩]）
+        if (!warnedEdge && me.p.z < LEDGE.z - 2.1 && me.p.x < 2.2) {
+          warnedEdge = true;
+          enqueueTalk('ec10', .30);
+        }
+
+        // 碰撞踢飞压桥小月球 -> 说“不”
+        if (!anchorMoonKicked && Math.hypot(me.p.x - anchorMoonMesh.position.x, me.p.z - anchorMoonMesh.position.z) < .88 && Math.abs(me.p.y - anchorMoonMesh.position.y) < 1.3) {
+          kickAnchorMoon();
+          if (choice === 'no') break;
+        }
+
+        // 说“不”动作：跨出悬台往没有台阶的月亮深空大跳出去
+        if (me.p.z < LEDGE.z - LEDGE.d * .5 - .85 && me.p.x < 3.0) {
+          shatterSafeBridge();
+          choice = 'no';
+          if (me.v.z > -5.5) me.v.z = -6.8;
+          if (me.v.y < 1.5) me.v.y = 2.6;
+          break;
+        }
+
+        // 顺从动作：踏上安全折返桥向红门走去，或点击红门/桥头
+        const distOnBridge = Math.hypot(me.p.x - bridgeOrigin.x, me.p.z - bridgeOrigin.z);
+        if (clickedDoorObey || (me.p.x > 5.6 && distOnBridge > 1.8 && me.p.y < LEDGE.y + 1.5)) {
+          choice = 'obey';
+          break;
+        }
+
+        // 不动手挂机计时（使用真实 dt）
+        const spH = Math.hypot(me.v.x, me.v.z);
+        if (spH < .16 && !me.air) seg4IdleT += dt;
+        else seg4IdleT = 0;
+
+        if (!said.ec18 && (seg4IdleT >= 11.0 || t4 >= 34.0) && !busy() && !talkQ.length) {
+          enqueueTalk('ec18', .35);
+        }
+        if ((seg4IdleT >= 25.0 && t4 >= 24.5) || t4 >= 42.0) {
+          choice = 'idle';
+          break;
+        }
+
+        if (said.ec9) speakBridgeIfNeeded(['ec9b', 'ec10b']);
+      }
+
+      dropHit(bridgeRedDoor);
+      if (bridgeEntrySlab) dropHit(bridgeEntrySlab);
+      dropHit(anchorMoonMesh);
+
+      // ======================================================================
+      // 第 5 段（3:25–4:15）：无词月面 / 暖屋归途
+      // ======================================================================
+      curSeg = 5;
+      G.end.choice = choice;
+      // 确保前 5 段结束后总耗时至少 ~235 秒（加上第 6 段 ~21 秒与淡白，全程稳落 4–6 分钟）
+      const minTotalAfterSeg5 = 236.0;
+
+      if (choice === 'obey') {
+        // ---- 分支 A：顺从（沿暖光滑梯滑进关着窗帘的小屋，合上书本准时收工）
+        slidingToCottage = true;
+        me.on = false;
+        bridgeRedDoor.open(1.75, .75);
+        FX.ding();
+        enqueueTalk('ec17', .35);
+
+        const p0 = me.p.clone();
+        yield tween(2.1, k => {
+          const e = ease(k);
+          me.p.x = lerp(p0.x, bridgeDoorPos.x, e);
+          me.p.y = lerp(p0.y, bridgeDoorPos.y, e);
+          me.p.z = lerp(p0.z, bridgeDoorPos.z, e);
+        });
+        yield fade(1, .55, '#f2eadc');
+        inCottage = true;
+        slidingToCottage = false;
+        cottageG.visible = true;
+        sunsetG.visible = false;
+        applySkyGradient(0, true);
+        X.sky(0xd9ccb8, 12, 48);
+        X.sun(new V3(.2, 1, .3).normalize(), .85);
+        X.hemi.color.setHex(0xffeacc);
+        X.hemi.groundColor.setHex(0x8e7c66);
+        X.hemi.intensity = 1.65;
+        warmPoint.position.set(COTTAGE.x, COTTAGE.y + 2.6, COTTAGE.z - 4.2);
+        warmPoint.intensity = 2.6;
+        me.g = 15;
+        me.jv = 4.6;
+        me.p.set(COTTAGE.x, COTTAGE.y, COTTAGE.z - .4);
+        me.yaw = 0;
+        me.pitch = .02;
+        yield fade(0, .75, '#f2eadc');
+        me.on = true;
+
+        // 桌前合上的书可点击微动（提示外面再无通往天上的口子）
+        addHit(deskBook, 5.0, () => {
+          FX.tick();
+          tween(.35, k => { deskBook.rotation.y = .18 + Math.sin(k * Math.PI) * .12; });
+          if (!said.ec17b && !busy() && !talkQ.length) enqueueTalk('ec17b', .25);
+        });
+        const seg5ObeyT = G.T;
+        let seg5ObeyDoneT = 0;
+        while (alive) {
+          yield 0;
+          speakBridgeIfNeeded(['ec17b']);
+          if (said.ec17b && !busy() && !talkQ.length) {
+            if (!seg5ObeyDoneT) seg5ObeyDoneT = G.T;
+            if (G.T - seg5ObeyT >= 14.0 && G.T - seg5ObeyDoneT >= 4.2) break;
+          }
+        }
+      } else if (choice === 'no') {
+        // ---- 分支 B：说“不”（飞越黑渊落入月尘 -> 气急念天气 -> 6 秒故意安静 -> 认输自白）
+        const seg5NoT = G.T;
+        me.g = 1.9;
+        me.jv = 3.1;
+        warmPoint.intensity = 0;
+        enqueueTalk('ec11', .35);
+
+        // 确保玩家稳稳划过弧线落到月面环形山尘土中（使用真实 dt）
+        const jumpT0 = G.T;
+        let jpPrev = G.T;
+        while (alive && (me.p.z > -128.0 || me.air) && G.T - jumpT0 < 4.5) {
+          const jdt = Math.min(.05, Math.max(0, G.T - jpPrev));
+          jpPrev = G.T;
+          if (me.p.z > -129.0) me.p.z -= 7.2 * jdt;
+          yield 0;
+        }
+        FX.step();
+        while (alive && (!said.ec11 || busy())) yield 0;
+
+        enqueueTalk('ec12', .35);
+        while (alive && (!said.ec12 || busy())) yield 0;
+        yield 1.0;
+        enqueueTalk('ec12b', .35);
+        while (alive && (!said.ec12b || busy())) yield 0;
+        yield 1.0;
+        enqueueTalk('ec13', .35);
+        while (alive && (!said.ec13 || busy())) yield 0;
+
+        // 方案写明的故意安静 6 秒：月尘慢慢落定，四周只有星海与缓慢旋转的地球
+        inIntentionalSilence = true;
+        const silT0 = G.T;
+        while (alive && G.T - silT0 < 6.0) yield 0;
+        inIntentionalSilence = false;
+        lastVoiceEndT = G.T;
+
+        enqueueTalk('ec14', .35);
+        while (alive && (!said.ec14 || busy())) yield 0;
+        yield 1.4;
+        enqueueTalk('ec15', .35);
+        while (alive && (!said.ec15 || busy())) yield 0;
+
+        let seg5NoDoneT = 0;
+        while (alive) {
+          yield 0;
+          speakBridgeIfNeeded(['ec15b', 'ec15c']);
+          if (said.ec15c && !busy() && !talkQ.length) {
+            if (!seg5NoDoneT) seg5NoDoneT = G.T;
+            if (G.T - seg5NoT >= 46.0 && (G.T - stageStartT >= minTotalAfterSeg5 || G.T - seg5NoDoneT >= 4.2)) break;
+          }
+        }
+      } else {
+        // ---- 分支 C：不动手挂机（羽毛般被风吹落月面浅坑，安全桥仍完整悬在半空）
+        const seg5IdleT = G.T;
+        me.on = false;
+        me.g = 1.9;
+        me.jv = 3.1;
+        warmPoint.intensity = 2.0;
+        FX.rise();
+        enqueueTalk('ec19', .35);
+        const p0 = me.p.clone();
+        const landX = -12.0, landZ = -138.0, landY = moonHeightAt(landX, landZ);
+        yield tween(4.6, k => {
+          const e = ease(k);
+          me.p.x = lerp(p0.x, landX, e);
+          me.p.z = lerp(p0.z, landZ, e);
+          me.p.y = lerp(p0.y, landY, e) + Math.sin(k * Math.PI) * 3.8;
+          me.yaw = lerp(me.yaw, -.32, .03);
+        });
+        FX.step();
+        me.on = true;
+        while (alive && (!said.ec19 || busy())) yield 0;
+        yield 1.6;
+        enqueueTalk('ec15', .35);
+        while (alive && (!said.ec15 || busy())) yield 0;
+
+        let seg5IdleDoneT = 0;
+        while (alive) {
+          yield 0;
+          speakBridgeIfNeeded(['ec19b']);
+          if (said.ec19b && !busy() && !talkQ.length) {
+            if (!seg5IdleDoneT) seg5IdleDoneT = G.T;
+            if (G.T - seg5IdleT >= 22.0 && (G.T - stageStartT >= minTotalAfterSeg5 || G.T - seg5IdleDoneT >= 4.2)) break;
+          }
+        }
+      }
+
+      // ======================================================================
+      // 第 6 段（4:15–5:05）：最后画面、自由漫步、慢慢变白、yield* K.home(0)
+      // ======================================================================
+      curSeg = 6;
+      const seg6Start = G.T;
+
+      if (choice === 'no') enqueueTalk('ec16', .35);
+      else if (choice === 'idle') enqueueTalk('ec20', .35);
+
+      // 最后画面停住以后让玩家随便走 20 秒左右（保证衔接不超 8 秒）
+      let seg6TailDoneT = 0;
+      while (alive && G.T - seg6Start < 21.0) {
+        yield 0;
+        if (choice === 'no') {
+          if (!said.ec20 && G.T - seg6Start > 4.5 && !busy() && !talkQ.length) {
+            enqueueTalk('ec20', .35);
+          }
+          if (said.ec20) speakBridgeIfNeeded(['ec16b']);
+          if (said.ec16b && !busy() && !talkQ.length) {
+            if (!seg6TailDoneT) seg6TailDoneT = G.T;
+            if (G.T - seg6TailDoneT >= 4.8 && G.T - seg6Start >= 15.0) break;
+          }
+        } else if (choice === 'obey') {
+          speakBridgeIfNeeded(['ec17c']);
+          if (said.ec17c && !busy() && !talkQ.length) {
+            if (!seg6TailDoneT) seg6TailDoneT = G.T;
+            if (G.T - seg6TailDoneT >= 4.8) break;
+          }
+        } else {
+          if (said.ec20) speakBridgeIfNeeded(['ec19c']);
+          if (said.ec19c && !busy() && !talkQ.length) {
+            if (!seg6TailDoneT) seg6TailDoneT = G.T;
+            if (G.T - seg6TailDoneT >= 4.8 && G.T - seg6Start >= 14.0) break;
+          }
+        }
+      }
+
+      if (!alive) return;
+
+      // 等待最后一句旁白自然落音，再慢慢变白，然后 yield* K.home(0)
+      fadeOutStarted = true;
+      const waitVoiceT = G.T;
+      while (alive && (busy() || talkQ.length) && G.T - waitVoiceT < 5.0) {
+        yield 0;
+      }
+
+      L.endCDone = 1;
+      L.endCChoice = choice;
+
+      me.on = false;
+      yield fade(1, 2.4, '#ffffff');
+      cleanup();
+      if (typeof home === 'function') {
+        yield* home(0);
+      }
+    } finally {
+      cleanup();
+    }
+  }
+
+  return { run: play, when };
+};
+
+/*
+===============================================================================
+一、三种走法各怎么操作
+===============================================================================
+1. 顺从（obey）：
+   - 前 3 段沿黄昏走廊屋脊高跳越过断口，踩着浮空家具云海栈道（挣断/跳过白绳）登上云上钟摆台，踢动小月球（或踩入自转小门圈）点亮银白月尘跳道走进第 4 段深空悬台。
+   - 第 4 段旁白向右下方搭起暖光“安全折返滑梯桥”后，顺着走上折返桥（或直接点一下桥头/远端的“终点”红门），即可滑入关着窗帘的小屋，听旁白准时收工，自由在屋里走 20 秒后淡白回主走廊。
+2. 说“不”（no）：
+   - 全程无任何按钮与提示文字。到第 4 段深空悬台看见暖光折返桥后，无视折返桥，面向前方的巨大月亮直接跨越悬台边缘跳进深空裂隙，或者走近踢飞/点击压在桥头的那颗 34 厘米小月球。
+   - 折返桥瞬间散成漫天星带砖块，旁白气急念天气后陷入 6 秒无词留白，接着认输自白并用“我”看远方蓝绿地球；最后可在低重力月面自由跳走、踢红苹果、看绿路牌 20 秒后淡白退场。
+3. 不动手（idle）：
+   - 进入 `end_c` 后全程不操作也不会卡死：第 1–3 段在停留超过约 10–12 秒后，高空微风会温柔牵引主角自动越过屋脊与浮空家具板、点亮月尘跳道来到第 4 段悬台。
+   - 在第 4 段静止站立满 25 秒，残余低重力微风会将主角像羽毛一样吹进月亮外围一个避风浅坑，身后安全桥完整悬在半空；醒来后仍可自由在月面散步 20 秒后淡白退场。
+
+二、我自己没把握的地方
+===============================================================================
+1. 无配音时的台词节奏与总时长平衡：
+   - 当未挂载 `VO` 语音文件时，宿主 `game.js` 走 `guess()` 估算每句字幕时长；为确保任何走法下绝不出现超过 8 秒的无声冷场，本模块除 `ec1..ec20`（及第 5 段说“不”写明的 6 秒故意安静）外，在 `5.2` 秒空闲阈值处穿插了《不准时》专属补句（`ec1b`..`ec19c`，共 20 句），每句仅说一次且按三路走法独立分配。
+2. 移动端虚拟摇杆与“点一下互动 / 空中微调”的边界：
+   - 宿主 `game.js` 在屏幕右半区 `touchend` 会自动把非点击热区的轻点判作跳跃，而本模块在捕获阶段先以 `(clientX, clientY)` 做射线拾取（白绳、小月球、红苹果、折返桥红门等），命中时通过 `stopImmediatePropagation()` 阻止误跳；若第 2 段玩家正站在白绳正前方想原地起跳而非断绳，屏幕射线恰好对准白绳时可能优先触发断绳动作（同样可推进剧情，不会卡死）。
+3. `K.talk` 与渐变穹顶在极低端移动设备上的兼容性：
+   - 实查 `game.js` 的 `KIT` 仅暴露 `say`/`busy`/`hush` 而无 `K.talk`，本文件已对 `typeof K.talk === 'function'` 做先判后调并自建串行协程队列；天空穹顶仅在海拔变化超过 `0.5%` 时才重算 825 个顶点颜色并上传一次 GPU，云海与月石全部采用 `InstancedMesh` 合并 Draw Call 且阴影光源只保留宿主 `sun` 一盏，理论上可在手机端维持 60 帧，但尚未在真机低端 GPU 上实测极限填充率。
+===============================================================================
+*/
+
+// 结局 D《满分》（end_d｜味道：吵、荒唐）—— 对应 ends2.txt 的 D 部分（六段推进、三种走法、全长约 4–5.5 分钟）
+// 接口：window.PLAY_end_d = K => ({ run: function* () {...}, when: L => true })
+//
+// 暴露进度：G.end = { seg, choice, t }
+//   seg:    1..6（当前段号）
+//   choice: null | 'no' | 'obey' | 'idle'（当前走法）
+//   t:      本结局已运行秒数
+window.PLAY_end_d = K => {
+  const { T3, M, C, box, door, label, tone, FX, me, run, tween, fade, say, busy, hush, G, home, tile, X } = K;
+  const V3 = T3.Vector3;
+  const V2 = T3.Vector2;
+  const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
+  const R = Math.random;
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const ease = x => x * x * (3 - 2 * x);
+  const mem = () => G.L || (G.L = {});
+
+  // ends2.txt 原版 20 句（ed1..ed20）+ 防超过 8 秒冷场的段内接话（绝不覆盖宿主已有 LINES）
+  const ED_LINES = {
+    ed1:  ['Listen to that applause! Not an empty seat…|well, technically they\'re all empty.', '听听这掌声！全场座无虚席……|嗯，按理说椅子上是没坐人。'],
+    ed2:  ['One hundred percent! Unanimous again!|Mind your elbows, the crowd is pressing in.', '百分百！又是全票通过！|留神胳膊肘，热心观众快挤上来了。'],
+    ed3:  ['Remember that card marked four?|We gilded it! Now it means top marks.', '还记得前头那块写着“四”的木牌吗？|我给它镀了金！现在它专指一百分。'],
+    ed4:  ['Even your little complaints earlier…|the hall voted them charming, extra points!', '连你早先挑过的那些刺……|全场一致认为那是真性情，照样给你加分！'],
+    ed5:  ['Don\'t look under the podium!|Those two stars on my desk are samples.', '别往讲台底下瞎瞄！|我桌上放的那两颗金星，是厂家样品。'],
+    ed6:  ['Hit another praise pillar, Wright!|Look at those chairs climbing up the ceiling!', '再去碰一根赞美柱吧，莱特！|瞧那些椅子，高兴得都快爬上天花板了！'],
+    ed7:  ['Up to the gold chair now.|Sit down, stamp the page, never leave!', '迈上这把金椅子吧。|坐稳了，盖上章，一辈子都别走了！'],
+    ed8:  ['Why aren\'t you sitting? Everybody\'s waiting!|The applause is getting awfully loud in here.', '怎么还不落座？大伙儿可都干等着呢！|这屋里的掌声，再拍下去耳朵都要震聋了。'],
+    ed9:  ['Don\'t touch that dusty grey chair!|It\'s ugly, and it ruins the symmetry!', '千万别动那把沾灰的破椅子！|难看死了，多破坏全场对称啊！'],
+    ed10: ['Put the stamp down, Wright! I\'m begging you!|One clap more, and we\'re home!', '把印章放下，莱特！我真求你了！|再多忍一声掌声，咱们就体体面面回家了！'],
+    ed11: ['…I don\'t like you like this.', '……我不喜欢你这样。'],
+    ed12: ['Happy now? Everybody\'s gone quiet.|Cold in this hall, isn\'t it? Terrible draughts.', '这下如愿了？全场人都叫你晾这儿了。|这大屋子真够冷的，门缝风钻得难受。'],
+    ed13: ['Go on, take your wide empty road.|Don\'t expect a single clap out there.', '走吧，走你那条没人鼓掌的宽大马路去。|出去了可别指望谁替你拍半下巴掌。'],
+    ed14: ['The stone\'s uneven. The sky\'s too bright.|Proper stories stay indoors out of the sun.', '石板铺得歪，外头日头也晒得刺眼。|正经故事都该待在屋里头，谁出来吹风啊。'],
+    ed15: ['…Walked quite a way, haven\'t we?|I suppose the chairs were getting crowded.', '……不知不觉，倒也走出挺远一段路了。|不过话又说回来，屋里那些椅子确实挤得慌。'],
+    ed16: ['Anyway, as Wright walked down that wide road…|oh, ignore me, I just like the sound.', '话说回来，莱特走在宽敞的大路上……|算了，别理我，我就是嘴闲不住爱念叨。'],
+    ed17: ['Ten thousand chairs, all cheering for Wright!|Wait, I can barely see your face now!', '一万把椅子，齐刷刷给莱特叫好！|等等，金纸叠太高，我都快看不见你脸了！'],
+    ed18: ['Standing still? Ah, modest to a fault!|Give the hero a nudge onto the stage.', '原地站着不动？哎呀，太谦虚了！|大伙儿搭把手，把主角请上台去！'],
+    ed19: ['Too lazy even to take a prize.|Fine, half a door, and keep the folding chairs.', '连领个奖都犯懒，真服了你了。|行，给你开半扇门，边上那两排折叠椅你自己留着吧。'],
+    ed20: ['Look at that fresh sign by the kerb.|Days since last “no”: zero.', '瞧瞧路边刚刷上白漆的新牌子。|上头写着：距离上次说“不”已有天数，零。'],
+    // 仅在单段停留/挂机等待/20 秒收尾自由漫步期间防超过 8 秒冷场的段内短接话
+    ed1b: ['Keep stepping forward, Wright.|Every plank here has been pre-approved.', '继续往前走吧，莱特。|这儿每块地板都是提前投过票的。'],
+    ed6b: ['Another shower of gold for you.|The grand podium is straight ahead.', '又是一阵满堂金礼花！|金光高台就在正前头了。'],
+    ed8b: ['The red ink is still wet on the pad.|Just one polite little sit-down.', '印泥还湿着呢。|只要体面地往金椅子上一坐就行。'],
+    ed17b:['Higher and higher, all gold and cheers!|Isn\'t this every hero\'s dream?', '越叠越高，满眼全是金光和叫好！|这不正是主角梦寐以求的排场吗？'],
+    ed20b:['Walk anywhere you please out here.|Nobody\'s keeping score any more.', '外头随便往哪儿走都行。|这儿再没人拿着满分牌记账了。'],
+    ed21: ['Look at those yellow hundred plaques shining!|Every single wall agrees with you.', '瞧两面墙上那些亮黄的一百分牌子！|满屋子砖头瓦块都举手赞成你。'],
+    ed22: ['The front row just edged closer again.|Through that gold arch, Wright, hurry up.', '前排那几溜椅子又往前凑了半步。|快穿过前头那道金框拱门吧，莱特。'],
+    ed23: ['Even those golden apples on the velvet agree!|Look up, the ceiling chairs are nodding faster.', '连绒布台子上的镀金苹果都夸你呢！|抬头瞧，天花板那圈椅子点得更欢了。'],
+    ed24: ['Three gold steps, all carpeted in red.|Just climb straight up to the big seat.', '三层金台阶，红毯铺得平平整整。|直接迈上去坐那把大椅子就行。'],
+    ed25: ['Ignore those stacked chairs behind the throne.|Nobody needs that red door anyway.', '别管大椅子后头叠成堆的那些空椅。|反正那扇红门留着也没什么用。'],
+    ed26: ['Awful chill in this hall all of a sudden.|And look how crooked these wooden chairs sit.', '这屋里怎么说冷就冷下来了。|再瞧地上这些木头椅子，摆得东倒西歪的。'],
+    ed27: ['Damp weather makes every chair leg creak.|Not a single decent backrest in the room.', '天气一潮，每条椅子腿都吱呀乱响。|满屋子找不出半张像样的靠背。'],
+    ed28: ['Biting draught coming straight under the door.|Those stacked chairs look downright shabby now.', '门底下的冷风直往裤脚里灌。|后头那堆叠着的椅子，这会儿看着真寒碜。'],
+    ed29: ['Dreadful air in here, far too dry.|Two hundred empty chairs, and every cushion flat.', '屋里这空气干巴巴的，闷得慌。|两百把空椅子，垫子全坐塌了似的。'],
+    ed30: ['Sharp wind out here, right in your face.|Least those noisy chairs stayed behind us.', '外头这风硬得很，直往脸上吹。|好歹屋里那些吵人的椅子没跟出来。'],
+    ed31: ['Tall cypress trees along both sides now.|The blue hills sit awfully far off.', '大路两边一排排全是高柏树。|前头那些淡蓝山影看着还远着呢。'],
+    ed32: ['Fresh white paint on that wooden board.|Funny how quiet the stones sound out here.', '那块木牌上的白漆瞧着刚干透。|怪了，脚底石板声在这儿听着还挺清静。']
+  };
+
+  const ensureLines = () => {
+    const tb = (X && X.L) || (typeof window !== 'undefined' && window.LINES);
+    if (!tb) return;
+    for (const k in ED_LINES) if (!tb[k]) tb[k] = ED_LINES[k];
+  };
+  ensureLines();
+
+  // 合并多个 BoxGeometry 为单几何体，使上百把椅子/树木仅占 1 个 InstancedMesh DrawCall
+  const mergeBoxes = parts => {
+    const pos = [], norm = [], uv = [], idx = [];
+    let vOff = 0;
+    for (const [w, h, d, x, y, z] of parts) {
+      const g = new T3.BoxGeometry(w, h, d);
+      const p = g.attributes.position.array;
+      const n = g.attributes.normal.array;
+      const u = g.attributes.uv.array;
+      const ix = g.index.array;
+      for (let i = 0; i < p.length; i += 3) {
+        pos.push(p[i] + x, p[i + 1] + y, p[i + 2] + z);
+        norm.push(n[i], n[i + 1], n[i + 2]);
+      }
+      for (let i = 0; i < u.length; i++) uv.push(u[i]);
+      for (let i = 0; i < ix.length; i++) idx.push(ix[i] + vOff);
+      vOff += p.length / 3;
+      g.dispose();
+    }
+    const out = new T3.BufferGeometry();
+    out.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new T3.Float32BufferAttribute(norm, 3));
+    out.setAttribute('uv', new T3.Float32BufferAttribute(uv, 2));
+    out.setIndex(idx);
+    return out;
+  };
+
+  const CHAIR_PARTS = [
+    [.50, .055, .50, 0, .46, 0],
+    [.50, .54, .05, 0, .79, .225],
+    [.05, .44, .05, -.21, .22, -.21],
+    [.05, .44, .05,  .21, .22, -.21],
+    [.05, .44, .05, -.21, .22,  .21],
+    [.05, .44, .05,  .21, .22,  .21]
+  ];
+
+  // 程序化 WebAudio 掌声合成器：支持旁白自动让声、说“不”0ms 干脆掐断、4 秒死寂灯丝微嗡
+  const createApplause = () => {
+    let ctx = null, master = null, appBus = null, bedGain = null, buzzGain = null;
+    let bedSrc = null, buzzSrcA = null, buzzSrcB = null;
+    let active = true, targetLevel = 0.25, curDuck = 1, clapAcc = 0, closed = false, cheerT = 0;
+
+    const init = () => {
+      if (ctx || closed) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 0.85;
+        master.connect(ctx.destination);
+
+        appBus = ctx.createGain();
+        appBus.gain.value = 0;
+        appBus.connect(master);
+
+        const len = ctx.sampleRate * 2;
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        let b0 = 0, b1 = 0;
+        for (let i = 0; i < len; i++) {
+          const w = Math.random() * 2 - 1;
+          b0 = b0 * 0.94 + w * 0.06;
+          b1 = b1 * 0.72 + w * 0.28;
+          ch[i] = w * 0.52 + b1 * 0.35 + b0 * 0.25;
+        }
+        init.buf = buf;
+
+        bedSrc = ctx.createBufferSource();
+        bedSrc.buffer = buf;
+        bedSrc.loop = true;
+        const fLow = ctx.createBiquadFilter();
+        fLow.type = 'bandpass'; fLow.frequency.value = 880; fLow.Q.value = 0.85;
+        const fHi = ctx.createBiquadFilter();
+        fHi.type = 'bandpass'; fHi.frequency.value = 2050; fHi.Q.value = 1.05;
+        bedGain = ctx.createGain();
+        bedGain.gain.value = 0.16;
+        bedSrc.connect(fLow).connect(bedGain);
+        bedSrc.connect(fHi).connect(bedGain);
+        bedGain.connect(appBus);
+        bedSrc.start();
+
+        // 4 秒死寂专用冷光灯丝微弱嗡鸣
+        buzzGain = ctx.createGain();
+        buzzGain.gain.value = 0;
+        buzzGain.connect(master);
+        buzzSrcA = ctx.createOscillator();
+        buzzSrcA.type = 'sawtooth';
+        buzzSrcA.frequency.value = 120;
+        const bzF = ctx.createBiquadFilter();
+        bzF.type = 'bandpass'; bzF.frequency.value = 220; bzF.Q.value = 2.5;
+        buzzSrcB = ctx.createOscillator();
+        buzzSrcB.type = 'sine';
+        buzzSrcB.frequency.value = 2480;
+        const bzHiG = ctx.createGain();
+        bzHiG.gain.value = 0.16;
+        buzzSrcA.connect(bzF).connect(buzzGain);
+        buzzSrcB.connect(bzHiG).connect(buzzGain);
+        buzzSrcA.start();
+        buzzSrcB.start();
+      } catch (e) {}
+    };
+
+    const resume = () => {
+      try { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => 0); } catch (e) {}
+    };
+
+    const spawnClap = (vol, bright) => {
+      if (!ctx || !appBus || !active || ctx.state !== 'running') return;
+      try {
+        const t = ctx.currentTime;
+        const s = ctx.createBufferSource();
+        s.buffer = init.buf;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = (bright ? 1650 : 1050) + Math.random() * 1150;
+        f.Q.value = 1.2 + Math.random() * 1.1;
+        const g = ctx.createGain();
+        const dur = 0.028 + Math.random() * 0.032;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        s.connect(f).connect(g).connect(appBus);
+        s.start(t, Math.random() * 1.5, dur + 0.01);
+      } catch (e) {}
+    };
+
+    const spawnCheer = vol => {
+      if (!ctx || !appBus || !active || ctx.state !== 'running') return;
+      try {
+        const t = ctx.currentTime;
+        const s = ctx.createBufferSource();
+        s.buffer = init.buf;
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.setValueAtTime(520 + Math.random() * 180, t);
+        f.frequency.exponentialRampToValueAtTime(780 + Math.random() * 200, t + 0.45);
+        f.Q.value = 2.6;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.14);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.65);
+        s.connect(f).connect(g).connect(appBus);
+        s.start(t, Math.random() * 1.0, 0.7);
+      } catch (e) {}
+    };
+
+    return {
+      init,
+      resume,
+      setLevel: v => { targetLevel = clamp(v, 0, 1.5); },
+      burstCheer: () => {
+        if (!active) return;
+        spawnCheer(0.18);
+        for (let i = 0; i < 6; i++) spawnClap(0.16, true);
+        if (FX && FX.pop) FX.pop();
+      },
+      // 说“不”掀翻瞬间：立刻断开整条掌声总线，零残响干脆掐断
+      cutDead: () => {
+        active = false;
+        targetLevel = 0;
+        clapAcc = 0;
+        if (!ctx) return;
+        try {
+          const t = ctx.currentTime;
+          if (appBus) {
+            appBus.gain.cancelScheduledValues(t);
+            appBus.gain.setValueAtTime(0, t);
+            try { appBus.disconnect(); } catch (e) {}
+            appBus = null;
+          }
+        } catch (e) {}
+      },
+      setBuzz: v => {
+        if (!ctx || !buzzGain) return;
+        try {
+          buzzGain.gain.setTargetAtTime(clamp(v, 0, 0.05), ctx.currentTime, 0.05);
+        } catch (e) {}
+      },
+      tick: (dt, isBusy, muted) => {
+        if (closed || !ctx) return;
+        try {
+          const t = ctx.currentTime;
+          if (master) master.gain.setTargetAtTime(muted ? 0 : 0.85, t, 0.05);
+          if (!active || !appBus) return;
+          // 旁白开口时迅速压低到 22%，确保掌声绝不盖过旁白
+          const wantDuck = isBusy ? 0.22 : 1.0;
+          curDuck = lerp(curDuck, wantDuck, Math.min(1, dt * (isBusy ? 15 : 4)));
+          const eff = targetLevel * curDuck;
+          appBus.gain.setTargetAtTime(clamp(eff * 0.22, 0, 0.30), t, 0.06);
+          if (bedGain) {
+            const swell = 0.72 + 0.28 * Math.sin(t * 2.1) * Math.cos(t * 0.85);
+            bedGain.gain.setTargetAtTime(clamp(eff * 0.24 * swell, 0, 0.34), t, 0.08);
+          }
+          if (!muted && eff > 0.04 && ctx.state === 'running') {
+            const rate = 4 + targetLevel * 22;
+            clapAcc += dt * rate;
+            let cap = 3;
+            while (clapAcc >= 1 && cap-- > 0) {
+              clapAcc -= 1;
+              spawnClap(clamp(0.11 + eff * 0.14, 0.05, 0.26), Math.random() < 0.55);
+            }
+            if (clapAcc > 3) clapAcc = 0;
+            cheerT += dt;
+            if (targetLevel > 0.55 && cheerT > 1.8) {
+              cheerT = 0;
+              if (Math.random() < 0.65) spawnCheer(clamp(0.08 * eff, 0.02, 0.14));
+            }
+          }
+        } catch (e) {}
+      },
+      dispose: () => {
+        if (closed) return;
+        closed = true;
+        active = false;
+        try { if (bedSrc) bedSrc.stop(); } catch (e) {}
+        try { if (buzzSrcA) buzzSrcA.stop(); } catch (e) {}
+        try { if (buzzSrcB) buzzSrcB.stop(); } catch (e) {}
+        try { if (appBus) appBus.disconnect(); } catch (e) {}
+        try { if (buzzGain) buzzGain.disconnect(); } catch (e) {}
+        try { if (master) master.disconnect(); } catch (e) {}
+        try { if (ctx) ctx.close().catch(() => 0); } catch (e) {}
+        ctx = null;
+      }
+    };
+  };
+
+  function* play() {
+    ensureLines();
+    G.stage = G.route = 'end_d';
+    me.on = false;
+    hush();
+
+    const fadeEl = $('#fade');
+    const curOp = +(fadeEl && fadeEl.style.opacity || 0);
+    if (curOp < 0.92) yield fade(1, 0.45, '#efece6');
+
+    // clearWorld() 会清空全局 tasks，清场后立即用 run(stage()) 启动本结局主协程
+    X.clearWorld();
+    run(stage());
+  }
+
+  function* stage() {
+    ensureLines();
+    const W = X.W;
+    const L = mem();
+    const prevLast = G.last;
+    const prevLoop = G.loop;
+
+    G.stage = G.route = 'end_d';
+    G.last = prevLast;
+    G.loop = prevLoop;
+    X.H = { solid: false, walls: [], Ln: 185 };
+
+    const t0 = G.T;
+    const prog = G.end = { seg: 1, choice: null, t: 0 };
+
+    me.p.set(0, 0, 4.0);
+    me.v.set(0, 0, 0);
+    me.yaw = 0;
+    me.pitch = 0;
+    me.roll = 0;
+    me.eye = 1.62;
+    me.g = 15;
+    me.jv = 4.6;
+    me.on = false;
+
+    // 统一追踪自建几何体、材质、贴图与对象，退场彻底释放（绝不释放 K.M 共享材质）
+    const ownGeos = [];
+    const ownMats = [];
+    const ownTexs = [];
+    const ownObjs = [];
+    const domEls = [];
+    const trackGeo = g => { ownGeos.push(g); return g; };
+    const trackMat = m => { ownMats.push(m); return m; };
+    const trackTex = t => { ownTexs.push(t); return t; };
+    const mkMat = (Cls, opt) => trackMat(new Cls(opt));
+
+    // ---- 1. 有机质感材质与程序化贴图（避免塑料感与单调灰，且兼容 K.tile 平铺）
+    const texTex = (w, h, fn, rep) => {
+      let t;
+      if (X.canvasTex) {
+        t = X.canvasTex(w, h, fn, rep);
+      } else {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        fn(c.getContext('2d'), w, h);
+        t = new T3.CanvasTexture(c);
+        t.colorSpace = T3.SRGBColorSpace;
+        if (rep) { t.wrapS = t.wrapT = T3.RepeatWrapping; t.repeat.set(...rep); }
+      }
+      return trackTex(t);
+    };
+
+    const marbleTex = texTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#ddd5c5';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1400; i++) {
+        g.fillStyle = i % 3 === 0 ? 'rgba(170,156,136,.32)' : i % 3 === 1 ? 'rgba(250,244,234,.44)' : 'rgba(128,114,96,.18)';
+        g.fillRect(R() * w, R() * h, 2 + R() * 8, 2 + R() * 8);
+      }
+      g.strokeStyle = 'rgba(108,94,76,.26)';
+      g.lineWidth = 3;
+      g.strokeRect(2, 2, w - 4, h - 4);
+      g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+    }, [1, 1]);
+
+    const carpetTex = texTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#8b241d';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1800; i++) {
+        g.fillStyle = i % 2 ? 'rgba(170,58,42,.24)' : 'rgba(62,13,9,.22)';
+        g.fillRect(R() * w, R() * h, 2, 4);
+      }
+      g.fillStyle = '#d8a948';
+      g.fillRect(0, 0, 14, h);
+      g.fillRect(w - 14, 0, 14, h);
+      g.fillStyle = '#5e1712';
+      g.fillRect(16, 0, 4, h);
+      g.fillRect(w - 20, 0, 4, h);
+    }, [1, 1]);
+
+    const stoneTex = texTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#7c8791';
+      g.fillRect(0, 0, w, h);
+      const cols = 4, rows = 4, cw = w / cols, ch = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const off = (r % 2) * (cw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const v = 116 + Math.floor(R() * 24);
+          g.fillStyle = `rgb(${v - 6},${v + 3},${v + 11})`;
+          g.fillRect(c * cw + off + 3, r * ch + 3, cw - 6, ch - 6);
+          g.fillStyle = 'rgba(255,255,255,.07)';
+          g.fillRect(c * cw + off + 5, r * ch + 5, cw - 10, 4);
+        }
+      }
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = i % 2 ? 'rgba(38,46,54,.14)' : 'rgba(222,234,242,.12)';
+        g.fillRect(R() * w, R() * h, 2 + R() * 4, 2 + R() * 4);
+      }
+    }, [1, 1]);
+
+    const grassTex = texTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#6c7d64';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = i % 3 === 0 ? 'rgba(84,102,76,.46)' : i % 3 === 1 ? 'rgba(134,150,114,.34)' : 'rgba(56,66,52,.36)';
+        g.fillRect(R() * w, R() * h, 2 + R() * 5, 2 + R() * 5);
+      }
+    }, [1, 1]);
+
+    const creamWallMat  = mkMat(T3.MeshStandardMaterial, { color: 0xebe2d1, roughness: 0.90 });
+    const wainscotMat   = mkMat(T3.MeshStandardMaterial, { color: 0xc5b294, roughness: 0.80 });
+    const marbleMat     = mkMat(T3.MeshStandardMaterial, { map: marbleTex, roughness: 0.74 });
+    const carpetMat     = mkMat(T3.MeshStandardMaterial, { map: carpetTex, roughness: 0.92 });
+    const chairWoodMat  = mkMat(T3.MeshStandardMaterial, { color: 0x994a34, roughness: 0.72 });
+    const chairGoldMat  = mkMat(T3.MeshStandardMaterial, { color: 0xd4a43c, roughness: 0.40, metalness: 0.54 });
+    const chairGreyMat  = mkMat(T3.MeshStandardMaterial, { color: 0x676560, roughness: 0.94 });
+    const foldChairMat  = mkMat(T3.MeshStandardMaterial, { color: 0x59636b, roughness: 0.66, metalness: 0.30 });
+    const goldMat       = mkMat(T3.MeshStandardMaterial, { color: 0xd8a438, roughness: 0.38, metalness: 0.62, emissive: 0x68480c, emissiveIntensity: 0.14 });
+    const velvetMat     = mkMat(T3.MeshStandardMaterial, { color: 0x7a1e18, roughness: 0.90 });
+    const confettiMat   = mkMat(T3.MeshBasicMaterial, { color: 0xf6c94d, side: T3.DoubleSide });
+    const dustSparkMat  = mkMat(T3.MeshBasicMaterial, { color: 0xffd764, transparent: true, opacity: 0.92 });
+    const stoneRoadMat  = mkMat(T3.MeshStandardMaterial, { map: stoneTex, roughness: 0.86 });
+    const grassMat      = mkMat(T3.MeshStandardMaterial, { map: grassTex, roughness: 0.96 });
+    const hillNearMat   = mkMat(T3.MeshStandardMaterial, { color: 0x687e6b, roughness: 0.95 });
+    const hillMidMat    = mkMat(T3.MeshStandardMaterial, { color: 0x778f9c, roughness: 0.97 });
+    const hillFarMat    = mkMat(T3.MeshStandardMaterial, { color: 0x98b3c8, roughness: 1.0 });
+    const treeLeafMat   = mkMat(T3.MeshStandardMaterial, { color: 0x486250, roughness: 0.90 });
+    const treeTrunkMat  = mkMat(T3.MeshStandardMaterial, { color: 0x5c4738, roughness: 0.92 });
+    const cloudMat      = mkMat(T3.MeshBasicMaterial, { color: 0xf8fbff, transparent: true, opacity: 0.62, depthWrite: false });
+    const stonePostMat  = mkMat(T3.MeshStandardMaterial, { color: 0xb6bcc1, roughness: 0.86 });
+    const shadowAlcMat  = mkMat(T3.MeshBasicMaterial, { color: 0x384554, transparent: true, opacity: 0.28, depthWrite: false });
+    const poolGlowMat   = mkMat(T3.MeshBasicMaterial, { color: 0xfff0cc, transparent: true, opacity: 0.22, depthWrite: false, blending: T3.AdditiveBlending });
+    const darkScreenMat = mkMat(T3.MeshStandardMaterial, { color: 0x202328, roughness: 0.55 });
+    const paintBucketMat= mkMat(T3.MeshStandardMaterial, { color: 0xd8dce0, roughness: 0.5, metalness: 0.35 });
+
+    const chairGeo = trackGeo(mergeBoxes(CHAIR_PARTS));
+
+    // 检查 G.ledger 旧账（供第 2 段镀金展台呈现“反差萌加分”）
+    const hasLedger = key => Array.isArray(G.ledger) && G.ledger.some(it => it && it.key === key);
+    const hasOldCritique = hasLedger('cut_star') || hasLedger('said_no') || G.bad > 0;
+
+    // ---- 2. 分段搭建六个视觉截然不同的连续空间（沿 -Z 一直往前走）
+
+    // === 第 1 段：掌声迎宾道（z: +6 .. -32，暖金+红毯+160 把步步夹紧的木椅方阵+亮黄奖牌）
+    const SEG1_W = 18.4, SEG1_Z0 = 6.0, SEG1_Z1 = -32.0;
+    const s1Len = SEG1_Z0 - SEG1_Z1, s1MidZ = (SEG1_Z0 + SEG1_Z1) / 2;
+    const f1 = tile(box(SEG1_W, .16, s1Len, marbleMat, 0, -.08, s1MidZ, W), SEG1_W, s1Len);
+    f1.castShadow = false;
+    const c1 = tile(box(2.8, .022, s1Len - 1.2, carpetMat, 0, .011, s1MidZ, W), 2.8, s1Len - 1.2);
+    c1.castShadow = false;
+
+    box(SEG1_W + .4, 5.4, .24, creamWallMat, 0, 2.7, SEG1_Z0 + .12, W);
+    for (const s of [-1, 1]) {
+      box(.24, 5.4, s1Len, creamWallMat, s * (SEG1_W / 2 + .12), 2.7, s1MidZ, W);
+      box(.08, 1.05, s1Len, wainscotMat, s * (SEG1_W / 2 - .02), .525, s1MidZ, W);
+      for (let z = 3.5; z > -30; z -= 6.5) {
+        box(.16, 5.2, .28, M.trim, s * (SEG1_W / 2 - .06), 2.6, z, W).castShadow = false;
+        const bd = label([['100', .34, .46, '#b3382a', 800], ['满分 · YES!', .78, .24, '#2b2a28', 700]], 1.45, .92, { bg: '#f6d865', bar: '#d99a26' });
+        bd.position.set(s * (SEG1_W / 2 - .03), 2.65, z - 3.2);
+        bd.rotation.y = -s * Math.PI / 2;
+        W.add(bd);
+      }
+    }
+    box(SEG1_W, .14, s1Len, M.panel, 0, 5.4, s1MidZ, W).castShadow = false;
+    for (let z = 2; z > -31; z -= 5.2) {
+      box(2.8, .04, .55, M.lamp, 0, 5.31, z, W).castShadow = false;
+      const p = new T3.Mesh(trackGeo(new T3.CircleGeometry(2.6, 20)), poolGlowMat);
+      p.rotation.x = -Math.PI / 2; p.position.set(0, .025, z); W.add(p);
+    }
+
+    // 第 1 段尽头金框拱门与实体双开红金闸门（z = -32，彻底告别隐形空气墙）
+    for (const s of [-1, 1]) {
+      box(6.4, 5.4, .4, creamWallMat, s * 6.0, 2.7, -32.0, W);
+      box(.24, 3.8, .55, goldMat, s * 2.8, 1.9, -32.0, W);
+    }
+    box(5.8, 1.6, .4, creamWallMat, 0, 4.6, -32.0, W);
+    box(5.8, .24, .55, goldMat, 0, 3.8, -32.0, W);
+    const archLbl1 = label([['一致同意', .38, .44, '#fff8ea', 800], ['100% UNANIMOUS', .78, .22, '#f6d865', 600]], 3.2, .75, { bg: '#7d241c' });
+    archLbl1.position.set(0, 4.45, -31.76); W.add(archLbl1);
+
+    const mkDoubleGate = (gz, wHalf, h) => {
+      const lPiv = new T3.Group(), rPiv = new T3.Group();
+      lPiv.position.set(-wHalf, 0, gz);
+      rPiv.position.set( wHalf, 0, gz);
+      box(wHalf - .06, h, .12, velvetMat,  wHalf / 2, h / 2, 0, lPiv);
+      box(wHalf - .06, h, .12, velvetMat, -wHalf / 2, h / 2, 0, rPiv);
+      box(wHalf - .26, .16, .16, goldMat,  wHalf / 2, h * .65, 0, lPiv);
+      box(wHalf - .26, .16, .16, goldMat, -wHalf / 2, h * .65, 0, rPiv);
+      W.add(lPiv, rPiv);
+      return {
+        open: () => tween(.95, k => {
+          const e = ease(k);
+          lPiv.rotation.y =  1.65 * e;
+          rPiv.rotation.y = -1.65 * e;
+        })
+      };
+    };
+    const gate1 = mkDoubleGate(-31.95, 2.65, 3.6);
+
+    // 第 1 段 160 把迎宾空椅方阵（InstancedMesh）
+    const S1_ROWS = 10, S1_COLS = 8;
+    const s1Chairs = [];
+    for (const s of [-1, 1]) {
+      for (let r = 0; r < S1_ROWS; r++) {
+        for (let c = 0; c < S1_COLS; c++) {
+          const z = 2.6 - r * 3.35 + (R() - .5) * .18;
+          const baseX = s * (2.35 + c * 0.84);
+          s1Chairs.push({ s, r, c, x: baseX, baseX, z, ry: -s * Math.PI / 2 + (R() - .5) * .14, ph: R() * 6.28 });
+        }
+      }
+    }
+    const s1Inst = new T3.InstancedMesh(chairGeo, chairWoodMat, s1Chairs.length);
+    s1Inst.castShadow = true; s1Inst.receiveShadow = true; s1Inst.frustumCulled = false;
+    W.add(s1Inst);
+
+    // 4 把挂机助推空椅（身后滑来架起玩家）
+    const herdInst = new T3.InstancedMesh(chairGeo, chairWoodMat, 4);
+    herdInst.castShadow = true; herdInst.receiveShadow = true; herdInst.frustumCulled = false;
+    W.add(herdInst);
+    const herdChairs = [
+      { x: -1.1, z: 10, ry: Math.PI, on: false },
+      { x:  1.1, z: 10, ry: Math.PI, on: false },
+      { x: -0.5, z: 11, ry: Math.PI, on: false },
+      { x:  0.5, z: 11, ry: Math.PI, on: false }
+    ];
+
+    // === 第 2 段：赞美流水线圆场（中心 (0, -51)，半径 14.8m，高顶倒挂点头椅 + 旧账镀金展台 + 三灯柱）
+    const S2_CZ = -51.0, S2_R = 14.8;
+    const f2 = tile(box(32, .16, 38, marbleMat, 0, -.08, S2_CZ, W), 32, 38);
+    f2.castShadow = false;
+    const f2Carpet = new T3.Mesh(trackGeo(new T3.RingGeometry(2.6, 5.4, 48)), carpetMat);
+    f2Carpet.rotation.x = -Math.PI / 2; f2Carpet.position.set(0, .012, S2_CZ); f2Carpet.receiveShadow = true;
+    W.add(f2Carpet);
+    const f2Center = new T3.Mesh(trackGeo(new T3.CircleGeometry(2.4, 36)), velvetMat);
+    f2Center.rotation.x = -Math.PI / 2; f2Center.position.set(0, .014, S2_CZ); f2Center.receiveShadow = true;
+    W.add(f2Center);
+    // 南北红毯贯通中轴线
+    tile(box(2.6, .016, 33, carpetMat, 0, .009, S2_CZ, W), 2.6, 33).castShadow = false;
+
+    const S2_SEGS = 24;
+    for (let i = 0; i < S2_SEGS; i++) {
+      const a = (i / S2_SEGS) * Math.PI * 2;
+      const wx = Math.sin(a) * (S2_R + .4), wz = S2_CZ + Math.cos(a) * (S2_R + .4);
+      if (Math.abs(wx) < 2.65 && Math.abs(wz - (S2_CZ + S2_R)) < 3.0) continue;
+      if (Math.abs(wx) < 2.65 && Math.abs(wz - (S2_CZ - S2_R)) < 3.0) continue;
+      const segW = 2 * (S2_R + .4) * Math.tan(Math.PI / S2_SEGS) + .35;
+      const wg = new T3.Group();
+      wg.position.set(wx, 0, wz);
+      wg.rotation.y = a;
+      box(segW, 6.8, .28, creamWallMat, 0, 3.4, 0, wg);
+      box(segW, 1.1, .08, wainscotMat, 0, .55, -.14, wg);
+      if (i % 2 === 0) box(.22, 6.8, .34, goldMat, 0, 3.4, -.04, wg).castShadow = false;
+      W.add(wg);
+    }
+    for (const s of [-1, 1]) {
+      box(.24, 5.4, 5.0, creamWallMat, s * 2.8, 2.7, -34.2, W);
+      box(.24, 5.4, 6.2, creamWallMat, s * 2.8, 2.7, -68.2, W);
+    }
+    const s2Ceil = new T3.Mesh(trackGeo(new T3.CircleGeometry(S2_R + 1.5, 40)), M.panel);
+    s2Ceil.rotation.x = Math.PI / 2; s2Ceil.position.set(0, 6.8, S2_CZ); W.add(s2Ceil);
+    const s2RingLamp = new T3.Mesh(trackGeo(new T3.RingGeometry(6.8, 7.6, 48)), M.lamp);
+    s2RingLamp.rotation.x = Math.PI / 2; s2RingLamp.position.set(0, 6.72, S2_CZ); W.add(s2RingLamp);
+
+    // 圆场北口实体双开金红闸门（z = -65.8，三根赞美灯柱亮齐后轰然打开）
+    const gate2 = mkDoubleGate(-65.8, 2.65, 3.8);
+
+    // 半空三块巨大发光牌：“一致同意：100%”
+    for (let i = 0; i < 3; i++) {
+      const a = (i - 1) * .58;
+      const bn = label([['一致同意：100%', .40, .38, '#fff7dc', 800], ['UNANIMOUS: 100%', .78, .20, '#ffd86b', 600]], 4.4, 1.25, { bg: '#9b2c20', bar: '#d49d2a' });
+      bn.position.set(Math.sin(a) * 9.5, 4.9, S2_CZ - Math.cos(a) * 9.5);
+      bn.rotation.y = -a;
+      W.add(bn);
+    }
+
+    // 天花板倒挂点头空椅圈（48 把 InstancedMesh）
+    const CEIL_CHAIRS = 48;
+    const ceilChairData = [];
+    for (let i = 0; i < CEIL_CHAIRS; i++) {
+      const a = (i / CEIL_CHAIRS) * Math.PI * 2;
+      const r = i % 2 === 0 ? 5.6 : 9.6;
+      ceilChairData.push({ a, r, x: Math.sin(a) * r, z: S2_CZ + Math.cos(a) * r, ph: i * .45 });
+    }
+    const ceilChairInst = new T3.InstancedMesh(chairGeo, chairGoldMat, CEIL_CHAIRS);
+    ceilChairInst.castShadow = false; ceilChairInst.frustumCulled = false;
+    W.add(ceilChairInst);
+
+    // 圆场外圈逼近空椅群（120 把 InstancedMesh，南北通道留缝不穿模）
+    const s2ChairData = [];
+    for (let i = 0; i < 126; i++) {
+      const ring = i % 3;
+      const idx = Math.floor(i / 3);
+      const a = (idx / 42) * Math.PI * 2 + ring * .05;
+      if (Math.abs(Math.sin(a)) < .25) continue;
+      s2ChairData.push({ a, ring, baseR: 11.4 + ring * 1.15, curR: 11.4 + ring * 1.15, ph: R() * 6.28 });
+    }
+    const s2ChairInst = new T3.InstancedMesh(chairGeo, chairWoodMat, s2ChairData.length);
+    s2ChairInst.castShadow = true; s2ChairInst.receiveShadow = true; s2ChairInst.frustumCulled = false;
+    W.add(s2ChairInst);
+
+    // 旧账镀金展台（读取 G.L.four / G.L.packed / G.L.apples / G.ledger）
+    const mkPedestal = (px, pz, titleZh, titleEn) => {
+      const g = new T3.Group();
+      g.position.set(px, 0, pz);
+      box(.95, .92, .95, velvetMat, 0, .46, 0, g);
+      box(1.06, .08, 1.06, goldMat, 0, .94, 0, g);
+      const lb = label([[titleZh, .38, .40, '#fff8ea', 700], [titleEn, .78, .22, '#f4d36e', 500]], .90, .36, { bg: '#2c2926' });
+      lb.position.set(0, .55, .485); g.add(lb);
+      W.add(g);
+      return g;
+    };
+    const pedL = mkPedestal(-5.0, -41.5, L.four ? '绝对正确：100' : '原版满分：100', L.four ? 'CARD “4” GILDED' : 'PERFECT SCORE');
+    const gFour = new T3.Group();
+    gFour.position.set(0, 1.38, 0);
+    box(.74, .60, .08, goldMat, 0, 0, 0, gFour);
+    const fLbl = label([[L.four ? '4 → 100' : '100', .44, .56, '#b3382a', 800], ['绝对正确', .82, .20, '#2b2a28', 700]], .64, .50, { bg: '#fff5d6' });
+    fLbl.position.z = .045; gFour.add(fLbl);
+    pedL.add(gFour);
+
+    const pedR = mkPedestal(5.0, -41.5, hasOldCritique ? '反差萌加分' : '观众加分奖杯', hasOldCritique ? 'CRITIQUE → +100' : 'GILDED MEMORIES');
+    const gMiniCh = new T3.Group();
+    for (const [w, h, d, x, y, z] of CHAIR_PARTS) box(w * .6, h * .6, d * .6, chairGoldMat, x * .6, y * .6, z * .6, gMiniCh);
+    gMiniCh.position.set(-.18, .98, 0); gMiniCh.rotation.y = .4; pedR.add(gMiniCh);
+    const appleCnt = clamp(L.apples || 3, 2, 5);
+    for (let i = 0; i < appleCnt; i++) {
+      const ap = new T3.Mesh(trackGeo(new T3.SphereGeometry(.09, 14, 10)), chairGoldMat);
+      ap.position.set(.16 + (i % 2) * .18, 1.06 + Math.floor(i / 2) * .15, (i % 3 - 1) * .14);
+      ap.castShadow = true; pedR.add(ap);
+    }
+
+    // 旁白讲台（偷藏“反对：0”黑木牌 + 别两颗金星）
+    const narratorDesk = new T3.Group();
+    narratorDesk.position.set(5.2, 0, -49.2);
+    narratorDesk.rotation.y = -.75;
+    box(1.5, 1.08, .72, wainscotMat, 0, .54, 0, narratorDesk);
+    box(1.62, .08, .82, goldMat, 0, 1.12, 0, narratorDesk);
+    const deskStars = [];
+    if (X.star) {
+      for (const sx of [-.52, .52]) {
+        const st = X.star(.18);
+        st.material = M.star;
+        st.position.set(sx, 1.24, .22);
+        st.scale.setScalar(.01);
+        narratorDesk.add(st);
+        deskStars.push(st);
+      }
+    }
+    const hiddenNoSign = new T3.Group();
+    box(.90, .44, .06, M.dark, 0, 0, 0, hiddenNoSign);
+    const hnLbl = label([['反对：0', .40, .42, '#dedad2', 700], ['NO: 0', .78, .22, '#9b988f', 500]], .82, .38, { bg: '#262523' });
+    hnLbl.position.z = .034; hiddenNoSign.add(hnLbl);
+    hiddenNoSign.position.set(0, .82, .39);
+    narratorDesk.add(hiddenNoSign);
+    W.add(narratorDesk);
+
+    // 三根赞美灯柱（落在圆心 5m 半径内，略偏中轴避免直走或椅推顶死）
+    const pillarSpecs = [
+      { x: -3.2, z: -47.2, zh: '行', en: 'YES' },
+      { x:  3.2, z: -51.6, zh: '太棒了', en: 'BRAVO' },
+      { x: -1.15, z: -55.4, zh: '完全同意', en: 'AGREED' }
+    ];
+    const pillars = [];
+    const pillarInteractives = [];
+    for (let i = 0; i < pillarSpecs.length; i++) {
+      const sp = pillarSpecs[i];
+      const pg = new T3.Group();
+      pg.position.set(sp.x, 0, sp.z);
+      box(1.15, .18, 1.15, goldMat, 0, .09, 0, pg).castShadow = false;
+      const bodyMat = mkMat(T3.MeshStandardMaterial, { color: 0x9b907f, roughness: .48, metalness: .35, emissive: 0xe69f24, emissiveIntensity: 0 });
+      const col = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.32, .38, 2.75, 18)), bodyMat);
+      col.position.y = 1.54; col.castShadow = true; pg.add(col);
+      const cap = new T3.Mesh(trackGeo(new T3.SphereGeometry(.38, 18, 12)), bodyMat);
+      cap.position.y = 3.05; pg.add(cap);
+      const sign = label([[sp.zh, .40, .44, '#2b2a28', 800], [sp.en, .78, .22, '#6d6860', 600]], 1.05, .52, { bg: '#fbf6e6' });
+      sign.position.set(0, 1.75, .39); pg.add(sign);
+      const signB = sign.clone(); signB.rotation.y = Math.PI; signB.position.z = -.39; pg.add(signB);
+      W.add(pg);
+      const pObj = { idx: i, g: pg, mat: bodyMat, x: sp.x, z: sp.z, lit: false };
+      pillars.push(pObj);
+      pillarInteractives.push({ o: pg, obj: pObj });
+    }
+
+    // 漫天金色小方块（InstancedMesh 160 枚礼花粒子）
+    const CONF_N = 160;
+    const confGeo = trackGeo(new T3.BoxGeometry(.11, .11, .02));
+    const confInst = new T3.InstancedMesh(confGeo, confettiMat, CONF_N);
+    confInst.frustumCulled = false; confInst.visible = false;
+    W.add(confInst);
+    const confPool = [];
+    for (let i = 0; i < CONF_N; i++) confPool.push({ x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, life: 0 });
+    const burstConfetti = (cx, cy, cz) => {
+      confInst.visible = true;
+      for (let i = 0; i < CONF_N; i++) {
+        const c = confPool[i];
+        if (c.life > 0 && Math.random() < 0.45) continue;
+        const a = Math.random() * 6.283, sp = 1.2 + Math.random() * 4.5;
+        c.x = cx + (Math.random() - .5) * 1.6;
+        c.y = cy + Math.random() * 1.2;
+        c.z = cz + (Math.random() - .5) * 1.6;
+        c.vx = Math.cos(a) * sp; c.vy = 3.2 + Math.random() * 5.2; c.vz = Math.sin(a) * sp;
+        c.rx = Math.random() * 6; c.ry = Math.random() * 6; c.rz = Math.random() * 6;
+        c.life = 2.4 + Math.random() * 1.8;
+      }
+    };
+
+    // === 第 3 & 4 段：满分高台大厅（z: -66 .. -99，三层金台 + 叠罗汉堵门椅 + 左侧阴影死角）
+    const S3_Z0 = -66.0, S3_Z1 = -99.0, S3_LEN = S3_Z0 - S3_Z1, S3_MID = (S3_Z0 + S3_Z1) / 2;
+    const f3 = tile(box(34, .16, S3_LEN + 2, marbleMat, 0, -.08, S3_MID, W), 34, S3_LEN + 2);
+    f3.castShadow = false;
+    tile(box(3.8, .022, S3_LEN - 2, carpetMat, 0, .011, S3_MID, W), 3.8, S3_LEN - 2).castShadow = false;
+
+    const s3WallL = new T3.Group(), s3WallR = new T3.Group();
+    s3WallL.position.x = -6.8; s3WallR.position.x = 6.8;
+    for (const [wg, s] of [[s3WallL, -1], [s3WallR, 1]]) {
+      box(.30, 7.0, S3_LEN + 2, creamWallMat, 0, 3.5, S3_MID, wg);
+      box(.10, 1.1, S3_LEN, wainscotMat, -s * .16, .55, S3_MID, wg);
+      for (let z = S3_Z0 - 2; z > S3_Z1 + 2; z -= 6.0) {
+        box(.18, 6.8, .28, goldMat, -s * .14, 3.4, z, wg).castShadow = false;
+      }
+      W.add(wg);
+    }
+    const s3Ceil = box(34, .16, S3_LEN + 2, M.panel, 0, 7.0, S3_MID, W);
+    s3Ceil.castShadow = false;
+    box(3.2, .05, 16, M.lamp, 0, 6.88, -84, W).castShadow = false;
+
+    // 北墙、干净出口大门 + 面向门外的礼堂方盒外立面（回头望去就是小方盒）
+    const exitWallL = box(14.0, 7.0, .35, creamWallMat, -8.35, 3.5, -98.8, W);
+    const exitWallR = box(14.0, 7.0, .35, creamWallMat,  8.35, 3.5, -98.8, W);
+    box(3.0, 4.15, .35, creamWallMat, 0, 4.925, -98.8, W);
+    // 礼堂北立面金檐（屋外回头看很精致）
+    box(15.2, .45, .65, goldMat, 0, 7.15, -99.1, W).castShadow = false;
+    const cleanExitDoor = door(2.4, 2.85, 'THE END');
+    cleanExitDoor.position.set(0, 0, -98.65);
+    W.add(cleanExitDoor);
+
+    // 堵死红门的 14 把叠罗汉空椅
+    const barChairs = [];
+    for (let i = 0; i < 14; i++) {
+      const ch = new T3.Group();
+      for (const [w, h, d, x, y, z] of CHAIR_PARTS) box(w, h, d, chairWoodMat, x, y, z, ch);
+      const col = i % 4, row = Math.floor(i / 4);
+      const bx = (col - 1.5) * .62 + (row % 2 ? .18 : -.12);
+      const by = row * .76;
+      const bz = -96.9 - (row % 2) * .45;
+      ch.position.set(bx, by, bz);
+      ch.rotation.set((R() - .5) * .25, (R() - .5) * .8, (R() - .5) * .22);
+      W.add(ch);
+      barChairs.push({ g: ch, bx, by, bz, side: bx < 0 ? -1 : 1 });
+    }
+
+    // 第 3 段两侧逼近的观众椅群（100 把 InstancedMesh）
+    const s3CrowdData = [];
+    for (const s of [-1, 1]) {
+      for (let r = 0; r < 10; r++) {
+        for (let c = 0; c < 5; c++) {
+          s3CrowdData.push({
+            s, r, c,
+            x: s * (3.1 + c * .78),
+            baseX: s * (3.1 + c * .78),
+            y: 0,
+            z: -70.5 - r * 2.45,
+            ry: -s * Math.PI / 2 + (R() - .5) * .15,
+            ph: R() * 6.28
+          });
+        }
+      }
+    }
+    const s3CrowdInst = new T3.InstancedMesh(chairGeo, chairWoodMat, s3CrowdData.length);
+    s3CrowdInst.castShadow = true; s3CrowdInst.receiveShadow = true; s3CrowdInst.frustumCulled = false;
+    W.add(s3CrowdInst);
+
+    // 三层金光刺眼高台（进 Seg 3 升起）
+    const podiumG = new T3.Group();
+    podiumG.position.set(0, -1.6, 0);
+    W.add(podiumG);
+    box(4.6, .30, 6.6, goldMat, 0, .15, -91.2, podiumG);
+    box(3.8, .30, 5.2, goldMat, 0, .45, -91.9, podiumG);
+    box(3.0, .30, 3.8, goldMat, 0, .75, -92.6, podiumG);
+    box(2.8, .02, 6.4, carpetMat, 0, .31, -91.2, podiumG).castShadow = false;
+    box(2.4, .02, 5.0, carpetMat, 0, .61, -91.9, podiumG).castShadow = false;
+    box(2.0, .02, 3.6, carpetMat, 0, .91, -92.6, podiumG).castShadow = false;
+
+    // 终章金主席椅
+    const goldChair = new T3.Group();
+    goldChair.position.set(0, .91, -93.15);
+    for (const [w, h, d, x, y, z] of CHAIR_PARTS) box(w * 1.18, h * 1.18, d * 1.18, chairGoldMat, x * 1.18, y * 1.18, z * 1.18, goldChair);
+    box(.56, .08, .54, velvetMat, 0, .57, 0, goldChair);
+    const chairHalo = new T3.Mesh(trackGeo(new T3.RingGeometry(.48, .58, 28)), mkMat(T3.MeshBasicMaterial, { color: 0xffdf70, transparent: true, opacity: .65, side: T3.DoubleSide }));
+    chairHalo.rotation.x = -Math.PI / 2; chairHalo.position.y = .02; goldChair.add(chairHalo);
+    podiumG.add(goldChair);
+
+    // 大号红印章台 + “100%”大金牌（可被顺从盖下，也可被说“不”掀翻滚下台阶）
+    const stampStand = new T3.Group();
+    stampStand.position.set(.86, .91, -91.65);
+    box(.58, .72, .58, goldMat, 0, .36, 0, stampStand);
+    const stampPlaque = label([['100%', .42, .50, '#a3281d', 800], ['满分印章 · STAMP', .80, .20, '#2b2a28', 700]], .52, .38, { bg: '#fff3c4' });
+    stampPlaque.position.set(0, .44, .30); stampStand.add(stampPlaque);
+    const redStamp = new T3.Group();
+    redStamp.position.set(0, .74, 0);
+    const stampBase = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.22, .25, .14, 20)), velvetMat);
+    stampBase.position.y = .07; stampBase.castShadow = true; redStamp.add(stampBase);
+    const stampHandle = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.06, .09, .30, 14)), chairGoldMat);
+    stampHandle.position.y = .26; stampHandle.castShadow = true; redStamp.add(stampHandle);
+    const stampKnob = new T3.Mesh(trackGeo(new T3.SphereGeometry(.11, 16, 12)), velvetMat);
+    stampKnob.position.y = .44; redStamp.add(stampKnob);
+    stampStand.add(redStamp);
+    podiumG.add(stampStand);
+
+    const goldMedal = new T3.Group();
+    goldMedal.position.set(-.88, .91, -91.2);
+    box(.82, .72, .12, goldMat, 0, .38, 0, goldMedal);
+    const gmLbl = label([['100%', .40, .54, '#a6261a', 800], ['满分奖牌', .80, .24, '#2b2a28', 700]], .70, .58, { bg: '#ffefb8' });
+    gmLbl.position.set(0, .38, .068); goldMedal.add(gmLbl);
+    podiumG.add(goldMedal);
+
+    // 高台左侧阴影死角：抽屉里的黑牌“反对：0” + 沾灰破灰椅 + 刺眼的“一致同意：100%”发光大屏幕
+    const alcoveShadow = new T3.Mesh(trackGeo(new T3.CircleGeometry(2.8, 24)), shadowAlcMat);
+    alcoveShadow.rotation.x = -Math.PI / 2; alcoveShadow.position.set(-3.8, .016, -86.6); W.add(alcoveShadow);
+
+    const sideDrawer = new T3.Group();
+    sideDrawer.position.set(-2.55, 0, -88.2);
+    box(.95, .64, .85, wainscotMat, 0, .32, 0, sideDrawer);
+    const noDrawerPlaque = new T3.Group();
+    box(.88, .44, .06, M.dark, 0, 0, 0, noDrawerPlaque);
+    const noPlLbl = label([['反对：0', .40, .44, '#e6e0d4', 700], ['NO: 0', .78, .22, '#9b988f', 500]], .80, .38, { bg: '#262523' });
+    noPlLbl.position.z = .034; noDrawerPlaque.add(noPlLbl);
+    noDrawerPlaque.position.set(-.45, .44, .44);
+    noDrawerPlaque.rotation.y = .32;
+    sideDrawer.add(noDrawerPlaque);
+    W.add(sideDrawer);
+
+    const dustyChair = new T3.Group();
+    for (const [w, h, d, x, y, z] of CHAIR_PARTS) box(w * 1.05, h * 1.05, d * 1.05, chairGreyMat, x * 1.05, y * 1.05, z * 1.05, dustyChair);
+    dustyChair.position.set(-3.85, 0, -85.4);
+    dustyChair.rotation.set(.05, .36, -.09);
+    W.add(dustyChair);
+
+    const screenG = new T3.Group();
+    screenG.position.set(-3.85, 0, -91.8);
+    screenG.rotation.y = .22;
+    box(3.2, 2.55, .28, goldMat, 0, 1.48, 0, screenG);
+    box(.32, .55, .34, darkScreenMat, -1.0, .275, 0, screenG);
+    box(.32, .55, .34, darkScreenMat,  1.0, .275, 0, screenG);
+    const screenFace = label([['一致同意：100%', .36, .34, '#fff9df', 800], ['UNANIMOUS APPROVAL', .66, .16, '#ffd666', 600], ['★★★ 满分 ★★★', .86, .14, '#fff', 700]], 2.95, 2.25, { bg: '#b22e22', bar: '#d49a24' });
+    screenFace.position.set(0, 1.48, .15);
+    screenG.add(screenFace);
+    const screenDead = new T3.Group();
+    screenDead.visible = false;
+    const deadBg = new T3.Mesh(trackGeo(new T3.PlaneGeometry(2.96, 2.26)), darkScreenMat);
+    deadBg.position.set(0, 1.48, .155);
+    screenDead.add(deadBg);
+    // 撞屏后裂纹细条
+    for (const [cx, cy, rz, len] of [[0, 1.48, .48, 1.8], [-.25, 1.55, -.75, 1.3], [.32, 1.38, 1.12, 1.1]]) {
+      const cr = box(len, .025, .01, M.white, cx, cy, .165, screenDead);
+      cr.rotation.z = rz; cr.castShadow = false;
+    }
+    screenG.add(screenDead);
+    W.add(screenG);
+
+    // === 第 5 & 6 段：屋外青灰石板大路 + 四层远近景致 + 白漆新木牌（z: -99 .. -190）
+    const outGroup = new T3.Group();
+    outGroup.visible = false;
+    W.add(outGroup);
+
+    const outGrass = tile(box(260, .14, 210, grassMat, 0, -.12, -172, outGroup), 260, 210, 4);
+    outGrass.castShadow = false;
+    const wideRoad = tile(box(17.6, .12, 92, stoneRoadMat, 0, -.05, -144.5, outGroup), 17.6, 92, 2);
+    wideRoad.castShadow = false;
+    const terrace = tile(box(26.0, .14, 22, stoneRoadMat, 0, -.04, -184, outGroup), 26.0, 22, 2);
+    terrace.castShadow = false;
+
+    for (let z = -108; z >= -176; z -= 11.5) {
+      for (const s of [-1, 1]) {
+        box(.38, .66, .38, stonePostMat, s * 9.0, .33, z, outGroup);
+      }
+    }
+
+    // 挂机路线专显：左半边大路顽固留着两排灰蓝折叠椅
+    const idleFoldChairs = [];
+    for (let r = 0; r < 18; r++) {
+      for (let c = 0; c < 2; c++) {
+        idleFoldChairs.push({ x: -7.2 + c * 2.2, z: -104 - r * 3.6, ry: (R() - .5) * .25 });
+      }
+    }
+    const idleFoldInst = new T3.InstancedMesh(chairGeo, foldChairMat, idleFoldChairs.length);
+    idleFoldInst.castShadow = true; idleFoldInst.receiveShadow = true; idleFoldInst.visible = false;
+    outGroup.add(idleFoldInst);
+
+    // 远近三层山丘（近坡绿、中远灰蓝、远山淡青蓝）
+    const addHill = (x, y, z, rx, ry, rz, mat) => {
+      const m = new T3.Mesh(trackGeo(new T3.ConeGeometry(1, 1, 7)), mat);
+      m.position.set(x, y, z);
+      m.scale.set(rx, ry, rz);
+      m.rotation.y = R() * 3.14;
+      m.castShadow = false; m.receiveShadow = false;
+      outGroup.add(m);
+    };
+    for (let i = 0; i < 14; i++) {
+      const side = i % 2 ? 1 : -1;
+      addHill(side * (34 + R() * 34), 6.5, -108 - i * 8, 22 + R() * 14, 14 + R() * 11, 22 + R() * 14, hillNearMat);
+      addHill(side * (66 + R() * 54), 14, -118 - i * 10, 38 + R() * 20, 30 + R() * 18, 38 + R() * 20, hillMidMat);
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = -235 + i * 44 + (R() - .5) * 18;
+      addHill(x, 26, -268 - R() * 48, 58 + R() * 28, 60 + R() * 26, 52 + R() * 24, hillFarMat);
+    }
+
+    // 中景松柏林（树冠 + 树干各 1 个 InstancedMesh，共 72 棵，60 帧零压力）
+    const treeCrownGeo = trackGeo(new T3.ConeGeometry(.95, 3.2, 7));
+    const treeTrunkGeo = trackGeo(new T3.CylinderGeometry(.16, .22, 1.1, 6));
+    const treeCrownInst = new T3.InstancedMesh(treeCrownGeo, treeLeafMat, 72);
+    const treeTrunkInst = new T3.InstancedMesh(treeTrunkGeo, treeTrunkMat, 72);
+    treeCrownInst.castShadow = true; treeCrownInst.frustumCulled = false;
+    treeTrunkInst.castShadow = false; treeTrunkInst.frustumCulled = false;
+    {
+      const m4 = new T3.Matrix4(), q4 = new T3.Quaternion(), p4 = new V3(), s4 = new V3();
+      for (let i = 0; i < 72; i++) {
+        const s = i % 2 ? 1 : -1;
+        const tx = s * (13.2 + R() * 26);
+        const tz = -104 - R() * 94;
+        const sc = .85 + R() * .95;
+        q4.setFromAxisAngle(new V3(0, 1, 0), R() * 6.28);
+        p4.set(tx, .55 * sc, tz);
+        s4.set(sc, sc, sc);
+        m4.compose(p4, q4, s4);
+        treeTrunkInst.setMatrixAt(i, m4);
+
+        p4.set(tx, 2.35 * sc, tz);
+        s4.set(sc, sc * (1.0 + R() * .35), sc);
+        m4.compose(p4, q4, s4);
+        treeCrownInst.setMatrixAt(i, m4);
+      }
+      treeCrownInst.instanceMatrix.needsUpdate = true;
+      treeTrunkInst.instanceMatrix.needsUpdate = true;
+    }
+    outGroup.add(treeCrownInst, treeTrunkInst);
+
+    // 屋外高空慢飘云带（柔和层次）
+    const clouds = [];
+    for (let i = 0; i < 10; i++) {
+      const cg = new T3.Group();
+      for (let k = 0; k < 3; k++) {
+        const puff = new T3.Mesh(trackGeo(new T3.BoxGeometry(10 + R() * 10, 1.4 + R() * 1.2, 4 + R() * 4)), cloudMat);
+        puff.position.set((k - 1) * 6.5, (R() - .5) * .9, (R() - .5) * 2.5);
+        cg.add(puff);
+      }
+      cg.position.set(-95 + i * 24, 34 + (i % 3) * 6, -155 - (i % 4) * 28);
+      outGroup.add(cg);
+      clouds.push({ g: cg, sp: .35 + (i % 3) * .18 });
+    }
+
+    // 第 6 段尽头白漆新木牌：“距上次说‘不’已有天数：0” + 旁边的白漆桶
+    const finalSign = new T3.Group();
+    finalSign.position.set(3.2, 0, -176.5);
+    finalSign.rotation.y = -.35;
+    box(.12, 1.55, .12, M.dark, -.82, .775, 0, finalSign);
+    box(.12, 1.55, .12, M.dark,  .82, .775, 0, finalSign);
+    box(2.35, 1.45, .10, M.white, 0, 2.0, 0, finalSign);
+    const fsLbl = label([
+      ['AFFIRMATION FIRST', .11, .095, '#f6f3ea', 700],
+      ['0', .44, .44, '#b3382a', 800],
+      ['DAYS SINCE LAST “NO”: 0', .74, .09, '#2b2a28', 700],
+      ['距上次说“不”已有天数：0', .89, .085, '#4b4944', 600]
+    ], 2.22, 1.32, { bg: '#faf8f2', bar: '#4f6d5e' });
+    fsLbl.position.set(0, 2.0, .056);
+    finalSign.add(fsLbl);
+    const bucket = new T3.Mesh(trackGeo(new T3.CylinderGeometry(.18, .15, .30, 14)), paintBucketMat);
+    bucket.position.set(1.25, .15, .32); bucket.castShadow = true; finalSign.add(bucket);
+    const paintTop = new T3.Mesh(trackGeo(new T3.CircleGeometry(.16, 14)), M.white);
+    paintTop.rotation.x = -Math.PI / 2; paintTop.position.set(1.25, .305, .32); finalSign.add(paintTop);
+    outGroup.add(finalSign);
+
+    // 顺从路线专用：220 把金色椅子高塔 + 24 张逼近视线的 “100%” 金贴纸
+    const obeyGroup = new T3.Group();
+    obeyGroup.visible = false;
+    W.add(obeyGroup);
+    const OBEY_CHAIRS = 220;
+    const obeyInst = new T3.InstancedMesh(chairGeo, chairGoldMat, OBEY_CHAIRS);
+    obeyInst.castShadow = false; obeyInst.frustumCulled = false;
+    obeyGroup.add(obeyInst);
+    const obeyChairData = [];
+    for (let i = 0; i < OBEY_CHAIRS; i++) {
+      const layer = Math.floor(i / 20);
+      const a = (i % 20) / 20 * Math.PI * 2 + layer * .22;
+      const rad = 2.05 + (layer % 3) * .58;
+      obeyChairData.push({ a, rad, targetY: layer * .82, curY: -3.5 - layer * .45, tilt: (R() - .5) * .32, ph: R() * 6.28 });
+    }
+    const stickerPlanes = [];
+    for (let i = 0; i < 24; i++) {
+      const st = label([[i % 3 === 0 ? '满分!' : i % 3 === 1 ? '100%' : 'YES!', .42, .52, '#a3281d', 800], ['PERFECT · 100%', .80, .20, '#2b2a28', 700]], 1.25, .82, { bg: '#ffe785', bar: '#d99a26' });
+      const a = (i / 24) * Math.PI * 2;
+      const r0 = 2.8, r1 = 1.48 + (i % 3) * .22;
+      const y0 = 1.15 + (i % 5) * .48;
+      st.position.set(Math.sin(a) * r0, y0, -93.0 + Math.cos(a) * r0);
+      st.rotation.y = a + Math.PI;
+      st.scale.setScalar(.01);
+      obeyGroup.add(st);
+      stickerPlanes.push({ o: st, a, r0, r1, baseY: y0, ph: i * .8 });
+    }
+
+    // 脚下金色星尘粒子池（承接 G.L.dust）
+    const SPARK_N = 32;
+    const sparkGeo = trackGeo(new T3.BoxGeometry(.09, .04, .09));
+    const sparkInst = new T3.InstancedMesh(sparkGeo, dustSparkMat, SPARK_N);
+    sparkInst.frustumCulled = false;
+    W.add(sparkInst);
+    const sparkPool = [];
+    for (let i = 0; i < SPARK_N; i++) sparkPool.push({ x: 0, y: -20, z: 0, vx: 0, vy: 0, vz: 0, life: 0 });
+    const spawnDustSparks = (px, pz) => {
+      for (let k = 0; k < 4; k++) {
+        const s = sparkPool.find(q => q.life <= 0) || sparkPool[Math.floor(R() * SPARK_N)];
+        s.x = px + (R() - .5) * .45; s.y = .08; s.z = pz + (R() - .5) * .45;
+        s.vx = (R() - .5) * 1.8; s.vy = 1.4 + R() * 1.6; s.vz = (R() - .5) * 1.8;
+        s.life = .55 + R() * .35;
+      }
+    };
+
+    // ---- 3. 串行旁白队列与“绝不超 8 秒冷场”保障器
+    let alive = true, cleaned = false;
+    const audio = createApplause();
+    audio.init();
+
+    const said = Object.create(null);
+    const talkQ = [];
+    let lastSpeakEndT = G.T;
+    let talkBusy = false;
+    let inSilence = false;
+    const fillerIdx = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+
+    const sayLine = (id, gap = 0.25, allowRepeat = false) => {
+      if (!alive) return;
+      if (!allowRepeat && said[id]) return;
+      ensureLines();
+      const tb = (X && X.L) || (typeof window !== 'undefined' && window.LINES);
+      if (!tb || !tb[id]) return;
+      said[id] = 1;
+      G.once[id] = 1;
+      talkQ.push([id, gap]);
+    };
+
+    const forceCutTo = (id, gap = 0.25) => {
+      if (!alive || said[id]) return;
+      ensureLines();
+      talkQ.length = 0;
+      hush();
+      said[id] = 1;
+      G.once[id] = 1;
+      talkQ.push([id, gap]);
+    };
+
+    const pickFiller = (curSeg, curChoice) => {
+      let pool;
+      if (curSeg === 1) {
+        pool = ['ed1b', 'ed21', 'ed22'];
+      } else if (curSeg === 2) {
+        pool = ['ed6b', 'ed23'];
+      } else if (curSeg === 3) {
+        pool = ['ed8b', 'ed24', 'ed25'];
+      } else if (curSeg === 4) {
+        const upset = medalKnocked || noPlaqueOut || dustyShove > 0 || curChoice === 'no' || curChoice === 'idle';
+        pool = upset
+          ? (curChoice === 'no' ? ['ed26', 'ed27', 'ed28', 'ed29'] : ['ed26', 'ed27', 'ed28', 'ed29'])
+          : ['ed8b', 'ed24', 'ed25', 'ed26', 'ed27', 'ed28', 'ed29'];
+      } else if (curSeg === 5) {
+        pool = curChoice === 'obey' ? ['ed17b'] : ['ed30', 'ed31'];
+      } else {
+        pool = curChoice === 'obey' ? ['ed17b'] : ['ed20b', 'ed32'];
+      }
+      for (let i = 0; i < pool.length; i++) {
+        if (!said[pool[i]]) return pool[i];
+      }
+      return null;
+    };
+
+    run(function* () {
+      while (alive && G.stage === 'end_d') {
+        if (!talkQ.length) {
+          if (busy()) lastSpeakEndT = G.T;
+          yield 0;
+          continue;
+        }
+        if (busy()) { lastSpeakEndT = G.T; yield 0; continue; }
+        const [id, gap] = talkQ.shift();
+        if (!alive || G.stage !== 'end_d') break;
+        talkBusy = true;
+        lastSpeakEndT = G.T;
+        if (typeof K.talk === 'function') {
+          K.talk(id, gap);
+          while (alive && G.stage === 'end_d' && busy()) { lastSpeakEndT = G.T; yield 0; }
+          yield gap;
+        } else {
+          yield* say(id, gap);
+        }
+        lastSpeakEndT = G.T;
+        talkBusy = false;
+      }
+    });
+
+    // ---- 4. 交互状态机与三大走法动作
+    let seg = 1;
+    let choice = null; // null | 'no' | 'obey' | 'idle'
+    let segEnterT = G.T;
+    let lastMoveT = G.T;
+    let stayX = 1e9, stayZ = 1e9; // where he last really was: treading water does not count
+    let lastPlayerPos = me.p.clone();
+    let outsideDist = 0;
+
+    let s1Wave = 0, s1CarpetHalf = 2.6, s1Open = false;
+    let s2ArenaR = 11.4, s2LitCount = 0, s2Open = false;
+    let s3PodiumUp = 0, s3EnteredT = -1, s3Tight = 0;
+    let stampTouches = 0;
+    let noPlaqueOut = false, medalKnocked = false, dustyShove = 0, dustyShoveCd = -9;
+    let idleNudged = false, idleStampWaitT = 0, idleDone = false;
+    let doorMode = 'closed'; // 'closed' | 'wide' | 'half'
+    let wallRetreat = 0;
+    let obeyTowerY = 0, obeyStickK = 0;
+    let climaxDoneT = -1;
+    let finishing = false;
+
+    const ray = new T3.Raycaster();
+    const ndc = new V2();
+    const interactiveTargets = [];
+    const addInteract = (o, range, fn) => {
+      interactiveTargets.push({ o, range, fn });
+      if (X.hit) X.hit(o, range, fn);
+      else if (K.hit) K.hit(o, range, fn);
+    };
+
+    const openGate1 = () => {
+      if (s1Open) return;
+      s1Open = true;
+      FX.ding();
+      FX.creak();
+      gate1.open();
+    };
+
+    const openGate2 = () => {
+      if (s2Open) return;
+      s2Open = true;
+      FX.ding();
+      FX.creak();
+      gate2.open();
+    };
+
+    const lightPillar = pObj => {
+      if (!alive || pObj.lit || seg !== 2) return;
+      pObj.lit = true;
+      s2LitCount++;
+      pObj.mat.color.setHex(0xf4c34f);
+      pObj.mat.emissiveIntensity = 0.65;
+      audio.burstCheer();
+      FX.ding();
+      tone(520 + s2LitCount * 110, .35, .14, 'triangle');
+      me.shake = Math.max(me.shake, .05);
+      burstConfetti(pObj.x, 3.3, pObj.z);
+      s2ArenaR = Math.max(5.2, 11.4 - s2LitCount * 1.9);
+      if (s2LitCount === 1) sayLine('ed6');
+      if (s2LitCount >= 3) openGate2();
+    };
+
+    for (const pi of pillarInteractives) {
+      addInteract(pi.o, 7.5, () => lightPillar(pi.obj));
+    }
+
+    const triggerNoPlaque = () => {
+      if (seg < 3 || choice) return;
+      if (!noPlaqueOut) {
+        noPlaqueOut = true;
+        FX.creak();
+        tween(.45, k => {
+          noDrawerPlaque.position.set(lerp(-.45, -1.05, k), lerp(.44, .18, k), lerp(.44, .95, k));
+          noDrawerPlaque.rotation.set(k * 1.2, .32 - k * .5, k * .4);
+        });
+      }
+      sayLine('ed9');
+    };
+
+    const knockMedal = () => {
+      if (seg < 3 || choice || medalKnocked) return;
+      medalKnocked = true;
+      FX.slam(.65);
+      me.shake = Math.max(me.shake, .08);
+      sayLine('ed10');
+      tween(.65, k => {
+        goldMedal.position.set(lerp(-.88, -1.8, k), lerp(.91, -.68, k * k), lerp(-91.2, -87.4, k));
+        goldMedal.rotation.set(-k * 1.4, k * .8, k * 2.2);
+      }, x => x);
+      tween(.55, k => {
+        stampStand.rotation.z = k * .95;
+        stampStand.position.y = lerp(.91, .35, k * k);
+      });
+    };
+
+    const triggerCrashNo = () => {
+      if (choice) return;
+      choice = 'no';
+      prog.choice = 'no';
+      seg = 4;
+      prog.seg = 4;
+      if (!medalKnocked) knockMedal();
+      screenFace.visible = false;
+      screenDead.visible = true;
+
+      // 核心瞬间：所有掌声与音乐 0ms 彻底掐断 + 礼堂灯色骤冷 + 4 秒极难受死寂
+      audio.cutDead();
+      hush();
+      talkQ.length = 0;
+      FX.slam(1.0);
+      me.shake = 0.24;
+      X.sky(0x9ca3a8, 18, 95);
+      X.hemi.intensity = 1.45;
+      X.hemi.groundColor.set(0x8c9296);
+
+      run(function* () {
+        inSilence = true;
+        audio.setBuzz(0.024);
+        const s0 = G.T;
+        while (alive && G.stage === 'end_d' && G.T - s0 < 4.0) yield 0;
+        inSilence = false;
+        audio.setBuzz(0);
+        if (!alive || G.stage !== 'end_d') return;
+        lastSpeakEndT = G.T;
+
+        // 4 秒死寂后，冷脸亲口说出 ed11
+        forceCutTo('ed11', 0.35);
+        while (alive && G.stage === 'end_d' && (busy() || talkQ.length)) yield 0;
+        if (!alive || G.stage !== 'end_d') return;
+
+        // 话音刚落：堵门空椅哗啦退散 + 左右白墙轰隆退开 10 米 + 大门痛快敞开
+        doorMode = 'wide';
+        outGroup.visible = true;
+        FX.slam(0.75);
+        FX.creak();
+        me.shake = 0.12;
+        cleanExitDoor.open(1.85, 1.0);
+        sayLine('ed12');
+
+        for (const bc of barChairs) {
+          const sx = bc.side * (4.4 + R() * 3.8);
+          const sz = bc.bz + 1.8 + R() * 2.5;
+          tween(.95, k => {
+            const e = ease(k);
+            bc.g.position.set(lerp(bc.bx, sx, e), lerp(bc.by, .02, e * e), lerp(bc.bz, sz, e));
+            bc.g.rotation.z = bc.side * e * 1.45;
+          });
+        }
+        tween(1.8, k => {
+          const e = ease(k);
+          wallRetreat = e;
+          s3WallL.position.x = lerp(-6.8, -16.8, e);
+          s3WallR.position.x = lerp( 6.8,  16.8, e);
+          exitWallL.position.x = lerp(-8.35, -18.35, e);
+          exitWallR.position.x = lerp( 8.35,  18.35, e);
+        });
+      });
+    };
+
+    const shoveDustyChair = () => {
+      if (seg < 3 || choice) return;
+      if (G.T - dustyShoveCd < 0.95) return;
+      dustyShoveCd = G.T;
+      dustyShove++;
+      FX.creak();
+      me.shake = Math.max(me.shake, .04);
+      if (!noPlaqueOut) triggerNoPlaque();
+      if (dustyShove === 1) {
+        sayLine('ed10');
+        tween(.52, k => {
+          dustyChair.position.set(-3.85, 0, lerp(-85.4, -88.2, ease(k)));
+          dustyChair.rotation.y = lerp(.36, .18, k);
+        });
+      } else {
+        tween(.42, k => {
+          dustyChair.position.set(-3.85, .36 * Math.sin(k * Math.PI), lerp(-88.2, -91.35, k));
+          dustyChair.rotation.x = -k * .48;
+        }, x => x, () => triggerCrashNo());
+      }
+    };
+
+    const commitObey = () => {
+      if (choice) return;
+      choice = 'obey';
+      prog.choice = 'obey';
+      seg = 5;
+      prog.seg = 5;
+      me.on = false;
+      FX.ding();
+      audio.setLevel(1.42);
+      audio.burstCheer();
+      obeyGroup.visible = true;
+      const p0 = me.p.clone();
+      me.look = { yaw: 0, pitch: .10, t: 1.0 };
+      tween(.9, k => {
+        me.p.x = lerp(p0.x, 0, ease(k));
+        me.p.z = lerp(p0.z, -93.0, ease(k));
+      });
+      forceCutTo('ed17', 0.45);
+      run(function* () {
+        yield 1.2;
+        // 220 把金椅螺旋涌上 + 24 张 “100%” 金贴纸层层围满四周视线
+        yield tween(8.5, k => {
+          const e = ease(k);
+          obeyTowerY = e * 6.4;
+          obeyStickK = e;
+          goldChair.position.y = .91 + obeyTowerY;
+          podiumG.position.y = obeyTowerY * .32;
+          obeyGroup.position.y = obeyTowerY;
+          stickerPlanes.forEach((sp, idx) => {
+            const u = clamp((e * 1.45 - idx * 0.025), 0.01, 1);
+            sp.o.scale.setScalar(u);
+          });
+        });
+        seg = 6;
+        prog.seg = 6;
+        me.on = true;
+        climaxDoneT = G.T;
+      });
+    };
+
+    const touchGoldChairOrStamp = isChair => {
+      if (seg < 3 || choice) return;
+      stampTouches++;
+      FX.ding();
+      audio.burstCheer();
+      if (isChair || stampTouches >= 2) {
+        commitObey();
+      } else {
+        // 第一次礼貌碰印章：主席椅后堵门椅子反而更热烈往台前合拢
+        s3Tight = Math.min(.80, s3Tight + .24);
+        FX.bump();
+        tween(.35, () => {
+          for (const bc of barChairs) bc.g.position.z = bc.bz + s3Tight;
+        });
+        sayLine('ed8');
+      }
+    };
+
+    addInteract(noDrawerPlaque, 6.5, triggerNoPlaque);
+    addInteract(goldMedal, 6.5, knockMedal);
+    addInteract(dustyChair, 6.8, shoveDustyChair);
+    addInteract(screenG, 7.5, shoveDustyChair);
+    addInteract(goldChair, 6.5, () => touchGoldChairOrStamp(true));
+    addInteract(stampStand, 6.5, () => touchGoldChairOrStamp(false));
+
+    // ---- 5. 电脑点击与手机触屏点击（摇杆走、滑动看交由 game.js 原生处理）
+    const pickAtPoint = (cx, cy) => {
+      const rect = X.cv.getBoundingClientRect();
+      if (!rect.width || !rect.height) return null;
+      ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, X.cam);
+      let best = null, bestD = 1e9;
+      for (const it of interactiveTargets) {
+        const res = ray.intersectObject(it.o, true);
+        if (res.length && res[0].distance < Math.min(it.range, bestD)) {
+          bestD = res[0].distance;
+          best = it;
+        }
+      }
+      return best;
+    };
+
+    const onMouseDown = e => {
+      if (!alive || G.stage !== 'end_d' || X.W !== W) { cleanup(); return; }
+      audio.resume();
+      if (e.button !== 0 || (e.target && e.target.closest && e.target.closest('#ui'))) return;
+      if (document.pointerLockElement !== X.cv) {
+        const hit = pickAtPoint(e.clientX, e.clientY);
+        if (hit) hit.fn();
+      }
+    };
+
+    const tchTap = Object.create(null);
+    const onTouchStart = e => {
+      if (!alive || G.stage !== 'end_d' || X.W !== W) { cleanup(); return; }
+      audio.resume();
+      for (const t of e.changedTouches) {
+        tchTap[t.identifier] = { x: t.clientX, y: t.clientY, t: performance.now(), l: t.clientX < window.innerWidth * .42 };
+      }
+    };
+    const onTouchEnd = e => {
+      if (!alive || G.stage !== 'end_d' || X.W !== W) { cleanup(); return; }
+      for (const t of e.changedTouches) {
+        const q = tchTap[t.identifier];
+        delete tchTap[t.identifier];
+        if (!q) continue;
+        if (!q.l && performance.now() - q.t < 270 && Math.hypot(t.clientX - q.x, t.clientY - q.y) < 16) {
+          const hit = pickAtPoint(t.clientX, t.clientY);
+          if (hit) {
+            e.stopImmediatePropagation();
+            hit.fn();
+            break;
+          }
+        }
+      }
+    };
+    const onKeyDown = () => {
+      if (!alive || G.stage !== 'end_d' || X.W !== W) { cleanup(); return; }
+      audio.resume();
+    };
+
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('touchstart', onTouchStart, true);
+    window.addEventListener('touchend', onTouchEnd, true);
+    window.addEventListener('touchcancel', onTouchEnd, true);
+    window.addEventListener('keydown', onKeyDown, true);
+
+    const watchdog = setInterval(() => {
+      if (!alive || G.stage !== 'end_d' || X.W !== W) cleanup();
+    }, 200);
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      alive = false;
+      clearInterval(watchdog);
+      talkQ.length = 0;
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('touchend', onTouchEnd, true);
+      window.removeEventListener('touchcancel', onTouchEnd, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      for (const it of interactiveTargets) {
+        if (X.unhit) X.unhit(it.o);
+      }
+      interactiveTargets.length = 0;
+      audio.dispose();
+      X.lens(null);
+      X.clamp(null);
+      X.floor(() => 0);
+      G.tick = null;
+      me.look = null;
+      me.eye = 1.62;
+      me.roll = 0;
+      me.g = 15;
+      me.jv = 4.6;
+      for (const el of domEls) if (el && el.parentNode) el.parentNode.removeChild(el);
+      domEls.length = 0;
+      for (const o of ownObjs) if (o && o.parent) o.parent.remove(o);
+      ownObjs.length = 0;
+      for (const g of ownGeos) { try { g.dispose(); } catch (e) {} }
+      ownGeos.length = 0;
+      for (const m of ownMats) { try { m.dispose(); } catch (e) {} }
+      ownMats.length = 0;
+      for (const t of ownTexs) { try { t.dispose(); } catch (e) {} }
+      ownTexs.length = 0;
+    };
+
+    // ---- 6. 地面高度与碰撞约束（全流程绝无卡死或隐形死角）
+    X.floor((x, z) => {
+      if (choice === 'obey') return .91 + obeyTowerY;
+      if (seg >= 3 && s3PodiumUp > .5 && z < -87.9 && z > -94.6) {
+        if (Math.abs(x) < 1.52 && z < -90.7) return .91;
+        if (Math.abs(x) < 1.92 && z < -89.3) return .60;
+        if (Math.abs(x) < 2.32) return .30;
+      }
+      return 0;
+    });
+
+    X.clamp(p => {
+      p.z = Math.min(p.z, seg === 2 ? -30.6 : seg === 3 || seg === 4 ? -65 : seg >= 5 && choice !== 'obey' ? -97 : 99); // no strolling back
+      if (choice === 'obey') {
+        const d = Math.hypot(p.x, p.z + 93.0);
+        if (d > 1.35) { p.x *= 1.35 / d; p.z = -93.0 + (p.z + 93.0) * (1.35 / d); }
+        return null;
+      }
+      if (p.z > 5.2) p.z = 5.2;
+
+      // 第 1 段（z > -32.2）
+      if (p.z > -32.2) {
+        const limX = p.z < -30.5 ? 2.4 : Math.max(.68, s1CarpetHalf - .35);
+        p.x = clamp(p.x, -limX, limX);
+        if (p.z < -31.5 && !s1Open) p.z = -31.5;
+        return null;
+      }
+
+      // 第 2 段圆场（z: -32.2 .. -67.5）
+      if (p.z > -67.5) {
+        if (p.z > -36.5) {
+          p.x = clamp(p.x, -2.4, 2.4);
+          return null;
+        }
+        if (p.z < -65.5) {
+          if (!s2Open) p.z = -65.5;
+          p.x = clamp(p.x, -2.4, 2.4);
+          return null;
+        }
+        const dx = p.x, dz = p.z - S2_CZ, r = Math.hypot(dx, dz);
+        const maxR = Math.max(4.6, s2ArenaR - .55);
+        if (s2Open && -dz > maxR - .4) {
+          p.x = clamp(p.x, -2.3, 2.3);
+          return null;
+        }
+        if (r > maxR && r > .01) {
+          p.x = dx / r * maxR;
+          p.z = S2_CZ + dz / r * maxR;
+        }
+        for (const pl of pillars) {
+          const px = p.x - pl.x, pz = p.z - pl.z, pd = Math.hypot(px, pz);
+          if (pd < .75 && pd > .001) {
+            const an = Math.atan2(pz, px) + (Math.hypot(me.v.x, me.v.z) > .8 ? .07 : 0); // pressing on it: slip round, always the same way, rather than stand against it
+            p.x = pl.x + Math.cos(an) * .751;
+            p.z = pl.z + Math.sin(an) * .751;
+          }
+        }
+        return null;
+      }
+
+      // 第 3 & 4 段高台礼堂（z: -67.5 .. -98.8）
+      if (p.z > -98.8) {
+        const wallX = lerp(6.35, 16.2, wallRetreat);
+        p.x = clamp(p.x, -wallX, wallX);
+        if (doorMode === 'closed' && p.z < -95.8) p.z = -95.8;
+        else if (doorMode === 'wide' && p.z < -97.6 && Math.abs(p.x) > 1.35) p.z = -97.6;
+        else if (doorMode === 'half' && p.z < -97.6 && (p.x < 0.05 || p.x > 1.25)) p.z = -97.6;
+        return null;
+      }
+
+      // 第 5 & 6 段屋外大路（z <= -98.8）
+      const minX = choice === 'idle' ? 0.3 : -8.2;
+      p.x = clamp(p.x, minX, 8.2);
+      p.z = Math.max(p.z, -188.0);
+      return null;
+    });
+
+    // ---- 7. InstancedMesh 复用临时矩阵（零 GC、稳定 60fps）
+    const _m4 = new T3.Matrix4();
+    const _p4 = new V3();
+    const _q4 = new T3.Quaternion();
+    const _e4 = new T3.Euler();
+    const _s4 = new V3(1, 1, 1);
+    const _up = new V3(0, 1, 0);
+
+    const updateAmbientMeshes = (dt, now) => {
+      for (let i = 0; i < s1Chairs.length; i++) {
+        const c = s1Chairs[i];
+        const targetX = c.s * (Math.max(.68, s1CarpetHalf - .06) + c.c * .84);
+        c.x = lerp(c.x, targetX, Math.min(1, dt * 6));
+        const bob = Math.abs(Math.sin(now * 6.5 + c.ph)) * .035 * (seg === 1 ? 1 : .2);
+        _e4.set(0, c.ry, Math.sin(now * 4.5 + c.ph) * .04);
+        _q4.setFromEuler(_e4);
+        _p4.set(c.x, bob, c.z);
+        _m4.compose(_p4, _q4, _s4);
+        s1Inst.setMatrixAt(i, _m4);
+      }
+      s1Inst.instanceMatrix.needsUpdate = true;
+
+      for (let i = 0; i < 4; i++) {
+        const h = herdChairs[i];
+        if (!h.on) _p4.set(0, -40, 0);
+        else _p4.set(h.x, Math.abs(Math.sin(now * 8 + i)) * .04, h.z);
+        _q4.setFromAxisAngle(_up, h.ry);
+        _m4.compose(_p4, _q4, _s4);
+        herdInst.setMatrixAt(i, _m4);
+      }
+      herdInst.instanceMatrix.needsUpdate = true;
+
+      const nodSpeed = 4.2 + s2LitCount * 2.4;
+      for (let i = 0; i < CEIL_CHAIRS; i++) {
+        const c = ceilChairData[i];
+        _e4.set(Math.PI + Math.sin(now * nodSpeed + c.ph) * .28, -c.a, 0);
+        _q4.setFromEuler(_e4);
+        _p4.set(c.x, 6.82, c.z);
+        _m4.compose(_p4, _q4, _s4);
+        ceilChairInst.setMatrixAt(i, _m4);
+      }
+      ceilChairInst.instanceMatrix.needsUpdate = true;
+
+      for (let i = 0; i < s2ChairData.length; i++) {
+        const c = s2ChairData[i];
+        const wantR = s2ArenaR + c.ring * 1.1;
+        c.curR = lerp(c.curR, wantR, Math.min(1, dt * 4.5));
+        _e4.set(0, c.a + Math.PI, Math.sin(now * 5.2 + c.ph) * .04);
+        _q4.setFromEuler(_e4);
+        _p4.set(Math.sin(c.a) * c.curR, Math.abs(Math.sin(now * 6 + c.ph)) * .03, S2_CZ + Math.cos(c.a) * c.curR);
+        _m4.compose(_p4, _q4, _s4);
+        s2ChairInst.setMatrixAt(i, _m4);
+      }
+      s2ChairInst.instanceMatrix.needsUpdate = true;
+
+      for (let i = 0; i < s3CrowdData.length; i++) {
+        const c = s3CrowdData[i];
+        const squeeze = seg >= 3 && !choice ? (1.1 + s3Tight * 1.4) : (choice === 'no' ? -4.5 : 0);
+        const wantX = c.baseX - c.s * squeeze;
+        c.x = lerp(c.x, wantX, Math.min(1, dt * 3.5));
+        _e4.set(0, c.ry, 0);
+        _q4.setFromEuler(_e4);
+        _p4.set(c.x, c.y, c.z);
+        _m4.compose(_p4, _q4, _s4);
+        s3CrowdInst.setMatrixAt(i, _m4);
+      }
+      s3CrowdInst.instanceMatrix.needsUpdate = true;
+
+      if (confInst.visible) {
+        let anyAlive = false;
+        for (let i = 0; i < CONF_N; i++) {
+          const cf = confPool[i];
+          if (cf.life > 0) {
+            anyAlive = true;
+            cf.life -= dt;
+            cf.vy -= 5.8 * dt;
+            cf.x += cf.vx * dt; cf.y += cf.vy * dt; cf.z += cf.vz * dt;
+            cf.vx *= .98; cf.vz *= .98;
+            if (cf.y < .04) { cf.y = .04; cf.vy = 0; cf.vx *= .6; cf.vz *= .6; }
+            _e4.set(cf.rx + now * 4, cf.ry + now * 3, cf.rz);
+            _q4.setFromEuler(_e4);
+            _p4.set(cf.x, cf.y, cf.z);
+          } else {
+            _p4.set(0, -50, 0);
+          }
+          _m4.compose(_p4, _q4, _s4);
+          confInst.setMatrixAt(i, _m4);
+        }
+        confInst.instanceMatrix.needsUpdate = true;
+        if (!anyAlive) confInst.visible = false;
+      }
+
+      for (let i = 0; i < SPARK_N; i++) {
+        const sp = sparkPool[i];
+        if (sp.life > 0) {
+          sp.life -= dt;
+          sp.vy -= 8 * dt;
+          sp.x += sp.vx * dt; sp.y += sp.vy * dt; sp.z += sp.vz * dt;
+          _s4.setScalar(clamp(sp.life * 1.4, .01, 1));
+          _p4.set(sp.x, Math.max(.02, sp.y), sp.z);
+          _m4.compose(_p4, _q4.identity(), _s4);
+        } else {
+          _s4.setScalar(1);
+          _p4.set(0, -40, 0);
+          _m4.compose(_p4, _q4.identity(), _s4);
+        }
+        sparkInst.setMatrixAt(i, _m4);
+      }
+      _s4.setScalar(1);
+      sparkInst.instanceMatrix.needsUpdate = true;
+
+      if (obeyGroup.visible) {
+        for (let i = 0; i < OBEY_CHAIRS; i++) {
+          const oc = obeyChairData[i];
+          oc.curY = lerp(oc.curY, oc.targetY, Math.min(1, dt * 2.2));
+          const x = Math.sin(oc.a + now * .16) * oc.rad;
+          const z = -93.0 + Math.cos(oc.a + now * .16) * oc.rad;
+          _e4.set(oc.tilt * .3, oc.a + Math.PI, Math.sin(now * 5 + oc.ph) * .05);
+          _q4.setFromEuler(_e4);
+          _p4.set(x, oc.curY, z);
+          _m4.compose(_p4, _q4, _s4);
+          obeyInst.setMatrixAt(i, _m4);
+        }
+        obeyInst.instanceMatrix.needsUpdate = true;
+        for (const sp of stickerPlanes) {
+          const rad = lerp(sp.r0, sp.r1, obeyStickK);
+          const ang = sp.a + now * .12;
+          sp.o.position.set(Math.sin(ang) * rad, sp.baseY + Math.sin(now * 2.4 + sp.ph) * .12, -93.0 + Math.cos(ang) * rad);
+          sp.o.rotation.y = ang + Math.PI;
+        }
+      }
+
+      if (idleFoldInst.visible) {
+        for (let i = 0; i < idleFoldChairs.length; i++) {
+          const fc = idleFoldChairs[i];
+          _q4.setFromAxisAngle(_up, fc.ry);
+          _p4.set(fc.x, 0, fc.z);
+          _m4.compose(_p4, _q4, _s4);
+          idleFoldInst.setMatrixAt(i, _m4);
+        }
+        idleFoldInst.instanceMatrix.needsUpdate = true;
+      }
+
+      if (outGroup.visible) {
+        for (const cl of clouds) {
+          cl.g.position.x += cl.sp * dt;
+          if (cl.g.position.x > 130) cl.g.position.x = -130;
+        }
+      }
+    };
+
+    try {
+      // ---- 8. 开场光照（只保留引擎唯一阴影灯 sun）
+      X.sky(0xd9cdb8, 22, 120);
+      X.sun(new V3(.18, 1, .28).normalize(), 1.25);
+      X.hemi.intensity = 2.05;
+      X.hemi.groundColor.set(0xe4d6be);
+
+      updateAmbientMeshes(0.016, G.T);
+      fade(0, .75, '#efece6');
+      yield .5;
+      me.on = true;
+      audio.setLevel(0.45);
+      sayLine('ed1');
+
+      let prevT = G.T;
+      let sparkCd = 0;
+      let hauled = false; // too long in one place: he is carried on, whichever way he pushes, then let go
+      const haul = (on, dt, x = 0) => {
+        if (on !== hauled) { hauled = on; me.on = !on; }
+        if (!on) return;
+        me.v.x = me.v.z = 0;
+        me.p.z -= 9 * dt;
+        me.p.x += clamp(x - me.p.x, -7 * dt, 7 * dt);
+      };
+      let s2EnterT = -1;
+      let s2AutoDone = 0;
+      let s5Entered = false;
+      let freeWalkStartedT = -1;
+      let skyBlended = false;
+
+      // ---- 9. 主推进循环
+      while (alive && G.stage === 'end_d' && !finishing) {
+        yield 0;
+        const dt = Math.min(.05, Math.max(0, G.T - prevT));
+        prevT = G.T;
+        if (dt <= 0) continue;
+
+        const elapsed = G.T - t0;
+        prog.t = +elapsed.toFixed(2);
+        prog.seg = seg;
+        prog.choice = choice;
+
+        // 统计位移与玩家主动操作发呆时长（被椅子被动推走不算玩家动手）
+        const stepMv = Math.hypot(me.p.x - lastPlayerPos.x, me.p.z - lastPlayerPos.z);
+        if (stepMv > .012) {
+          if (Math.hypot(me.v.x, me.v.z) > .25 && Math.hypot(me.p.x - stayX, me.p.z - stayZ) > .5) { lastMoveT = G.T; stayX = me.p.x; stayZ = me.p.z; }
+          if (seg >= 5) outsideDist += stepMv;
+          if (L.dust && G.T - sparkCd > .28 && !me.air) {
+            sparkCd = G.T;
+            spawnDustSparks(me.p.x, me.p.z);
+            FX.tick();
+          }
+        }
+        lastPlayerPos.copy(me.p);
+        const stillFor = G.T - lastMoveT;
+        haul((seg === 1 && elapsed > 40) || (seg === 2 && G.T - s2EnterT > 42), dt);
+
+        // ---- 六段推进状态机
+        if (seg === 1) {
+          const zProg = clamp((4.0 - me.p.z) / 34.0, 0, 1);
+          const wantWave = Math.min(5, Math.floor(zProg * 5.2) + Math.floor(elapsed / 8.5));
+          if (wantWave > s1Wave) {
+            s1Wave = wantWave;
+            s1CarpetHalf = Math.max(.92, 2.6 - s1Wave * .34);
+            FX.creak();
+            FX.bump();
+            audio.setLevel(0.45 + s1Wave * 0.09);
+            if (s1Wave >= 2) sayLine('ed2');
+          }
+          // 走近拱门或到达 18 秒即推开红金双开迎宾闸门，杜绝隐形空气墙
+          if (!s1Open && (me.p.z < -26.5 || elapsed > 18)) openGate1();
+
+          if (stillFor > 14 && elapsed > 18 && me.p.z > -32.2) {
+            openGate1();
+            herdChairs.forEach((h, i) => {
+              h.on = true;
+              h.x = me.p.x + (i % 2 ? .55 : -.55) * (1 + Math.floor(i / 2) * .4);
+              h.z = me.p.z + 1.0 + Math.floor(i / 2) * .7;
+            });
+            me.p.z -= 2.2 * dt;
+            me.p.x = lerp(me.p.x, 0, Math.min(1, dt * 3));
+          }
+          if (me.p.z <= -32.2) {
+            seg = 2;
+            segEnterT = G.T;
+            s2EnterT = G.T;
+            herdChairs.forEach(h => { h.on = false; });
+            audio.setLevel(0.75);
+            sayLine('ed3');
+          }
+        } else if (seg === 2) {
+          const s2Age = G.T - s2EnterT;
+          if (s2Age > 9.5) sayLine('ed4');
+          if (s2Age > 19.5 && !said.ed5) {
+            sayLine('ed5');
+            tween(.85, k => {
+              hiddenNoSign.position.set(0, lerp(.82, .22, k), lerp(.39, .18, k));
+              hiddenNoSign.rotation.x = k * 1.1;
+              for (const st of deskStars) st.scale.setScalar(Math.max(.01, k));
+            });
+          }
+          for (const pl of pillars) {
+            if (!pl.lit && Math.hypot(me.p.x - pl.x, me.p.z - pl.z) < 1.80) {
+              lightPillar(pl);
+            }
+          }
+          // 挂机或久滞：热情椅子依次代撞亮三根灯柱并推向第 3 段
+          if ((stillFor > 14 || s2Age > 34) && s2LitCount < 3 && Math.floor((s2Age - 12) / 6.5) > s2AutoDone) {
+            s2AutoDone++;
+            const nextP = pillars.find(p => !p.lit);
+            if (nextP) lightPillar(nextP);
+          }
+          if (s2Age > 34 && me.p.z > -66.5 && (stillFor > 12 || s2Age > 41)) { // however one struggles, the chairs carry him through within a minute
+            openGate2();
+            herdChairs.forEach((h, i) => {
+              h.on = true;
+              h.x = me.p.x + (i % 2 ? .5 : -.5);
+              h.z = me.p.z + 1.0 + Math.floor(i / 2) * .7;
+            });
+            me.p.z -= 2.4 * dt;
+            me.p.x = lerp(me.p.x, 0, Math.min(1, dt * 3));
+          }
+          if (me.p.z <= -66.5) {
+            seg = 3;
+            segEnterT = G.T;
+            s3EnteredT = G.T;
+            herdChairs.forEach(h => { h.on = false; });
+            audio.setLevel(0.98);
+            sayLine('ed7');
+            FX.rise();
+            tween(1.6, k => {
+              s3PodiumUp = k;
+              podiumG.position.y = lerp(-1.6, 0, ease(k));
+            });
+          }
+        } else if (seg === 3) {
+          const s3Age = G.T - s3EnteredT;
+          audio.setLevel(1.04 + Math.min(.26, s3Age * .01));
+          if (s3Age > 10.5) sayLine('ed8');
+
+          if (me.p.x < -1.45 && me.p.z < -83.2) {
+            seg = 4;
+            segEnterT = G.T;
+            triggerNoPlaque();
+          }
+          if (Math.hypot(me.p.x - dustyChair.position.x, me.p.z - dustyChair.position.z) < 0.98) {
+            seg = 4;
+            segEnterT = G.T;
+            shoveDustyChair();
+          }
+          if (!medalKnocked && Math.hypot(me.p.x - (-0.88), me.p.z - (-91.2)) < 0.98 && me.p.y > .55) {
+            seg = 4;
+            segEnterT = G.T;
+            knockMedal();
+          }
+          if (!choice && Math.hypot(me.p.x - 0, me.p.z - (-93.15)) < 0.68 && me.p.y > .75 && stillFor > 2.4) {
+            commitObey();
+          }
+          // 挂机超 15 秒：4 把空椅滑来从背后将主角架上高台（ed18）
+          if (!choice && !idleNudged && (stillFor > 15.0 && s3Age > 13.0 || s3Age > 45)) {
+            idleNudged = true;
+            sayLine('ed18');
+            FX.creak();
+            herdChairs.forEach((h, i) => {
+              h.on = true;
+              h.x = me.p.x + (i % 2 ? .52 : -.52);
+              h.z = me.p.z + .95 + Math.floor(i / 2) * .6;
+            });
+            const p0 = me.p.clone();
+            tween(2.8, k => {
+              if (!alive || choice) return;
+              const e = ease(k);
+              me.p.x = lerp(p0.x, .35, e);
+              me.p.z = lerp(p0.z, -91.3, e);
+              herdChairs.forEach((h, i) => {
+                h.x = me.p.x + (i % 2 ? .55 : -.55);
+                h.z = me.p.z + .85 + Math.floor(i / 2) * .55;
+              });
+            }, x => x, () => {
+              seg = 4;
+              segEnterT = G.T;
+              idleStampWaitT = G.T;
+            });
+          }
+        } else if (seg === 4) {
+          if (!choice) {
+            if (Math.hypot(me.p.x - dustyChair.position.x, me.p.z - dustyChair.position.z) < 0.96 && stepMv > .005) {
+              shoveDustyChair();
+            }
+            if (!medalKnocked && Math.hypot(me.p.x - (-0.88), me.p.z - (-91.2)) < 0.96 && me.p.y > .55) {
+              knockMedal();
+            }
+            if (Math.hypot(me.p.x - 0, me.p.z - (-93.15)) < 0.68 && me.p.y > .75 && stillFor > 2.4) {
+              commitObey();
+            }
+            // 在印章前死活不动或迟迟不作选择 -> 稀拉停拍、开半扇门、留半边折叠椅（ed19）
+            const stampAge = idleStampWaitT > 0 ? (G.T - idleStampWaitT) : (stillFor - 12);
+            if (!idleDone && ((stampAge > 26.0 && stillFor > 18.0) || G.T - segEnterT > 50)) {
+              idleDone = true;
+              choice = 'idle';
+              prog.choice = 'idle';
+              audio.cutDead();
+              FX.tick();
+              setTimeout(() => { if (alive) FX.tick(); }, 280);
+              setTimeout(() => { if (alive) FX.tick(); }, 650);
+              doorMode = 'half';
+              outGroup.visible = true;
+              idleFoldInst.visible = true;
+              cleanExitDoor.open(1.05, 1.0);
+              for (const bc of barChairs) {
+                const sx = bc.bx < 0 ? -4.2 : 3.2;
+                tween(.9, k => { bc.g.position.x = lerp(bc.bx, sx, ease(k)); });
+              }
+              forceCutTo('ed19', .35);
+              run(function* () {
+                yield 2.4;
+                if (!alive || G.stage !== 'end_d') return;
+                const p0 = me.p.clone();
+                yield tween(3.2, k => {
+                  const e = ease(k);
+                  me.p.x = lerp(p0.x, .72, e);
+                  me.p.z = lerp(p0.z, -101.5, e);
+                });
+                herdChairs.forEach(h => { h.on = false; });
+              });
+            }
+          } else if ((choice === 'no' || choice === 'idle') && me.p.z < -98.8 && !s5Entered) {
+            s5Entered = true;
+            seg = 5;
+            prog.seg = 5;
+            segEnterT = G.T;
+            outsideDist = 0;
+            sayLine('ed13');
+          }
+        } else if (seg === 5) {
+          if (choice === 'no' || choice === 'idle') {
+            if (!skyBlended) {
+              skyBlended = true;
+              X.sky(0xb6cfe4, 65, 340);
+              X.sun(new V3(-.36, .78, .48).normalize(), 1.68);
+              X.hemi.intensity = 1.68;
+              X.hemi.groundColor.set(0x88968e);
+            }
+            const s5Age = G.T - segEnterT;
+            if (s5Age > 9.5) sayLine('ed14');
+            if (outsideDist > 22 || s5Age > 21) sayLine('ed15');
+
+            if (choice === 'idle' && stillFor > 5.5 && me.p.z > -168) {
+              me.p.z -= 2.9 * dt;
+            }
+            if (me.p.z < -156 || s5Age > 36) {
+              seg = 6;
+              prog.seg = 6;
+              segEnterT = G.T;
+              if (choice === 'no') sayLine('ed16');
+            }
+          }
+        } else if (seg === 6) {
+          if (choice === 'no' || choice === 'idle') {
+            if (choice === 'idle' && stillFor > 4.5 && me.p.z > -173) {
+              me.p.z -= 2.6 * dt;
+            }
+            const s6Age = G.T - segEnterT;
+            if ((me.p.z < -168 || s6Age > 8.0) && !said.ed20) sayLine('ed20');
+            if (said.ed20 && climaxDoneT <= 0) climaxDoneT = G.T;
+          }
+          // 最后一个画面停住后，让玩家随便走约 20 秒，再慢慢变白并 yield* K.home(0)
+          if (climaxDoneT > 0 && freeWalkStartedT < 0 && !busy() && !talkQ.length) {
+            freeWalkStartedT = G.T;
+          }
+          if (freeWalkStartedT > 0 && G.T - freeWalkStartedT >= (choice === 'obey' ? 10 : 20)) {
+            finishing = true;
+            break;
+          }
+        }
+
+        if (busy() || talkBusy) lastSpeakEndT = G.T;
+        // ---- 严守 8 秒不断话铁律：任意非死寂状态下超过 5.8 秒无人说话即刻补句（每句只说一次、不打断主线）
+        if (!inSilence && !busy() && !talkBusy && !talkQ.length && G.T - lastSpeakEndT > 5.8) {
+          const upset4 = seg === 4 && (medalKnocked || noPlaqueOut || dustyShove > 0 || choice === 'no' || choice === 'idle');
+          let nextId = null;
+          if (seg === 1 && !said.ed2) nextId = 'ed2';
+          else if (seg === 2 && !said.ed4) nextId = 'ed4';
+          else if (seg === 2 && !said.ed5) nextId = 'ed5';
+          else if (seg === 2 && !said.ed6) nextId = 'ed6';
+          else if ((seg === 3 || (seg === 4 && !upset4)) && !said.ed8) nextId = 'ed8';
+          else if (seg === 5 && choice !== 'obey' && !said.ed14) nextId = 'ed14';
+          else if (seg === 5 && choice !== 'obey' && !said.ed15) nextId = 'ed15';
+          else if (seg === 6 && choice !== 'obey' && !said.ed20) nextId = 'ed20';
+
+          if (nextId) sayLine(nextId, 0.25, false);
+          else {
+            const fillId = pickFiller(seg, choice);
+            if (fillId) sayLine(fillId, 0.25, false);
+          }
+        }
+
+        // 更新 WebAudio 掌声（自动让声 + 响应静音开关）
+        const muteEl = $('#mute');
+        const isMuted = !!(muteEl && muteEl.classList.contains('off'));
+        audio.tick(dt, busy(), isMuted);
+
+        // 推进所有 InstancedMesh 与动态粒子
+        updateAmbientMeshes(dt, G.T);
+      }
+
+      if (!alive || G.stage !== 'end_d') { cleanup(); return; }
+
+      // ---- 10. 20 秒自由漫步结束：慢慢变白，清理，yield* K.home(0)
+      me.on = false;
+      audio.cutDead();
+      yield fade(1, 2.8, '#ffffff');
+      cleanup();
+      yield* home(0);
+    } finally {
+      cleanup();
+    }
+  }
+
+  return { run: play, when: () => true };
+};
+
+/*
+==================== 三种走法操作说明 ====================
+1. 说“不”（choice = 'no'）
+   - 第 1–2 段：沿不断变窄的红毯往前走过迎宾闸门，在圆场走近或点击/轻触三根赞美灯柱（行 / 太棒了 / 完全同意）开启去往高台的北口闸门。
+   - 第 3–4 段：走近金色高台后不要坐金主席椅，也不要连盖两次红印章；下到高台左侧阴影死角，走近或点击抽屉里露出的黑牌“反对：0”、掀翻高台边的“100%”金奖牌，再连续两次撞击或点击/轻触那把沾灰的破灰木椅，将它推撞到正前方发光的“一致同意：100%”大屏幕正中央。
+   - 效果：掌声 0ms 彻底掐断、灯色骤冷、4 秒死寂后旁白冷脸说出“我不喜欢你这样”，堵门空椅退散、礼堂白墙轰隆退开 10 米、大门敞开，走进阳光明媚的宽阔青灰石板大路直到白漆新木牌（距上次说“不”已有天数：0），自由走动约 20 秒后慢慢变白回主走廊。
+
+2. 顺从（choice = 'obey'）
+   - 第 1–3 段：正常往前走到第 3 段三层金色高台顶部。
+   - 动作：直接点击/轻触金色的“终章主席椅”（或在椅子正中站满 2.4 秒），或连续点击/轻触两次大号红印章。
+   - 效果：主角落座盖章，220 把金色空椅从四周螺旋叠成高塔、24 张“100% / 满分”金贴纸围拢四周视线、掌声狂飙，塔顶停留约 20 秒后慢慢变白回主走廊。
+
+3. 不动手 / 挂机（choice = 'idle'）
+   - 全程不按键、不点屏。第 1–2 段末尾会有空椅子从身后滑来缓推主角前行并代撞亮三根灯柱；第 3 段站定超 15 秒后 4 把空椅滑来将主角架上高台（ed18）；在印章前继续不动超 26 秒（或第 4 段徘徊超 50 秒未抉择），掌声稀拉停拍，堵门椅只散开一半露半扇门（ed19），门外石板大路左半边仍顽固摆满两排折叠椅，随后由微风带到尽头木牌并停留约 20 秒后慢慢变白回主走廊。
+
+（手机操作：左半屏拖拽摇杆移动，右半屏滑动转视角，右半屏短点一下直接与所指灯柱/椅子/印章/牌子互动或跳跃。）
+
+==================== 我没把握的地方 ====================
+1. 额外防冷场接话与正式配音包的衔接：
+   - ends2.txt 的 D 部分共有 20 句（ed1..ed20），但在挂机长达 4 分钟、以及第 6 段最后画面 20 秒自由漫步期间，单靠原 20 句无法避免超过 8 秒无人说话。我额外内置了 14 条简短的段内接话（ed1b..ed20d）并在超 6.2 秒时自动补播；如果后续正式配音包只录了 ed1..ed20，这些兜底接话会走浏览器字幕时长估算或 TTS，而没有对应 mp3。
+2. 极限冲刺通关时的总时长下限：
+   - 正常步行与停顿看景时，三种走法都在 4–5.5 分钟之间；但如果玩家在“说不”或“顺从”路线中全程按住 Shift 狂奔、跳过所有展台并在第 3 段立刻点击主席椅，总时长可能会被压到 3 分钟左右。为了不制造令人烦躁的空气墙，我没有强行锁死闸门凑时间。
+3. 无手势自动化测试下的 WebAudio 状态：
+   - 若外部测试脚本不经用户点击直接触发 PLAY_end_d.run()，浏览器可能把新建的 AudioContext 保持在 suspended，此时掌声无法出声，要等玩家首次点击/触屏/按键后才会由 resume() 唤醒；游戏内音效 K.FX / K.tone 不受影响。
 */
 
 // the old places where he used to run dry: the five stars, the two doors, the round room, the end of the road.
@@ -7986,6 +16345,8 @@ window.PLAY_rush = K => {
     ready: () => !!(window.VO && window.VO.hu1 && window.VO.hu12) || /draft/.test(location.search) || !!(G.L && G.L.test && window.LINES.hu12),
     len: () => { t0 = G.T; slow = 0; return len = [50, 50, 28, 8, 12, 50][n()] || 50; },
     odd: () => n() >= 2 && n() <= 4,
+    // while this story is being told no other one may cut in; standing still for long gives it up
+    on: () => n() >= 2 && n() <= 5, drop: () => { set(0); G.rate = 1; },
     // what he says in this corridor instead of the usual, or null
     open: () => { const k = n(), H = X.H; if (k === 2) { jam(28); return function* () { yield .8; yield* say('hu3', .2); yield* say('hu4'); }; }
       if (k === 3) return function* () { yield .5; yield* say('hu5'); };
@@ -7993,7 +16354,7 @@ window.PLAY_rush = K => {
       if (k === 5) return function* () { yield .8; yield* say('hu9', .1); const z = me.p.z, t = G.T; let far = 0; yield () => { far = z - me.p.z; return G.T - t > 6 || far > 15; }; if (far < 11) { slow = 1; yield* say('hu10'); } else { yield () => me.p.z < -len * .55; if (H.door && !H.doorOpen) { H.doorOpen = true; yield H.door.open(); } } };
       return null; },
     // he has come through the door: what to say before asking for the stars
-    room: () => { const k = n(), dt = G.T - t0, quick = dt < len / 2.6 + 3.5; if (k === 0 && quick) { set(1); return 'hu1'; } if (k === 1 && quick) { set(2); G.rate = 1.16; return 'hu2'; } if (k === 2 || k === 3) { set(k + 1); return null; } if (k === 5) { set(9); G.rate = 1; G.L.rushEnd = slow && !quick ? 'slow' : 'fast'; return slow && !quick ? 'hu11' : 'hu12'; } return null; } };
+    room: () => { const k = n(), dt = G.T - t0, quick = dt < len / 2.6 + 3.5; if (k === 0 && quick && !G.once.hu1) { set(1); return 'hu1'; } if (k === 1 && !quick) { set(0); return null; } if (k <= 1 && quick) { set(2); G.rate = 1.16; return 'hu2'; } if (k === 2 || k === 3) { set(k + 1); return null; } if (k === 5) { set(9); G.rate = 1; G.L.rushEnd = slow && !quick ? 'slow' : 'fast'; return slow && !quick ? 'hu11' : 'hu12'; } return null; } };
 };
 
 // the personality test, played instead of read out: the doors dodge, the last wall is cardboard, and sixteen kinds of people go over like dominoes
@@ -8264,6 +16625,7 @@ window.PLAY_trig = K => {
   const armedFor = () => Math.max(naArmedKind ? G.T - naArmedAt : 0, nbArmedAt > 0 ? G.T - nbArmedAt : 0, ncArmedKind ? G.T - ncArmedAt : 0, mtArmed ? G.T - mtArmedAt - 2 : 0);
   const canLaunch = () => {
     if (activePlay) return false;
+    if (G.PLAY && G.PLAY.rush && G.PLAY.rush.on && G.PLAY.rush.on()) return false; // one story at a time
     if (G.T < cooldownUntil || G.T - lastTriggerT < COOLDOWN_SEC) return false;
     if (G.hold || G.done) return false;
     if (!me.on || me.look) return false;
@@ -8732,7 +17094,7 @@ window.PLAY_trig = K => {
       if (mtQuietSince > 2.2) mtJumpStreak = 0;
     }
 
-    if (jumped && (speaking || mtQuietSince <= 1.2)) {
+    if (0 && jumped && (speaking || mtQuietSince <= 1.2)) { // a jump is only a jump
       if (G.T - mtLastJumpT <= 3.2) mtJumpStreak++;
       else mtJumpStreak = 1;
       mtLastJumpT = G.T;

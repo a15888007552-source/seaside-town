@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#efece4"><meta name="robots" content="noindex"><title>您说得对 · 线路图</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#efece4;color:#2b2a27;font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;-webkit-text-size-adjust:100%}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 26px;padding:22px 32px 4px}h1{font-size:24px;font-weight:600;margin:0;letter-spacing:.04em}
+.n{font-size:15px;color:#6b675e}.n b{font-size:22px;font-weight:600;color:#2b2a27;margin:0 3px;font-variant-numeric:tabular-nums}.go{margin-left:auto;color:#efece4;background:#2b2a27;text-decoration:none;font-size:15px;padding:9px 20px;border-radius:4px}
+svg{display:block;width:100%}text{fill:#2b2a27;font-size:14px}.tr{font-size:15px;font-weight:600}.off{fill:#8b867a}.pc{font-size:12px;fill:#8b867a;font-variant-numeric:tabular-nums}.st{cursor:pointer}.st:focus{outline:none}.st:focus-visible .hit{stroke:#2b2a27;stroke-width:1.5}.hit{fill:transparent}
+footer{padding:0 32px 30px;font-size:14px;color:#6b675e;line-height:1.9}footer ol{list-style:none;margin:6px 0 0;padding:0}footer time{display:inline-block;width:58px;color:#2b2a27;font-variant-numeric:tabular-nums}
+#card{position:fixed;left:50%;bottom:22px;transform:translate(-50%,140%);visibility:hidden;width:min(430px,calc(100vw - 28px));background:#fbf9f4;border:1px solid #cfc9bb;border-radius:6px;padding:16px 20px;transition:transform .25s,visibility .25s}#card.on{transform:translate(-50%,0);visibility:visible}#card h2{font-size:18px;margin:0 0 4px;font-weight:600}#card p{margin:3px 0;font-size:15px;color:#55514a}#card button{position:absolute;right:8px;top:8px;border:0;background:none;font-size:22px;color:#8b867a;width:36px;height:36px;cursor:pointer}
+@media(max-width:700px){header{padding:18px 16px 4px;gap:6px 16px}h1{width:100%;font-size:21px}footer{padding:0 16px 34px}text{font-size:12px}.tr{font-size:13px}.pc{font-size:11px}}
+@media(prefers-reduced-motion:reduce){#card{transition:none}}
+</style></head><body>
+<header><h1>您说得对 · 线路图</h1><span class="n">已上线<b id="a">–</b>站</span><span class="n">没上线<b id="b">–</b>站</span><span class="n" id="w"></span><a class="go" href="./">去玩</a></header>
+<svg id="m" role="img" aria-label="线路图"></svg>
+<footer><div id="u"></div><ol id="log"></ol></footer><div id="card" role="dialog" aria-live="polite"></div>
+<script>
+// a station with an id is found in the live game itself (PLAY_id); one without is part of the game already
+const L=[
+['一直往前走','#b5523b',[['五颗星'],['十六人格','six']],'顺着走廊走到底，进星星房'],
+['就是不给星','#6d6a63',[['白屋子'],['最后的走廊']],'进了星星房，偏不打分'],
+['跳','#c08a2e',[['越跳越高'],['月亮'],['错拍节拍器','mt'],['猫尾掸灰','nb'],['《不准时》','end_c',1]],'在走廊里跳'],
+['往旁边走偏','#5c7f4f',[['柳树巷'],['柳树跟屁队','wl'],['空衣代班','nc'],['《替身》','end_a',1]],'不走直线，往墙边一直偏'],
+['多玩几轮后','#8a5a7d',[['夸夸墙'],['推椅子'],['《满分》','end_d',1]],'多玩几轮，他会开始拼命夸你'],
+['后面才触发','#4f7c86',[['倒带换位','na'],['抠字漏墙','dg']],'玩到后面才碰得到','join'],
+['掉头往回走','#3f5f8a',[['前情提要'],0,['没写完的纸'],['画面外面'],['《初稿》','end_b',1]],'开局就转身往回走'],
+['往回走，挑门','#a3713f',[['苹果房'],['椅子房']],'往回走，挑一扇门进去'],
+['往回走，进镇','#77894a',[['海边小镇'],['雪国小镇'],['宫城']],'往回走，走进小镇，再坐车换站'],
+['撞墙','#7a5548',[['地板没了']],'往墙上撞，多撞几下'],
+['站着不动','#58788f',[['门自己走过来']],'站着，什么都别做'],
+['走得太快','#a8483f',[['旁白急了','rush'],['走廊变短','rush'],['求你慢走','rush']],'每次都一路冲过去'],
+['哪里都有','#5d5b72',[['冷场补句','idle'],['旁白的脾气','mood']],'不用特意触发，走到哪都会碰上']];
+const $=s=>document.querySelector(s),NS='http://www.w3.org/2000/svg',el=(n,a,p,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p&&p.append(e);return e};
+let live=null,when='',seen='',S={v:{},log:[]};
+const up=s=>!s[1]||!!(live&&live.has(s[1])),hm=t=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}),day=t=>new Date(t).toDateString()===new Date().toDateString()?hm(t):new Date(t).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})+' '+hm(t);
+function draw(){const m=$('#m'),W=document.documentElement.clientWidth,P=W<=700,n=L.length,gap=P?5:7,x0=P?14:36,tw=(n-1)*gap,top=P?34:40,H=P?74:Math.max(62,(innerHeight-215)/n),X=P?x0+tw+30:x0+tw+190,step=P?(W-X-32)/4:Math.min(290,(W-X-90)/4),h=top+n*H+(P?14:34),r=P?7:9,y=i=>top+24+(i+(P?.42:.35))*H,x=j=>X+j*step;
+m.replaceChildren();m.setAttribute('viewBox',`0 0 ${W} ${h}`);m.style.height=h+'px';const G=el('g',{fill:'none','stroke-linejoin':'round'},m),T=el('g',{},m);let on=0,off=0;
+L.forEach((l,i)=>{const Y=y(i),bx=x0+(n-1-i)*gap,c=l[1],Q=l[2],k=12,li=Q.reduce((a,s,j)=>s&&up(s)?j:a,-1),any=li>=0,w=P?4:5,dash='2 '+(P?6:8);
+ el('path',{d:`M${bx} ${top}V${Y-k}L${bx+k} ${Y}H${any?x(li):x(0)-r-3}`,stroke:c,'stroke-width':w,...(any?{}:{'stroke-dasharray':dash,'stroke-linecap':'round',opacity:.65})},G);
+ if(li<Q.length-1){el('path',{d:`M${any?x(li):x(0)} ${Y}H${x(Q.length-1)}`,stroke:c,'stroke-width':w,'stroke-dasharray':dash,'stroke-linecap':'round',opacity:.65},G)}
+ if(l[4]){const a=x(1.5),d=y(i+1);el('path',{d:`M${x(1)} ${Y}H${a-k}L${a} ${Y+k}V${d-k}L${a+k} ${d}`,stroke:c,'stroke-width':w,...(up(Q[1])?{}:{'stroke-dasharray':dash,'stroke-linecap':'round',opacity:.65})},G)}
+ el('text',{x:P?x0+tw+22:x0+tw+30,y:P?Y-16:Y-11,class:'tr'+(any?'':' off')},T,l[0]);
+ Q.forEach((s,j)=>{if(!s)return;const u=up(s),v=S.v[s[1]],R=s[2]?r+3:r,g=el('g',{class:'st',tabindex:0,role:'button','aria-label':s[0]+(u?'，已上线':'，没上线')},m);u?on++:off++;
+  el('circle',{cx:x(j),cy:Y,r:R,fill:u?c:'#efece4',stroke:u?c:'#b9b3a5','stroke-width':3},g);if(s[2])el('circle',{cx:x(j),cy:Y,r:R-5,fill:u?'#efece4':'none',stroke:u?'none':'#b9b3a5','stroke-width':2},g);
+  if(!u&&v&&v.t){const q=Math.min(.999,v.d/v.t),C=2*Math.PI*R;el('circle',{cx:x(j),cy:Y,r:R,fill:'none',stroke:c,'stroke-width':3,'stroke-dasharray':`${C*q} ${C}`,transform:`rotate(-90 ${x(j)} ${Y})`},g)}
+  el('text',{x:x(j),y:Y+R+(P?14:18),'text-anchor':'middle',class:u?'':'off'},g,s[0]);if(!u&&v&&v.t&&!(s[1]==='rush'&&j))el('text',{x:x(j),y:Y+R+(P?28:34),'text-anchor':'middle',class:'pc'},g,v.s==='rec'?`录音 ${v.d}/${v.t}`:v.w);
+  el('rect',{class:'hit',x:x(j)-Math.min(step/2,44),y:Y-22,width:Math.min(step,88),height:P?56:60,rx:4},g);const f=()=>card(s,l,u,v);g.onclick=f;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}})});
+el('rect',{x:x0-9,y:top-14,width:tw+18,height:20,rx:10,fill:'#fbf9f4',stroke:'#2b2a27','stroke-width':3},m);el('text',{x:x0+tw+22,y:top+1,class:'tr'},m,'主走廊');
+$('#a').textContent=live?on:'–';$('#b').textContent=live?off:'–'}
+function card(s,l,u,v){const c=$('#card');c.replaceChildren();const add=(t,x)=>{const e=document.createElement(t);e.textContent=x;c.append(e);return e};add('h2',s[2]?'结局'+s[0]:s[0]);add('p',u?'已上线':'没上线'+(v?'，'+(v.s==='rec'?`配音录了 ${v.d} 句，共 ${v.t} 句`:v.w):''));add('p',l[3]);const b=add('button','×');b.setAttribute('aria-label','关上');b.onclick=()=>c.classList.remove('on');c.classList.add('on')}
+function words(){$('#w').textContent=when?'游戏更新于 '+day(when):'';const a=S.at?Math.round((Date.now()-S.at)/6e4):null;$('#u').textContent=a==null?'':S.end?'录音已停':a>12?`录音进度停在 ${day(S.at)}`:`录音进度 ${a<1?'刚刚':a+' 分钟前'}更新`;const o=$('#log');o.replaceChildren(...(S.log||[]).slice(0,6).map(([t,x])=>{const li=document.createElement('li'),k=document.createElement('time');k.textContent=hm(t);li.append(k,x);return li}))}
+async function game(){try{const r=await fetch('index.html?'+Date.now(),{cache:'no-store'}),t=await r.text(),f=t.match(/chapters\.js\?\w+/);if(!r.ok||!f)return;const d=r.headers.get('last-modified');if(d)when=+new Date(d);if(f[0]!==seen){const j=await(await fetch(f[0])).text();live=new Set([...j.matchAll(/PLAY_(\w+)\s*=/g)].map(x=>x[1]));seen=f[0]}}catch(e){}}
+async function stat(){for(const u of ['https://raw.githubusercontent.com/a15888007552-source/seaside-town/status/status.json?t='+Math.floor(Date.now()/3e4)]){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){const j=await r.json();if(!S.at||j.at>=S.at)S=j}}catch(e){}}}
+async function all(){await Promise.all([game(),stat()]);draw();words()}
+draw();all();setInterval(()=>{if(!document.hidden)all()},45e3);document.addEventListener('visibilitychange',()=>{if(!document.hidden)all()});addEventListener('resize',draw);
+</script></body></html>

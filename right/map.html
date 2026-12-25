@@ -35,7 +35,7 @@ const L=[
 ['走得太快','#a8483f',[['旁白急了','rush'],['求你慢走','rush'],['走不到头','long'],['《掌心的光》','long',1]],'每次都一路冲过去，求你慢走也别听'],
 ['哪里都有','#5d5b72',[['冷场补句','idle'],['旁白的脾气','mood']],'不用特意触发，走到哪都会碰上']];
 const $=s=>document.querySelector(s),NS='http://www.w3.org/2000/svg',el=(n,a,p,t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p&&p.append(e);return e};
-let live=new Set('BREATH_SEC STAGES after dg down end_a end_b end_c end_d idle long mood mt na nb nc rev rush six spin stay sulk trig wl'.split(' ')),when='',seen='',S={v:{},log:[]};
+let live=new Set('BREATH_SEC STAGES after almost craft dg down end_a end_b end_c end_d idle long mood mt na nb nc rev rush six spin stay sulk trig wl'.split(' ')),when='',seen='',S={v:{},log:[]};
 const up=s=>!s[1]||!!(live&&live.has(s[1])),hm=t=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}),day=t=>new Date(t).toDateString()===new Date().toDateString()?hm(t):new Date(t).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'})+' '+hm(t);
 function draw(){const m=$('#m'),W=document.documentElement.clientWidth,P=W<=700,n=L.length,gap=P?5:7,x0=P?14:36,tw=(n-1)*gap,top=P?34:40,H=P?74:Math.max(62,(innerHeight-215)/n),X=P?x0+tw+30:x0+tw+190,step=P?(W-X-32)/4:Math.min(290,(W-X-90)/4),h=top+n*H+(P?14:34),r=P?7:9,y=i=>top+24+(i+(P?.42:.35))*H,x=j=>X+j*step;
 m.replaceChildren();m.setAttribute('viewBox',`0 0 ${W} ${h}`);m.style.height=h+'px';const G=el('g',{fill:'none','stroke-linejoin':'round'},m),T=el('g',{},m);let on=0,off=0;

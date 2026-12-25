@@ -1,0 +1,5 @@
+Models and photo textures (CC0 1.0), Poly Haven, polyhaven.com:
+  Dutch Ship Medium, Painted Wooden Chair 02, Concrete Cat Statue, Tea Set 01, Modular Wooden Pier, Lifebuoy, Lantern 01,
+  floor_tiles_06, snow_02, clay_roof_tiles_02, grey_roof_tiles, cobblestone_floor_04, painted_plaster_wall, ribbed_corduroy, denim_fabric_04, brown_leather, aerial_rocks_02
+Shoe: "Materials Variants Shoe" by Shopify, from Khronos glTF Sample Assets, CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changed: fewer triangles, new colours.
+Mountain: Grand Teton, elevation data courtesy of the U.S. Geological Survey, via Terrain Tiles (AWS Open Data, Mapzen/Tilezen).

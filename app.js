@@ -6,15 +6,109 @@ const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointe
 const nap = () => new Promise(r => setTimeout(r)); const fail = m => { $('oops').textContent = m; $('oops').style.display = 'grid'; $('go').style.display = 'none'; };
 // ------------------------------------------------------------------ other places down the line.  WORLDS: their folders, PLACE: which one this page is, ROOT: the way back to the first
 const WORLDS = SEA.WORLDS || [''], PLACE = SEA.PLACE || 0, ROOT = SEA.ROOT || '', boss = (() => { try { return parent !== window && parent.SEA && parent.SEA.hub ? parent : null; } catch (e) { return null; } })(), hashed = !boss && /^#ride/.test(location.hash) ? { dir: location.hash.includes('-') ? -1 : 1 } : null; let away = !!boss;
-const hub = boss ? boss.SEA.hub : { at: PLACE, win: { [PLACE]: window }, el: {}, t0: {}, prefGot: {}, prefTot: {},
+const hub = boss ? boss.SEA.hub : { at: PLACE, win: { [PLACE]: window }, el: {}, t0: {}, prefGot: {}, prefTot: {}, deadTop: false, busy: false, sKey: null,
   next(d) { const n = Math.min(2, WORLDS.length); return n < 2 || this.at > 1 ? -1 : (this.at + (d > 0 ? 1 : n - 1)) % n; } /* sleds only beyond */,
-  want(k) { if (k < 0 || touch || this.win[k]) return; const f = document.createElement('iframe'); f.className = 'world'; f.allow = 'fullscreen; autoplay'; f.tabIndex = -1; f.src = (ROOT + WORLDS[k] || './') + '?ride' + location.search.replace('?', '&'); document.body.appendChild(f); this.el[k] = f; this.win[k] = f.contentWindow; this.t0[k] = performance.now(); },
-  ready(k) { if (touch) return true; const S_ = this.win[k] && this.win[k].SEA; return !!(S_ && S_.ready && S_.enter && (S_.whole || performance.now() - this.t0[k] > 100000)); },
+  want(k) { if (k < 0 || touch) return; this.t0[k] = this.t0[k] || performance.now(); this.fetch && this.fetch(k, true); },
+  ready(k) { if (touch) return true; const tot = this.prefTot[k], t0 = this.t0[k] = this.t0[k] || performance.now(), dt_ = performance.now() - t0; return tot ? (this.prefGot[k] || 0) >= tot * .995 || dt_ > 45000 : dt_ > 9000; },
   share(k) { const S_ = this.win[k] && this.win[k].SEA, a = S_ && S_.share ? S_.share() : 0, b = this.prefTot[k] ? Math.min(1, (this.prefGot[k] || 0) / this.prefTot[k]) : 0; return Math.max(a, b); },
-  go(k, s) { if (touch) { $('cut').classList.add('on'); setTimeout(() => location.assign((ROOT + WORLDS[k] || './') + location.search + (s.sled ? '#sled' : '#ride' + (s.dir > 0 ? '+' : '-'))), 200); return; } const b = this.win[k]; this.win[this.at].SEA.sleep(); this.at = k; b.SEA.enter(s); for (const i in this.el) this.el[i].classList.toggle('on', +i === k); setTimeout(() => { for (const i in this.el) if (WORLDS.length > 2 && +i !== this.at && +i !== PLACE) { this.el[i].remove(); delete this.el[i]; delete this.win[i]; delete this.t0[i]; } }, 5000); }, // the place one has left gives its memory back
-  locked() { return Object.values(this.win).some(w => w.document.pointerLockElement); } };
+  still_(w, tram) {
+    try {
+      const a = w && w.document.getElementById('c');
+      if (a && a.width && a.height) {
+        const v = document.createElement('canvas'), x = v.getContext('2d');
+        v.width = Math.min(1920, a.width); v.height = Math.round(v.width * a.height / a.width);
+        w.SEA.draw(); x.drawImage(a, 0, 0, v.width, v.height);
+        v.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:99';
+        v.animate(tram ? [{ transform: 'scale(1.012) translate(0,0)' }, { transform: 'scale(1.012) translate(.12%,.22%)' }, { transform: 'scale(1.012) translate(-.1%,.05%)' }, { transform: 'scale(1.012) translate(0,0)' }] : [{ transform: 'scale(1.02) translate(0,0)' }, { transform: 'scale(1.02) translate(.1%,.5%)' }, { transform: 'scale(1.02) translate(0,0)' }], { duration: tram ? 700 : 1500, iterations: Infinity });
+        document.body.appendChild(v); return v;
+      }
+    } catch (e) {}
+    const v = document.createElement('div');
+    v.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:99;background:${tram ? '#141923' : '#9aa3a9'}`;
+    document.body.appendChild(v); return v;
+  },
+  shut(i) {
+    const w = this.win[i], f = this.el[i];
+    try {
+      if (w && w.SEA) {
+        w.SEA.dead = true;
+        if (w.SEA.sleep) w.SEA.sleep();
+        w.SEA.pause = true;
+        const cp = w.SEA._cp;
+        if (cp && i !== PLACE) setTimeout(() => { try { cp.disconnect(); } catch (e) {} }, 500);
+        const c = w.SEA.R && w.SEA.R.getContext(), ext = c && c.getExtension('WEBGL_lose_context');
+        if (ext) ext.loseContext();
+        try { w.SEA.R && w.SEA.R.dispose(); } catch (e) {}
+      }
+    } catch (e) {}
+    if (i === PLACE) {
+      this.deadTop = true; delete this.t0[i];
+      for (const id of ['way', 'bar', 'dot']) { const el = $(id); if (el) el.classList.remove('on'); }
+    } else {
+      if (f) f.remove();
+      delete this.el[i]; delete this.win[i]; delete this.t0[i];
+    }
+  },
+  unveil(v) {
+    if (!v) return;
+    try { const a = v.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, delay: 150, fill: 'both' }); a.onfinish = () => v.remove(); } catch (e) { v.remove(); }
+    setTimeout(() => v.isConnected && v.remove(), 1500);
+  },
+  go(k, s) { if (touch) { $('cut').classList.add('on'); setTimeout(() => location.assign((ROOT + WORLDS[k] || './') + location.search + (s.sled ? '#sled' : '#ride' + (s.dir > 0 ? '+' : '-'))), 200); return; }
+    if (this.busy) return;
+    this.busy = true; this.sKey = s.key || null;
+    const oldAt = this.at, oldW = this.win[oldAt], v = this.still_(oldW, !s.sled);
+    const hopHash = s.sled ? '#sled' : '#ride' + (s.dir > 0 ? '+' : '-');
+    const hopSave = () => { try { sessionStorage.setItem('sea_hop', JSON.stringify({ ...s, key: {} })); } catch (e) {} };
+    this.shut(oldAt);
+    for (const i in this.el) if (+i !== PLACE) this.shut(+i);
+    if (k === PLACE && this.deadTop) {
+      this.sKey = null; hopSave();
+      try { history.replaceState(null, '', location.pathname + location.search + hopHash); } catch (e) { location.hash = hopHash; }
+      setTimeout(() => location.reload(), 60);
+      return;
+    }
+    setTimeout(() => {
+      const f = document.createElement('iframe'); f.className = 'world'; f.allow = 'fullscreen; autoplay'; f.tabIndex = -1;
+      if (s.sled) f.style.background = '#9aa3a9';
+      f.src = (ROOT + WORLDS[k] || './') + '?ride' + location.search.replace('?', '&');
+      document.body.appendChild(f); if (v) f.after(v);
+      this.el[k] = f; this.win[k] = f.contentWindow; this.at = k; delete this.t0[k];
+      const t0 = performance.now(); let failed = false; f.onerror = () => { failed = true; };
+      const giveUp = () => {
+        this.busy = false; this.sKey = null;
+        try {
+          const b = f.isConnected && f.contentWindow, S_ = b && b.SEA;
+          if (S_ && S_.ready) {
+            if ((!s.sled || (S_.SL && S_.SL.ok)) && S_.enter) { S_.enter(s); f.classList.add('on'); this.unveil(v); return; }
+            if (S_.begin) {
+              S_.pause = false;
+              try { b.document.getElementById('go').classList.add('gone'); b.document.getElementById('bg').style.display = 'none'; } catch (e) {}
+              f.classList.add('on'); S_.begin(); this.unveil(v); return;
+            }
+          }
+        } catch (e) {}
+        this.shut(k); hopSave();
+        location.assign((ROOT + WORLDS[k] || './') + location.search + hopHash);
+      };
+      const wait = () => {
+        if (!f.isConnected) { this.busy = false; this.sKey = null; this.unveil(v); return; }
+        let b = null, S_ = null, oops = false;
+        try { b = f.contentWindow; S_ = b && b.SEA; const o = b && b.document && b.document.getElementById('oops'); oops = !!(o && o.style.display === 'grid'); } catch (e) {}
+        const z = performance.now() - t0, ok = !!(S_ && S_.ready && S_.enter && (!s.sled || (S_.SL && S_.SL.ok)));
+        if (ok) {
+          try { S_.enter(s); f.classList.add('on'); this.busy = false; this.sKey = null; this.unveil(v); } catch (e) { giveUp(); }
+          return;
+        }
+        if (failed || oops || z >= 75000) { giveUp(); return; }
+        setTimeout(wait, 120);
+      };
+      wait();
+    }, 60);
+  }, // one place in VRAM at a time: capture still, free old WebGL, then mount the next
+  locked() { return !!document.pointerLockElement || Object.values(this.win).some(w => { try { return !!(w && w.document && w.document.pointerLockElement); } catch (e) { return false; } }); } };
 SEA.hub = hub; const other = () => hub.win[hub.at];
-for (const t of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup', 'wheel']) addEventListener(t, e => { if (hub.at === PLACE || !other().SEA.feed) return; e.stopImmediatePropagation(); if (e.cancelable && t !== 'keydown') e.preventDefault(); other().SEA.feed(t, e); }, { capture: true, passive: false }); // the pointer may still belong to the page one came from
+for (const t of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup', 'wheel']) addEventListener(t, e => { if (hub.at === PLACE && !hub.deadTop) return; if (hub.busy) { if (t === 'keyup' && hub.sKey) hub.sKey[e.code] = false; e.stopImmediatePropagation(); return; } const w = other(); if (!(w && w.SEA && w.SEA.feed)) { if (hub.deadTop) e.stopImmediatePropagation(); return; } e.stopImmediatePropagation(); if (e.cancelable && t !== 'keydown') e.preventDefault(); w.SEA.feed(t, e); }, { capture: true, passive: false }); // the pointer may still belong to the page one came from
 SEA.feed = (t, e) => { const o = { bubbles: true, cancelable: true }; let v; if (t[0] === 'k') v = new KeyboardEvent(t, { ...o, code: e.code, key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey }); else if (t === 'wheel') v = new WheelEvent(t, { ...o, deltaY: e.deltaY }); else { v = new MouseEvent(t, { ...o, clientX: e.clientX, clientY: e.clientY, button: e.button }); for (const k of ['movementX', 'movementY']) Object.defineProperty(v, k, { value: e[k] }); } cv.dispatchEvent(v); };
 let prog = 0; const ring = $('ring').firstElementChild, step = p => { prog = Math.max(prog, p); ring.style.strokeDashoffset = 245 * (1 - prog); };
 // ------------------------------------------------------------------ renderer
@@ -466,7 +560,7 @@ const noiseP = workPool({ op: 'noise' }).then(({ out }) => {
   t.format = THREE.RGBAFormat; t.type = THREE.HalfFloatType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
   t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 4; t.needsUpdate = true; R.initTexture(t); return t;
 });
-async function tex(file) { const n = file.replace(/_s$/, ''), blob = new Blob([await (load[file] || get(file))], { type: 'image/webp' }); delete load[file]; const o = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+async function tex(file) { if (SEA.dead) return; const n = file.replace(/_s$/, ''), blob = new Blob([await (load[file] || get(file))], { type: 'image/webp' }); delete load[file]; if (SEA.dead) return; const o = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
     let bmp = await createImageBitmap(blob, o); const lim = LOW ? (n.startsWith('sky') || n === 'puddle' || n === 'coast' || n.startsWith('sign') ? 4096 : REP.includes(n) ? 1024 : 2048) : maxTex;
     if (Math.max(bmp.width, bmp.height) > lim && !n.startsWith('sp')) { const s = lim / Math.max(bmp.width, bmp.height); const b2 = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * s), resizeHeight: Math.round(bmp.height * s), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); bmp.close(); bmp = b2; }
     const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = n === 'puddle' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.wrapS = n.startsWith('sky') ? THREE.MirroredRepeatWrapping : REP.includes(n) ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = REP.includes(n) || n === 'puddle' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -844,10 +938,10 @@ function aim(t) { const w = innerWidth / innerHeight; cam.aspect = w; let vf = 2
 let sndP = null;
 // ------------------------------------------------------------------ sound
 let ac = null, bus, wetBus, S = {}, amb = {}, muted = false;
-async function sound() { if (ac) { ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = boss && boss.SEA.ears_() || new A(); ac.resume(); const cp = ac.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 4; bus = ac.createGain(); bus.gain.value = 0; bus.connect(cp).connect(ac.destination); SEA.voice = on => { if (!ac) return; const g = bus.gain, t = ac.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on && !muted ? 1 : 0, t + .35); clearTimeout(SEA.vt); if (on) cp.connect(ac.destination); else SEA.vt = setTimeout(() => cp.disconnect(), 900); }; bus.gain.linearRampToValueAtTime(muted ? 0 : 1, ac.currentTime + 1.4);
+async function sound() { if (SEA.dead) return; if (ac) { ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = boss && boss.SEA.ears_() || new A(); ac.resume(); const cp = ac.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 4; SEA._cp = cp; bus = ac.createGain(); bus.gain.value = 0; bus.connect(cp).connect(ac.destination); SEA.voice = on => { if (!ac) return; const g = bus.gain, t = ac.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on && !muted ? 1 : 0, t + .35); clearTimeout(SEA.vt); if (on) cp.connect(ac.destination); else SEA.vt = setTimeout(() => cp.disconnect(), 900); }; bus.gain.linearRampToValueAtTime(muted ? 0 : 1, ac.currentTime + 1.4);
   const n = ac.sampleRate * .7 | 0, ir = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let lp = 0; for (let i = n * .017 | 0; i < n; i++) { lp += ((Math.random() * 2 - 1) - lp) * .42; d[i] = lp * Math.exp(-i / ac.sampleRate / .15); } } const cv_ = ac.createConvolver(); cv_.buffer = ir; wetBus = ac.createGain(); wetBus.gain.value = .5; wetBus.connect(cv_).connect(bus);
-  const pk = await (sndP = sndP || get('snd', 3.5, 0).catch(() => null)); await Promise.all(Object.keys(SEA.snd).map(async k => { if (!pk) return; const [o, n] = SEA.snd[k]; S[k] = await ac.decodeAudioData(pk.slice(o, o + n).buffer); }));
-  for (const k in SEA.loops) { const s = ac.createBufferSource(); s.buffer = S[k]; s.loop = true; s.loopStart = SEA.pad * .5; s.loopEnd = SEA.pad * .5 + SEA.loops[k]; const g = ac.createGain(), p = ac.createStereoPanner(); g.gain.value = 0; s.connect(g).connect(p).connect(bus); s.start(0, SEA.pad * .5 + rnd(0, 3)); amb[k] = { g, p }; } }
+  const pk = await (sndP = sndP || get('snd', 3.5, 0).catch(() => null)); if (SEA.dead) return; await Promise.all(Object.keys(SEA.snd).map(async k => { if (!pk || SEA.dead) return; const [o, n] = SEA.snd[k]; S[k] = await ac.decodeAudioData(pk.slice(o, o + n).buffer); })); if (SEA.dead) return;
+  for (const k in SEA.loops) { if (!S[k]) continue; const s = ac.createBufferSource(); s.buffer = S[k]; s.loop = true; s.loopStart = SEA.pad * .5; s.loopEnd = SEA.pad * .5 + SEA.loops[k]; const g = ac.createGain(), p = ac.createStereoPanner(); g.gain.value = 0; s.connect(g).connect(p).connect(bus); s.start(0, SEA.pad * .5 + rnd(0, 3)); amb[k] = { g, p, s }; } }
 function play(name, at, vol = 1, rate = 1, ref = 2, D = 0) { if (!ac || !S[name] || muted) return; const s = ac.createBufferSource(), g = ac.createGain(), p = ac.createPanner(); s.buffer = S[name]; s.playbackRate.value = rate; g.gain.value = vol; p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = 1; p.positionX.value = at.x; p.positionY.value = at.y; p.positionZ.value = at.z; let o = s; if (D > 14) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = D < 30 ? 7500 : 5000; s.connect(f); o = f; } o.connect(g).connect(p).connect(bus); const w = ac.createGain(); w.gain.value = clamp(D / 40 + .25, 0, .8); p.connect(w).connect(wetBus); s.start(); return { s, g }; }
 let fi = 0; function foot(v) { const k = me.zone.n === 'beach' ? (me.y > 59.4 ? 'wet' : 'sand') : me.zone.k === 'wood' && S.wood0 ? 'wood' : me.zone.k === 'iron' && S.iron0 ? 'iron' : me.zone.k === 'iron' ? 'hard' : me.zone.k || 'hard', c = Math.cos(me.yaw), s = Math.sin(me.yaw), e = ++fi % 2 ? .16 : -.16; play(k + (Math.random() * 4 | 0), new V3(me.x + c * e, me.y + s * e, me.z), (k === 'wet' ? .3 : k === 'wood' ? .2 : k === 'iron' ? .13 : .16) * (.75 + .16 * Math.min(v, 4)), rnd(.9, 1.1), 1.6); }
 function ears(dt, t) { if (!ac || !amb.air) return; const l = ac.listener, F = cam.F, tn_ = U.uExt.value, hb = smooth(ey.x, 26, 50), n = smooth(ey.y, 2, 46) * (1 - .45 * hb), nn = smooth(ey.y, 40, 60) * (1 - .7 * hb), side = -Math.sin(me.yaw) * -1, T_ = ac.currentTime; if (l.positionX) { l.positionX.value = ey.x; l.positionY.value = ey.y; l.positionZ.value = ey.z; l.forwardX.value = F.x; l.forwardY.value = F.y; l.forwardZ.value = F.z; l.upX.value = 0; l.upY.value = 0; l.upZ.value = 1; } else { l.setPosition(ey.x, ey.y, ey.z); l.setOrientation(F.x, F.y, F.z, 0, 0, 1); } const set = (k, v, p = 0) => { if (!amb[k]) return; if (k !== 'trn' && k !== 'cab') v *= .15 + .85 * tn_; amb[k].g.gain.setTargetAtTime(v, T_, .12); amb[k].p.pan.setTargetAtTime(p, T_, .12); }, pan = clamp(side * .55 * (1 - .55 * nn), -.7, .7); set('surfLow', .10 + .30 * n + .22 * nn, pan); set('surfHi', .012 + .15 * n ** 1.6 + .20 * nn, pan); set('leaves', .13 * (1 - .8 * n) * (1 + .5 * smooth(-ey.y, 16, 36))); set('air', .10);
@@ -858,7 +952,7 @@ function ears(dt, t) { if (!ac || !amb.air) return; const l = ac.listener, F = c
 let dripT = 1, furT = 6; const FURIN = [[61.4, 32.7, -1.3], [54.4, 13.2, 1.2]].map(p => new V3(...p));
 // ------------------------------------------------------------------ frames
 let rt, rf, rfb, b1, b2, b3, b4, W = 0, H = 0, scale = (() => { try { return Q.has('test') || Q.has('fix') ? 1 : clamp(+localStorage.getItem('seaside-scale') || 1, .42, 1); } catch (e) { return 1; } })(), cw = 0, ch = 0; const HF = THREE.HalfFloatType, u2 = (x, y) => ({ value: new THREE.Vector2(x, y) }), mB = post(G.bright, { uMap: { value: null }, uPx: u2(1, 1) }, 1), mG = post(G.blur, { uMap: { value: null }, uPx: u2(1, 1), uSg: { value: 4 } }), mF = post(G.final, { uMap: { value: null }, uB1: { value: null }, uB2: { value: null }, uFade: { value: 1 }, uBl: { value: 1 }, uAspect: { value: 1.78 }, uDash: { value: DASH.u } }, 1), mir = new THREE.PerspectiveCamera(); mir.matrixAutoUpdate = false; mir.matrixWorldAutoUpdate = false; let dirty = true; const N8 = { type: HF, depthBuffer: false };
-function size() { if (away && SEA.ready) return; const a = innerWidth / innerHeight, w = a >= 1 ? TARGET : Math.round(TARGET * a), h = Math.round(w / a), lim = Math.min(maxTex, 8192); cw = Math.min(w, lim); ch = Math.min(h, lim); R.setSize(cw, ch, false); alloc(); }
+function size() { if (SEA.dead || away && SEA.ready) return; const a = innerWidth / innerHeight, w = a >= 1 ? TARGET : Math.round(TARGET * a), h = Math.round(w / a), lim = Math.min(maxTex, 8192); cw = Math.min(w, lim); ch = Math.min(h, lim); R.setSize(cw, ch, false); alloc(); }
 function alloc() { W = Math.round(cw * scale / 2) * 2; H = Math.round(ch * scale / 2) * 2; MIR.ok = MIR.ph = 0; for (const t of [rt, rf, rfb, b1, b2, b3, b4]) t && t.dispose(); rt = new THREE.WebGLRenderTarget(W, H, { type: HF, samples: LOW || W > innerWidth * devicePixelRatio * 1.3 && !Q.has('ms4') ? 2 : 4 }); const q = LOW ? .3 : .42; rf = new THREE.WebGLRenderTarget(W * q | 0, H * q | 0, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 0 }); rfb = rf.clone(); const a = 480, b = Math.round(480 * H / W); b1 = new THREE.WebGLRenderTarget(a, b, N8); b2 = new THREE.WebGLRenderTarget(a, b, N8); b3 = new THREE.WebGLRenderTarget(a >> 2, b >> 2, N8); b4 = new THREE.WebGLRenderTarget(a >> 2, b >> 2, N8); }
 const blur = (src, a, b, sg) => { mG.uniforms.uSg.value = sg; mG.uniforms.uMap.value = src.texture; mG.uniforms.uPx.value.set(1 / a.width, 0); pass(mG, a); mG.uniforms.uMap.value = a.texture; mG.uniforms.uPx.value.set(0, 1 / a.height); pass(mG, b); };
 const pn = new V3(0, .145, 1).normalize(), pd = -.022 * pn.z, Mr = new THREE.Matrix4().set(1 - 2 * pn.x * pn.x, -2 * pn.x * pn.y, -2 * pn.x * pn.z, -2 * pd * pn.x, -2 * pn.y * pn.x, 1 - 2 * pn.y * pn.y, -2 * pn.y * pn.z, -2 * pd * pn.y, -2 * pn.z * pn.x, -2 * pn.z * pn.y, 1 - 2 * pn.z * pn.z, -2 * pd * pn.z, 0, 0, 0, 1), rBox = [[-2.4, 2.4, -12, 43.4], [23.2, 27.2, -8, 43.4], [46, 72, -5, 43.4]].map(b => new THREE.Box3(new V3(b[0], b[2], -6.4), new V3(b[1], b[3], 1.9)));
@@ -888,15 +982,15 @@ function adapt(ms, t) { // full 4K unless the machine really cannot; climbs back
   else if (fast > 170 && DET < 1 && DET < scale && t - lastDrop > 5) { DET = Math.min(1, DET / .76); fast = 0; hold = t + .8; }
   else if (slow > 45 && scale > .42) { scale = Math.max(.42, scale * .84); if (t - lastUp < 9) cap = scale; slow = fast = 0; alloc(); hold = t + 1.2; ft = 16; lastDrop = t; }
   else if (fast > 170 && scale < cap && t - lastDrop > 5) { scale = Math.min(cap, scale / .84); fast = 0; alloc(); hold = t + 1.2; lastUp = t; } if (scale !== s0) try { localStorage.setItem('seaside-scale', scale.toFixed(3)); } catch (e) {} }
-function tick(now) { requestAnimationFrame(tick); if (SEA.pause) return; const t = now / 1000, ms = now - last, dt = clamp(ms / 1000, .001, .06); last = now; U.uT.value += dt; const T_ = U.uT.value; adapt(ms, t); tod(dt); train(dt); if (!freeze) move(dt); trail(dt); aim(T_); world(dt, T_); ears(dt, T_); MIST.tick(dt); draw(); }
+function tick(now) { if (SEA.dead) return; requestAnimationFrame(tick); if (SEA.pause) return; const t = now / 1000, ms = now - last, dt = clamp(ms / 1000, .001, .06); last = now; U.uT.value += dt; const T_ = U.uT.value; adapt(ms, t); tod(dt); train(dt); if (!freeze) move(dt); trail(dt); aim(T_); world(dt, T_); ears(dt, T_); MIST.tick(dt); draw(); }
 function world(dt, t) {
   tm.makeRotationFromEuler(new THREE.Euler(.045 * Math.sin(t * 1.15 + 1), .02 * Math.sin(t * .9), 158 * Math.PI / 180, 'ZYX')); tm.setPosition(-11.5, 90, SEAZ + .08 + .1 * Math.sin(t * 1.3) + .04 * Math.sin(t * 2.3)); for (const it of old_) it.gr.copy(tm); for (const it of POLE) it.gr.copy(it.m0).multiply(tm.makeRotationZ(-t * 1.5)); for (const it of LENS) it.gr.copy(it.m0).multiply(tm.makeRotationZ(t * TURN)); for (const it of SWING) it.gr.copy(it.m0).multiply(tm.makeRotationX(swa(t))); for (const it of BOATS) it.gr.copy(it.m0).multiply(tm.makeRotationFromEuler(new THREE.Euler(.022 * Math.sin(t * 1.0 + it.q), .016 * Math.sin(t * .8 + it.q * 2), 0)).setPosition(0, 0, .035 * Math.sin(t * 1.2 + it.q))); fr0.setFromProjectionMatrix(tm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   for (const c_ of CATS) c_.tick(dt, t); brawl(dt, t);
   for (const b of perched) b.tick(dt, t); for (const b of birds) b.tick(dt, t, ey); }
 for (let i = 0; i < 9; i++) new Bird('sea'); for (let i = 0; i < 3; i++) new Bird('street');
 // ------------------------------------------------------------------ going to sleep in the tunnel and waking in it
-SEA.ears_ = () => { if (!ac) sound(); return ac; };
-SEA.sleep = () => { away = true; SEA.pause = true; if (SEA.voice) SEA.voice(false); for (const k in key) key[k] = false; for (const t of [rt, rf, rfb, b1, b2, b3, b4]) t && t.dispose(); };
+SEA.ears_ = () => { if (!ac) { if (SEA.dead) { const A = window.AudioContext || window.webkitAudioContext; if (A) ac = new A(); } else sound(); } return ac; };
+SEA.sleep = () => { away = true; SEA.pause = true; if (SEA.voice) SEA.voice(false); if (SEA.dead && ac) { const t_ = ac.currentTime + .45; for (const k in amb) try { amb[k].s && amb[k].s.stop(t_); } catch (e) {} } for (const k in key) key[k] = false; for (const t of [rt, rf, rfb, b1, b2, b3, b4]) t && t.dispose(); };
 SEA.enter = s => { const o = TR, first = !live; away = false; live = true; $('go').classList.add('gone'); $('bg').style.display = 'none'; cv.style.transition = 'none'; cv.classList.add('on'); Object.assign(o, { st: 'hid', dir: s.dir, t: s.t, v: VM, x: HID[s.dir > 0 ? 0 : 1], door: 0, ch: 0, cl: 0, brk: 0, wait: 0, fresh: 1 }); me.car = true; me.zone = CAR; me.x = o.x + s.lx; me.y = RY + s.ly; me.z = ZR + 1; me.sz = me.z + 1.6; me.vx = me.vy = me.amp = 0; me.ph = s.ph; me.yaw = s.yaw; me.pitch = s.pitch; me.ty = s.ty; me.tp = s.tp; Object.assign(key, s.key); muted = s.muted; $('mute').classList.toggle('off', muted); U.uT.value = s.T; U.uTunO.value = s.tun + o.x - s.x; if (first) { scale = Math.min(scale, s.scale); DET = Math.min(DET, s.DET); } SEA.pause = false; size(); last = performance.now(); train(.0001); aim(U.uT.value); world(.0001, U.uT.value); draw(); if (ac) SEA.voice(true); else sound(); more(); wake(); };
 // ------------------------------------------------------------------ hands
 const ndc = new THREE.Vector2(), locked = () => document.pointerLockElement === cv || hub.locked(); let drag = null, moved = 0, fps = 0;
@@ -907,17 +1001,17 @@ let shown = 0; const hint = on => { $('keys').classList.toggle('on', on); };
 async function begin() { if (live || !$('go').classList.contains('ok')) return; live = true; $('go').classList.add('gone'); cv.focus(); grab(); sound(); more(); setTimeout(() => { hint(true); shown = performance.now(); }, 700); setTimeout(() => hint(false), 9000); wake(); }
 $('go').addEventListener('click', begin); let bt; function wake() { $('bar').classList.add('on'); clearTimeout(bt); bt = setTimeout(() => $('bar').classList.remove('on'), 2600); }
 const walked = () => { if (shown && performance.now() - shown > 2200) hint(false); };
-addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (!live) { if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyW') && document.activeElement !== $('go')) { begin(); e.preventDefault(); } if (e.code !== 'KeyW') return; } key[e.code] = true; if (/^Shift/.test(e.code)) { const t = performance.now(); if (t - DASH.tap < 340) { DASH.tap = -1e9; DASH.on = !DASH.on && !me.car && !HOLD.on; DASH.idle = 0; } else DASH.tap = t; } else DASH.tap = -1e9; if (e.code === 'Space') hop(1); if (e.code === 'KeyM') tog(); if (e.code === 'KeyF') fs(); if (e.code === 'KeyN') hour(); if (/^Arrow|Space/.test(e.code)) e.preventDefault(); walked(); });
+addEventListener('keydown', e => { if (ac && ac.state === 'suspended') ac.resume(); if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (!live) { if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyW') && document.activeElement !== $('go')) { begin(); e.preventDefault(); } if (e.code !== 'KeyW') return; } key[e.code] = true; if (/^Shift/.test(e.code)) { const t = performance.now(); if (t - DASH.tap < 340) { DASH.tap = -1e9; DASH.on = !DASH.on && !me.car && !HOLD.on; DASH.idle = 0; } else DASH.tap = t; } else DASH.tap = -1e9; if (e.code === 'Space') hop(1); if (e.code === 'KeyM') tog(); if (e.code === 'KeyF') fs(); if (e.code === 'KeyN') hour(); if (/^Arrow|Space/.test(e.code)) e.preventDefault(); walked(); });
 addEventListener('keyup', e => { key[e.code] = false; }); const drop = () => { for (const k in key) key[k] = false; st.x = st.y = 0; drag = null; }; addEventListener('blur', drop);
-document.addEventListener('visibilitychange', () => { drop(); if (ac && !boss) document.hidden ? ac.suspend() : ac.resume(); }); document.addEventListener('pointerlockchange', () => { $('dot').classList.toggle('on', false); if (!locked()) hub.at === PLACE ? wake() : other().SEA.wake && other().SEA.wake(); });
+document.addEventListener('visibilitychange', () => { drop(); if (ac && !boss) document.hidden ? ac.suspend() : ac.resume(); }); document.addEventListener('pointerlockchange', () => { $('dot').classList.toggle('on', false); if (!locked()) { if (hub.at === PLACE && !hub.deadTop) wake(); else { const w = other(); w && w.SEA && w.SEA.wake && w.SEA.wake(); } } });
 addEventListener('mousemove', e => { if (!live || touch) return; if (locked()) { if (Math.abs(e.movementX) < 400) look(e.movementX, e.movementY, .0019); const near = [...perched, ...CATS].some(b => !b.away && ey.distanceTo(b.p) < 9 && (() => { const v = tmp.copy(b.p).sub(ey); v.z += .2; v.normalize(); return v.dot(cam.F) > .97; })()) || !!sight(cam.F.x, cam.F.y, cam.F.z); $('dot').classList.toggle('on', near); } else { wake(); if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; moved += Math.abs(dx) + Math.abs(dy); look(-dx, -dy, .0032); drag = { x: e.clientX, y: e.clientY }; } } });
-cv.addEventListener('mousedown', e => { if (!live || touch || e.button) return; if (locked()) { poke(0, 0); return; } drag = { x: e.clientX, y: e.clientY }; moved = 0; }); addEventListener('mouseup', e => { if (drag && moved < 5) { if (!poke(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2)) grab(); } drag = null; });
+cv.addEventListener('mousedown', e => { if (ac && ac.state === 'suspended') ac.resume(); if (!live || touch || e.button) return; if (locked()) { poke(0, 0); return; } drag = { x: e.clientX, y: e.clientY }; moved = 0; }); addEventListener('mouseup', e => { if (drag && moved < 5) { if (!poke(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2)) grab(); } drag = null; });
 addEventListener('wheel', e => { if (live && HOLD.on && HOLD.on.k === 'scope') HOLD.zt = clamp(HOLD.zt * Math.exp(e.deltaY / 800), .085, .36); else if (live) { wheel = clamp(wheel - e.deltaY / 160, -2.4, 2.4); walked(); } e.preventDefault(); }, { passive: false }); addEventListener('contextmenu', e => e.preventDefault());
 const F = {}, scoped = () => HOLD.on && HOLD.on.k === 'scope', apart = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); cv.addEventListener('touchstart', e => { e.preventDefault(); if (!live) return; for (const t of e.changedTouches) { const L = t.clientX < innerWidth * .42 && F.s === undefined && !scoped(); F[t.identifier] = { x: t.clientX, y: t.clientY, x0: t.clientX, y0: t.clientY, L, m: 0 }; if (L) { F.s = t.identifier; const s = $('stick'); s.style.left = t.clientX + 'px'; s.style.top = t.clientY + 'px'; s.classList.add('on'); s.firstChild.style.transform = ''; } } wake(); }, { passive: false });
 cv.addEventListener('touchmove', e => { e.preventDefault(); if (scoped() && e.touches.length === 2) { const d = apart(e); if (F.d) HOLD.zt = clamp(HOLD.zt * F.d / Math.max(20, d), .085, .36); F.d = d; for (const t of e.changedTouches) { const f = F[t.identifier]; if (f) { f.m = 99; f.x = t.clientX; f.y = t.clientY; } } return; } F.d = 0; for (const t of e.changedTouches) { const f = F[t.identifier]; if (!f) continue; const dx = t.clientX - f.x, dy = t.clientY - f.y; f.m += Math.abs(dx) + Math.abs(dy); if (f.L) { let a = (t.clientX - f.x0) / 46, b = (t.clientY - f.y0) / 46; const l = Math.hypot(a, b); if (l > 1) { a /= l; b /= l; } st.x = a; st.y = b; $('stick').firstChild.style.transform = `translate(${a * 40}px,${b * 40}px)`; walked(); } else look(-dx, -dy, .0042); f.x = t.clientX; f.y = t.clientY; } }, { passive: false });
 const up = e => { for (const t of e.changedTouches) { const f = F[t.identifier]; if (!f) continue; if (f.m < 8 && !poke(t.clientX / innerWidth * 2 - 1, 1 - t.clientY / innerHeight * 2) && !f.L) { const n = performance.now(); if (n - HOP.tap < 320) { HOP.tap = -1e9; hop(); } else HOP.tap = n; } if (f.L) { st.x = st.y = 0; F.s = undefined; $('stick').classList.remove('on'); } delete F[t.identifier]; } }; cv.addEventListener('touchend', up); cv.addEventListener('touchcancel', up);
 const tog = () => { muted = !muted; $('mute').classList.toggle('off', muted); if (ac) bus.gain.linearRampToValueAtTime(muted ? 0 : 1, ac.currentTime + .25); }, fs = () => { const D = (boss || window).document; D.fullscreenElement ? D.exitFullscreen() : D.documentElement.requestFullscreen && D.documentElement.requestFullscreen().catch(() => {}); }; $('mute').addEventListener('click', () => { tog(); cv.focus(); }); $('full').addEventListener('click', () => { fs(); cv.focus(); }); $('tod').addEventListener('click', () => { hour(); cv.focus(); }); if (!document.documentElement.requestFullscreen) $('full').style.display = 'none'; if (touch) { $('kbd').style.display = $('mou').style.display = 'none'; $('thumb').style.display = 'block'; }
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(size, 120); }); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(size, 120); }); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); if (!SEA.dead) location.reload(); });
 // ------------------------------------------------------------------ the rest of the town arrives while one looks around
 const have = new Set(FIRST); let going = null;
 // a place that waits its turn hands everything to the card in small bites, so that nothing stalls when one arrives there
@@ -927,7 +1021,8 @@ async function warm() {
   for (let i = 0; i < 400 && away && jobs.length; i++) { pump(4e5); await nap(); } R.setRenderTarget(null); }
 // scanned skins come last of all: four grey sheets of eight, woven into one stack
 async function scans(q) { const L = q ? FIRST.filter(n => n.startsWith('scan_')) : SEA.scan || []; if (L.length < 4 || Q.has('noscan')) return; const z = q ? 256 : LOW ? 512 : 1024, D = new Uint8Array(z * z * 32), c = document.createElement('canvas'); c.width = c.height = z; const x = c.getContext('2d', { willReadFrequently: true });
-  for (const [n, k] of [['scan_x', 0], ['scan_y', 1], ['scan_r', 2], ['scan_a', 3]]) { const b = await createImageBitmap(new Blob([await (q ? load[n + 'q'] : get(n, 1, 9e6))], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), s = b.width / 4; for (let i = 0; i < 8; i++) { x.drawImage(b, i % 4 * s, (i >> 2) * s, s, s, 0, 0, z, z); const p = x.getImageData(0, 0, z, z).data, o = i * z * z * 4 + k; for (let j = 0; j < p.length; j += 4) D[o + j] = p[j]; await nap(); } b.close(); }
+  for (const [n, k] of [['scan_x', 0], ['scan_y', 1], ['scan_r', 2], ['scan_a', 3]]) { if (SEA.dead) return; const b = await createImageBitmap(new Blob([await (q ? load[n + 'q'] : get(n, 1, 9e6))], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), s = b.width / 4; if (SEA.dead) { b.close(); return; } for (let i = 0; i < 8; i++) { x.drawImage(b, i % 4 * s, (i >> 2) * s, s, s, 0, 0, z, z); const p = x.getImageData(0, 0, z, z).data, o = i * z * z * 4 + k; for (let j = 0; j < p.length; j += 4) D[o + j] = p[j]; await nap(); if (SEA.dead) { b.close(); return; } } b.close(); }
+  if (SEA.dead) return;
   const t = new THREE.DataArrayTexture(D, z, z, 8); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = LOW ? 4 : 8; t.needsUpdate = true; R.initTexture(t); const w_ = U.uScan.value; U.uScan.value = t; w_.dispose(); if (q) { U.uScanOn.value = 1; return; } SEA.scanned = true; if (U.uScanOn.value === 1) { if (live) wake(); return; }
   if (Q.has('test')) U.uScanOn.value = 1; else for (let i = 1; i <= 40; i++) { U.uScanOn.value = i / 40; if (live) wake(); await new Promise(r => setTimeout(r, 30)); } }
 function more() { return going = going || (async () => {
@@ -952,8 +1047,9 @@ function more() { return going = going || (async () => {
   };
   pumpFeed();
   while (q.length) {
+    if (SEA.dead) return;
     const n = q.find(canProcess);
-    if (!n) { await new Promise(r => { tell = r; }); continue; }
+    if (!n) { await new Promise(r => { tell = r; }); if (SEA.dead) return; continue; }
     q.splice(q.indexOf(n), 1);
     try {
       const b = load[n]; delete load[n];
@@ -976,6 +1072,7 @@ function more() { return going = going || (async () => {
     inFlightN = Math.max(0, inFlightN - 1); inFlightBytes = Math.max(0, inFlightBytes - FILES[n][1]);
     pumpFeed();
   }
+  if (SEA.dead) return;
   if (Q.has('test')) MIST.clear();
   if (SEA.then.every(n => have.has(n) || !(n.startsWith('n_') || n.startsWith('sky_')))) { TOD.ok = true; $('tod').style.display = ''; if (live) wake(); }
   await scans().catch(e => console.warn('scan', e)); SEA.full = SEA.whole = true; if (!away) hub.fetch(hub.next(1), false);
@@ -986,5 +1083,5 @@ if (!Q.has('fix')) { const px = new Uint8Array(4), t1 = performance.now(); let m
 Object.assign(SEA, { DASH, HOP, hop, wake, LAWN, MIST, TUN, HOLD, spots, sit, leave, TOD, hour, SHOW, launch, setTod(k) { TOD.k = TOD.to = k; tod(0); }, CATS, Cat, DUEL, me, cam, perched, birds, U, R, draw, size, alloc, world, aim, FT, zoneAt: zone, sim(dt) { U.uT.value += dt; tod(dt); train(dt); move(dt); aim(U.uT.value); world(dt, U.uT.value); }, poke, play, begin, scene, dscene, stat, bush, TR, NEAR, jobs, pump, nearJob, wideJob, train, more, ey, key, tally() { cull(cam, ey, 1); const o = {}; for (const it of stat) if (it.me.visible) o[it.m] = (o[it.m] || 0) + it.g.drawRange.count / 3; for (const b of bush) for (const l of b.lods) if (l.n) o[b.k] = (o[b.k] || 0) + l.n * l.tri; return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ' ' + Math.round(v / 1e3) + 'k').join('  '); }, setDet(v) { DET = v; }, things() { const N = {}, box = []; for (const [k, it] of PV) { const i = k.lastIndexOf(':'), a = k.slice(0, i); (N[a] = N[a] || []).push(it); } const names = Object.keys(N).sort().map(k => [k, N[k].length]); for (const [k] of names) for (const it of N[k]) { if (it.box) box.push(...it.box.min.toArray(), ...it.box.max.toArray()); else { const r = it.r * .8; box.push(it.p.x - r, it.p.y - r, it.p.z - r, it.p.x + r, it.p.y + r, it.p.z + r); } } return { names, box: box.map(v => +v.toFixed(2)) }; }, info: () => ({ W, H, scale, DET, ft, tri: triN, mesh: meshN, calls: R.info.render.calls, jobs: jobs.length, have: [...have], LOW, W0: cw }), film(c, t = 1) { freeze = c; if (t !== undefined) U.uT.value = t; }, setScale(s) { scale = s; alloc(); },
   async gpu(n = 20) { const x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!x) return null; const L = []; SEA.pause = true; for (let i = 0; i < n; i++) { const q = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, q); const t0 = performance.now(); draw(); const cpu = performance.now() - t0; gl.endQuery(x.TIME_ELAPSED_EXT); while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await new Promise(r => setTimeout(r, 2)); L.push([gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6, cpu]); } SEA.pause = false; L.sort((a, b) => a[0] - b[0]); return { gpu: +L[n >> 1][0].toFixed(2), cpu: +L.map(l => l[1]).sort((a, b) => a - b)[n >> 1].toFixed(2) }; },
   async shot(name, w, h) { const p = SEA.pause; SEA.pause = true; aim(U.uT.value); draw(); draw(); const px = new Uint8Array(cw * ch * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = new OffscreenCanvas(cw, ch), x = c.getContext('2d'); x.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), cw, ch), 0, 0); const o = new OffscreenCanvas(w || cw, h || ch), y = o.getContext('2d'); y.imageSmoothingQuality = 'high'; y.translate(0, o.height); y.scale(1, -1); y.drawImage(c, 0, 0, o.width, o.height); const b = await o.convertToBlob({ type: 'image/jpeg', quality: .93 }); await fetch('/' + name, { method: 'POST', body: b }); SEA.pause = p; return [cw, ch, b.size]; } });
-await scans(1).catch(e => console.warn('scan', e)); last = performance.now(); R.info.reset(); requestAnimationFrame(tick); setTimeout(() => { step(1); cv.classList.add('on'); $('bg').classList.add('gone'); $('go').classList.add('ok'); SEA.ready = true; try { delete sessionStorage.again; delete sessionStorage.fresh; } catch (e) {} if (boss) { SEA.pause = true; more(); } else if (hashed) { history.replaceState(null, '', location.pathname + location.search); more(); const d = hashed.dir, y = d > 0 ? -Math.PI / 2 : Math.PI / 2; SEA.enter({ dir: d, t: 2.4, x: HID[d > 0 ? 0 : 1], lx: 0, ly: 0, ph: 0, yaw: y, pitch: 0, ty: y, tp: 0, key: {}, muted, T: U.uT.value, tun: 0, scale, DET }); } else if (!touch && !Q.has('test')) more(); else if (touch && FILES.lawn && !have.has('lawn') && !Q.has('test')) get('lawn', 3.5).then(b => { have.add('lawn'); return initLawn(b); }).catch(() => {}); }, 50);
+await scans(1).catch(e => console.warn('scan', e)); last = performance.now(); R.info.reset(); requestAnimationFrame(tick); setTimeout(() => { step(1); cv.classList.add('on'); $('bg').classList.add('gone'); $('go').classList.add('ok'); SEA.ready = true; try { delete sessionStorage.again; delete sessionStorage.fresh; } catch (e) {} if (boss) { SEA.pause = true; more(); } else if (hashed) { history.replaceState(null, '', location.pathname + location.search); more(); let hop = null; try { const raw = sessionStorage.getItem('sea_hop'); if (raw) { sessionStorage.removeItem('sea_hop'); const o = JSON.parse(raw); if (o && !o.sled) hop = o; } } catch (e) {} const d = hashed.dir, y = d > 0 ? -Math.PI / 2 : Math.PI / 2; SEA.enter(hop ? { ...hop, dir: d, key: {} } : { dir: d, t: 2.4, x: HID[d > 0 ? 0 : 1], lx: 0, ly: 0, ph: 0, yaw: y, pitch: 0, ty: y, tp: 0, key: {}, muted, T: U.uT.value, tun: 0, scale, DET }); } else if (!touch && !Q.has('test')) more(); else if (touch && FILES.lawn && !have.has('lawn') && !Q.has('test')) get('lawn', 3.5).then(b => { have.add('lawn'); return initLawn(b); }).catch(() => {}); }, 50);
 })().catch(e => { console.error(e); try { if (!sessionStorage.again) { sessionStorage.again = 1; return location.reload(); } } catch (_) {} document.getElementById('oops').textContent = '没能打开，刷新再试一次'; document.getElementById('oops').style.display = 'grid'; document.getElementById('go').style.display = 'none'; });

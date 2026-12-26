@@ -3,7 +3,9 @@
 const $ = s => document.getElementById(s), G = SEA.glsl, V3 = THREE.Vector3, cv = $('c'), Q = new URLSearchParams(location.search);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
 const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches || Q.has('touch');
-const nap = () => new Promise(r => setTimeout(r)); const fail = m => { $('oops').textContent = m; $('oops').style.display = 'grid'; $('go').style.display = 'none'; };
+let _liveMode = false, _sliceT = performance.now();
+const nap = force => { if (!_liveMode) return new Promise(r => setTimeout(r, 0)); if (!force && performance.now() - _sliceT < 1.8) return 0; return new Promise(r => requestAnimationFrame(() => { _sliceT = performance.now(); r(); })); };
+const fail = m => { $('oops').textContent = m; $('oops').style.display = 'grid'; $('go').style.display = 'none'; };
 // ------------------------------------------------------------------ other places down the line.  WORLDS: their folders, PLACE: which one this page is, ROOT: the way back to the first
 const WORLDS = SEA.WORLDS || [''], PLACE = SEA.PLACE || 0, ROOT = SEA.ROOT || '', boss = (() => { try { return parent !== window && parent.SEA && parent.SEA.hub ? parent : null; } catch (e) { return null; } })(), hashed = !boss && /^#ride/.test(location.hash) ? { dir: location.hash.includes('-') ? -1 : 1 } : null; let away = !!boss;
 const hub = boss ? boss.SEA.hub : { at: PLACE, win: { [PLACE]: window }, el: {}, t0: {}, prefGot: {}, prefTot: {}, deadTop: false, busy: false, sKey: null,
@@ -113,8 +115,8 @@ SEA.feed = (t, e) => { const o = { bubbles: true, cancelable: true }; let v; if 
 let prog = 0; const ring = $('ring').firstElementChild, step = p => { prog = Math.max(prog, p); ring.style.strokeDashoffset = 245 * (1 - prog); };
 // ------------------------------------------------------------------ renderer
 let R; try { R = new THREE.WebGLRenderer({ canvas: cv, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false, preserveDrawingBuffer: Q.has('test') }); } catch (e) { return fail('这台设备打不开 3D 画面'); }
-const gl = R.getContext(); R.setPixelRatio(1); R.autoClear = false; R.shadowMap.enabled = false; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;
-const maxTex = R.capabilities.maxTextureSize, LOW = Q.has('low') || touch || maxTex < 8192, TARGET = +(Q.get('w') || (LOW ? Math.min(2400, Math.round(Math.max(innerWidth, innerHeight) * devicePixelRatio)) : 3840));
+const gl = R.getContext(); R.setPixelRatio(1); R.autoClear = false; R.shadowMap.enabled = false; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false; R.debug.checkShaderErrors = false;
+const maxTex = R.capabilities.maxTextureSize, LOW = Q.has('low') || touch || maxTex < 8192, TARGET_Q = +(Q.get('w') || 0);
 gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear');
 // ------------------------------------------------------------------ fetching: what the first view needs, then the rest of the town while one walks
 const FILES = SEA.files, FIRST = SEA.first.filter(n => FILES[n]), total = FIRST.reduce((s, n) => s + FILES[n][1], 0); let got = 0;
@@ -314,14 +316,17 @@ const ahead = {}; hub.fetch = hub.fetch || (async (k, hot) => {
     if (!hub.prefTot[k]) { hub.prefTot[k] = list.reduce((s, n) => s + (S_.files[n] ? S_.files[n][1] : 0), 0); hub.prefGot[k] = 0; }
     let ord = 0;
     for (const n of list) {
+      if (SEA.dead) return;
       const F = S_.files[n]; if (!F || !F[2]) continue;
       const isF = firstSet.has(n), absF = new URL(F[0], base).href;
       if (CACHED.has(absF)) { hub.prefGot[k] += F[1]; continue; }
       for (const q of cut_(F, base, S_)) {
+        if (SEA.dead) return;
         const u = q.dir + 'p/' + q.name;
         if (CACHED.has(u)) { hub.prefGot[k] += q.size; continue; }
-        NET.add(q.name, { ...q, place: k, idle: !ahead[k].hot, first: isF, pri: isF ? 1.5 : 1, ord: ord++ }, d => { hub.prefGot[k] = (hub.prefGot[k] || 0) + d; })
+        const p_ = NET.add(q.name, { ...q, place: k, idle: !ahead[k].hot, first: isF, pri: isF ? 1.5 : 1, ord: ord++ }, d => { hub.prefGot[k] = (hub.prefGot[k] || 0) + d; })
           .then(b => storePut(box, u, b)).catch(() => {});
+        if (!ahead[k].hot) { await p_; await new Promise(r => setTimeout(r, 220)); const q_ = nap(true); if (q_) await q_; }
       }
     }
   } catch (e) { delete ahead[k]; }
@@ -561,10 +566,10 @@ const noiseP = workPool({ op: 'noise' }).then(({ out }) => {
   t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 4; t.needsUpdate = true; R.initTexture(t); return t;
 });
 async function tex(file) { if (SEA.dead) return; const n = file.replace(/_s$/, ''), blob = new Blob([await (load[file] || get(file))], { type: 'image/webp' }); delete load[file]; if (SEA.dead) return; const o = { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
-    let bmp = await createImageBitmap(blob, o); const lim = LOW ? (n.startsWith('sky') || n === 'puddle' || n === 'coast' || n.startsWith('sign') ? 4096 : REP.includes(n) ? 1024 : 2048) : maxTex;
+    let bmp = await createImageBitmap(blob, o); const lim = n.startsWith('sky') ? (LOW ? 4096 : maxTex) : LOW ? (n === 'puddle' || n === 'coast' || n.startsWith('sign') ? 2048 : REP.includes(n) ? 1024 : 2048) : Math.min(maxTex, n === 'puddle' || n === 'coast' || n.startsWith('sign') ? 4096 : 2048);
     if (Math.max(bmp.width, bmp.height) > lim && !n.startsWith('sp')) { const s = lim / Math.max(bmp.width, bmp.height); const b2 = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * s), resizeHeight: Math.round(bmp.height * s), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); bmp.close(); bmp = b2; }
     const t = new THREE.Texture(bmp); t.flipY = false; t.colorSpace = n === 'puddle' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.wrapS = n.startsWith('sky') ? THREE.MirroredRepeatWrapping : REP.includes(n) ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = REP.includes(n) || n === 'puddle' ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = n.startsWith('sky') ? 1 : LOW ? 4 : 16; t.needsUpdate = true; R.initTexture(t); bmp.close(); const old = TU[n].value; TU[n].value = T[n] = t; if (old) old.dispose(); if (n === 'coast') U.uShr.value.w = 1; await nap(); }
+    t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = n.startsWith('sky') ? 1 : LOW ? 4 : 8; t.needsUpdate = true; const q0_ = nap(true); if (q0_) await q0_; if (SEA.dead) { bmp.close(); return; } R.initTexture(t); bmp.close(); const old = TU[n].value; TU[n].value = T[n] = t; if (old) old.dispose(); if (n === 'coast') U.uShr.value.w = 1; const q1_ = nap(true); if (q1_) await q1_; }
 const texFirstP = Promise.all(FIRST.filter(n => FILES[n][0].includes('.webp') && !n.startsWith('scan_')).map(n => tex(n)));
 // ------------------------------------------------------------------ materials
 const townRaw = await load.town; delete load.town;
@@ -621,12 +626,12 @@ function addMany(k, parts, pl_, o) { // the same thing in many places.  o: NL ve
   items.forEach((it, i) => PV.set('*' + k + ':' + i, it)); const b = { k, items, lods, o }; pl_.b = b; bush.push(b); return b;
 }
 const put = (l, it, F) => { const a = l.ib.array, p = l.n++ * 20, q = it.nl; a.set(it.m, p); if (q) { a[p + 16] = q[0]; a[p + 17] = q[1]; a[p + 18] = q[2]; a[p + 19] = q[3]; } a[p + 12] = it.l[0]; a[p + 13] = it.l[1]; a[p + 14] = it.l[2]; a[p + 15] = F; }, flush = l => { if (l.n) { l.ib.needsUpdate = true; l.ib.clearUpdateRanges(); l.ib.addUpdateRange(0, l.n * 20); } for (const m of l.ms) m.g.instanceCount = l.n; };
-const FAR = LOW ? [70, 28, 12] : [120, 50, 22]; let triN = 0, meshN = 0, DET = 1; // DET: share of the detail this machine can afford
+const FAR = LOW ? [42, 17, 7.5] : [50, 21, 9.5]; let triN = 0, meshN = 0, DET = 1; // DET: share of the detail this machine can afford
 function cull(cam, eye, scale, mirror) { // hide what this camera cannot see, thin what is far
   fr0.setFromProjectionMatrix(tm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); triN = meshN = 0;
-  for (const it of stat) { let v = !it.off && !it.hid && fr0.intersectsBox(it.box), n = 0; if (v) { const d = it.box.distanceToPoint(eye) * ZM / scale / (.4 + .6 * DET); if (it.size < d * .0022) v = false; else { const u = GRASS[it.m]; n = it.lod[3]; if (u) n = d < 26 ? n : d < 60 ? it.half : it.quarter; else n = it.lod[d < FAR[2] ? 3 : d < FAR[1] ? 2 : d < FAR[0] ? 1 : 0]; v = n > 0; it.me.renderOrder = it.m === 'glaze' ? 9690 - Math.min(150, d) : Math.round(Math.sqrt(d) * 2.5); } } it.me.visible = v; if (v) { it.g.setDrawRange(0, n * 3); triN += n; meshN++; } }
+  for (const it of stat) { let v = !it.off && !it.hid && fr0.intersectsBox(it.box), n = 0; if (v) { const d = it.box.distanceToPoint(eye) * ZM / scale / (.4 + .6 * DET); if (it.size < d * .0030) v = false; else { const u = GRASS[it.m]; n = it.lod[3]; if (u) n = d < 18 ? n : d < 42 ? it.half : it.quarter; else n = it.lod[d < FAR[2] ? 3 : d < FAR[1] ? 2 : d < FAR[0] ? 1 : 0]; v = n > 0; it.me.renderOrder = it.m === 'glaze' ? 9690 - Math.min(150, d) : Math.round(Math.sqrt(d) * 2.5); } } it.me.visible = v; if (v) { it.g.setDrawRange(0, n * 3); triN += n; meshN++; } }
   for (const b of bush) { const o = b.o; for (const l of b.lods) { l.n = 0; l.near = 1e9; }
-    for (const it of b.items) { if (it.hid) continue; sph.center.copy(it.p); sph.radius = it.r; if (!fr0.intersectsSphere(sph)) continue; const d = Math.max(.1, eye.distanceTo(it.p) - it.r * .7) * ZM / scale; let l = b.lods[0], F = 1; if (o.rigid) { l = b.lods[d < FAR[2] * .8 ? 0 : d < FAR[1] * .8 ? 1 : d < FAR[0] * .8 ? 2 : 3]; } else { F = clamp(o.KF * DET / d, o.min * DET, 1); for (const q of b.lods) if (q.f >= F * .999 && !(q.simple && d < o.near)) l = q; } put(l, it, F); if (d < l.near) l.near = d; }
+    for (const it of b.items) { if (it.hid) continue; sph.center.copy(it.p); sph.radius = it.r; if (!fr0.intersectsSphere(sph)) continue; const d = Math.max(.1, eye.distanceTo(it.p) - it.r * .7) * ZM / scale; if (it.r < d * .0045) continue; let l = b.lods[0], F = 1; if (o.rigid) { l = b.lods[d < FAR[2] * .8 ? 0 : d < FAR[1] * .8 ? 1 : d < FAR[0] * .8 ? 2 : 3]; } else { F = clamp(o.KF * DET / d, o.min * DET, 1); for (const q of b.lods) if (q.f >= F * .999 && !(q.simple && d < o.near)) l = q; } put(l, it, F); if (d < l.near) l.near = d; }
     for (const l of b.lods) { flush(l); for (const m of l.ms) { m.me.visible = l.n > 0; m.me.renderOrder = Math.round(Math.sqrt(l.near) * 2.5); if (l.n) meshN++; } triN += l.n * l.tri; } }
 }
 // ------------------------------------------------------------------ sun: a sharp shadow picture that follows the walker, a wide one of the whole town, one that rides with the train
@@ -637,25 +642,91 @@ function depthRT(w, h) { const t = new THREE.WebGLRenderTarget(w, h, { format: T
 const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); quad.frustumCulled = false; const qs = new THREE.Scene(), qc = new THREE.Camera(); qs.add(quad); const pass = (m, rt) => { quad.material = m; R.setRenderTarget(rt); R.render(qs, qc); };
 const post = (fs, uni, tone) => shader(G.fsq, fs, uni, {}, { tone, p: { depthTest: false, depthWrite: false } });
 const jobs = [], hit = (a, b) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2];
-function collect(j) { const L = []; for (const it of stat) if (it.d && !it.off && !it.nosh && hit(it.lr, j.r)) { const u = GRASS[it.m], n = u ? (j.far ? it.quarter : it.half) : it.lod[j.far ? 1 : 2]; if (n && !(j.far && u === 3)) L.push({ tri: n, on() { it.d.visible = true; it.g.setDrawRange(0, n * 3); }, off() { it.d.visible = false; } }); }
+function collect(j) { const L = []; for (const it of stat) if (it.d && !it.off && !it.nosh && it.size >= (j.far ? 1.8 : .25) && hit(it.lr, j.r)) { const u = GRASS[it.m], n = u ? (j.far ? it.quarter : it.half) : it.lod[1]; if (n && !(j.far && u === 3)) L.push({ tri: n, on() { it.d.visible = true; it.g.setDrawRange(0, n * 3); }, off() { it.d.visible = false; } }); }
   for (const h of hidden) if (hit(h.lr, j.r)) L.push({ tri: h.tri, on() { h.d.visible = true; }, off() { h.d.visible = false; } });
-  for (const b of bush) { const o = b.o, l = o.rigid ? b.lods[j.far ? 2 : 1] : b.lods.find(q => q.f <= (j.far ? .14 : o.sh || .42)) || b.lods[b.lods.length - 1], I = b.items.filter(it => it.x + it.r > j.r[0] && it.x - it.r < j.r[1] && it.y + it.r > j.r[2] && it.y - it.r < j.r[3]); if (o.dark || !I.length) continue; const S = Math.max(1, Math.floor(260000 / Math.max(1, l.tri))); for (let i = 0; i < I.length; i += S) { const Q_ = I.slice(i, i + S); L.push({ tri: Q_.length * l.tri, solo: 1, on() { l.n = 0; for (const it of Q_) put(l, it, o.rigid ? 1 : l.f); flush(l); for (const m of l.ms) if (m.d) m.d.visible = true; }, off() { for (const m of l.ms) if (m.d) m.d.visible = false; } }); } } return L; }
-function pump(budget) { const j = jobs[0]; if (!j) return false; R.setRenderTarget(j.rt); if (!j.L) { j.L = collect(j); R.setClearColor(0, 1); R.clear(); } let t = 0; const on = [], used = new Set(); while (j.L.length && t < budget) { const q = j.L[j.L.length - 1]; if (q.solo && on.some(p => p.solo)) break; j.L.pop(); q.on(); on.push(q); t += q.tri; } if (on.length) R.render(dscene, j.cam); for (const q of on) q.off(); if (!j.L.length) { jobs.shift(); j.done(); } return true; }
-const NEAR = { sx: LOW ? 40 : 46, sy: LOW ? 25 : 28.75, w: LOW ? 2048 : 4096, rt: null, back: null, cx: 1e9, cy: 1e9 }; NEAR.h = Math.round(NEAR.w * NEAR.sy / NEAR.sx); NEAR.rt = depthRT(NEAR.w, NEAR.h); NEAR.back = depthRT(NEAR.w, NEAR.h);
+  for (const b of bush) { const o = b.o, l = o.rigid ? b.lods[j.far ? 2 : 1] : b.lods.find(q => q.f <= (j.far ? .12 : o.sh || .24)) || b.lods[b.lods.length - 1], I = b.items.filter(it => it.x + it.r > j.r[0] && it.x - it.r < j.r[1] && it.y + it.r > j.r[2] && it.y - it.r < j.r[3]); if (o.dark || !I.length) continue; const S = Math.max(1, Math.floor(120000 / Math.max(1, l.tri))); for (let i = 0; i < I.length; i += S) { const Q_ = I.slice(i, i + S); L.push({ tri: Q_.length * l.tri, solo: 1, on() { l.n = 0; for (const it of Q_) put(l, it, o.rigid ? 1 : l.f); flush(l); for (const m of l.ms) if (m.d) m.d.visible = true; }, off() { for (const m of l.ms) if (m.d) m.d.visible = false; } }); } } return L; }
+function pump(budget, msLim = 1.8) { const j = jobs[0]; if (!j) return false; const pt0 = performance.now(); R.setRenderTarget(j.rt); if (!j.L) { j.L = collect(j); R.setClearColor(0, 1); R.clear(); if (msLim < 100 && performance.now() - pt0 >= msLim) return true; } let t = 0; const on = []; while (j.L.length && t < budget) { if (on.length && msLim < 100 && performance.now() - pt0 >= msLim) break; const q = j.L[j.L.length - 1]; if (q.solo && on.some(p => p.solo)) break; j.L.pop(); q.on(); on.push(q); t += q.tri; } if (on.length) R.render(dscene, j.cam); for (const q of on) q.off(); if (!j.L.length) { jobs.shift(); j.done(); } return true; }
+const NEAR = { sx: LOW ? 32 : 36, sy: LOW ? 20 : 22.5, w: LOW ? 1536 : 2048, rt: null, back: null, cx: 1e9, cy: 1e9 }; NEAR.h = Math.round(NEAR.w * NEAR.sy / NEAR.sx); NEAR.rt = depthRT(NEAR.w, NEAR.h); NEAR.back = depthRT(NEAR.w, NEAR.h);
 function nearJob(p) { const px = NEAR.sx / NEAR.w, x = Math.round(p.dot(LX) / px) * px, y = Math.round(p.dot(LY) / px) * px, r = [x - NEAR.sx / 2, x + NEAR.sx / 2, y - NEAR.sy / 2, y + NEAR.sy / 2], cam_ = ortho(r, -190, 190); NEAR.cx = x; NEAR.cy = y; jobs.push({ near: 1, rt: NEAR.back, cam: cam_, r, done() { const t = NEAR.rt; NEAR.rt = NEAR.back; NEAR.back = t; U.uS0.value = NEAR.rt.depthTexture; U.uM0.value = toUV(cam_); U.uPx0.value.set(.0085 / NEAR.sx, .0085 / NEAR.sy); } }); }
-const WIDE = (() => { const b = new THREE.Box3(new V3(-46, -58, -10), new V3(108, 110, 14)), r0 = lrect(b), r1 = lrect(new THREE.Box3(new V3(-26, -92, 8), new V3(24, -58, 34))), r = [Math.min(r0[0], r1[0]), Math.max(r0[1], r1[1]), Math.min(r0[2], r1[2]), Math.max(r0[3], r1[3])], w = Math.min(LOW ? 3072 : 7168, maxTex), h = Math.round(w * (r[3] - r[2]) / (r[1] - r[0])); return { r, rt: depthRT(w, h), cam: ortho(r, -260, 260), px: (r[1] - r[0]) / w }; })();
+const WIDE = (() => { const b = new THREE.Box3(new V3(-46, -58, -10), new V3(108, 110, 14)), r0 = lrect(b), r1 = lrect(new THREE.Box3(new V3(-26, -92, 8), new V3(24, -58, 34))), r = [Math.min(r0[0], r1[0]), Math.max(r0[1], r1[1]), Math.min(r0[2], r1[2]), Math.max(r0[3], r1[3])], w = Math.min(LOW ? 2048 : 3072, maxTex), h = Math.round(w * (r[3] - r[2]) / (r[1] - r[0])); return { r, rt: depthRT(w, h), cam: ortho(r, -260, 260), px: (r[1] - r[0]) / w }; })();
 const wideJob = () => { if (jobs.some(j => j.far && !j.L)) return; jobs.push({ far: 1, rt: WIDE.rt, cam: WIDE.cam, r: WIDE.r, done() {} }); }; U.uS1.value = WIDE.rt.depthTexture; U.uM1.value = toUV(WIDE.cam); U.uPx1.value.set(.045 / (WIDE.r[1] - WIDE.r[0]), .045 / (WIDE.r[3] - WIDE.r[2]));
 // ------------------------------------------------------------------ the pieces themselves
 const DX = (TOWN.more.meta_train && TOWN.more.meta_train.doors_x) || [-9.725, -3.425, 3.425, 9.725], TR = { x: -60, v: 0, dx: 0, st: 'hid', t: 26, dir: 1, door: 0, items: [], doors: [], shut: 0, arm: 1, lamp: 0, near: 99 }, ARM = [], LAMP = [[], []], BOATS = [], POLE = [], LENS = [], SWING = [], old_ = [];
 function prep(c) { const u = GRASS[c.m]; if (u) { const n = c.lod[3] / u; c.half = Math.ceil(n / 2) * u; c.quarter = Math.ceil(n / 4) * u; } }
-let pvs = null, pcell = -2; const PV = new Map(); // what can be seen from each 3 m of the walk
-async function addPvs(b) { const d = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), n = new DataView(d.buffer).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(d.subarray(4, 4 + n))), nb = Math.ceil(h.n / 8), w = d.subarray(4 + n), L = []; for (let i = nb; i < w.length; i++) w[i] ^= w[i - nb]; for (const [k, c] of h.names) for (let i = 0; i < c; i++) { const it = PV.get(k + ':' + i); if (!it) { console.warn('pvs is for another build', k, i); return; } L.push(it); } h.at = new Map(h.rows.map((c, i) => [c, i])); h.w = w; h.nb = nb; h.L = L; pvs = h; pcell = -2; }
-function hide() { const h = pvs; if (!h) return; const i = Math.floor((ey.x - h.x0) / h.cs), j = Math.floor((ey.y - h.y0) / h.cs), u = j * h.nx + i + (ey.y > 95 && ey.z > -4 ? h.nx * h.ny : 0), c = i < 0 || j < 0 || i >= h.nx || j >= h.ny || !h.at.has(u) ? -1 : h.at.get(u); if (c === pcell) return; pcell = c; for (let q = 0; q < h.L.length; q++) h.L[q].hid = c >= 0 && !(h.w[c * h.nb + (q >> 3)] >> (q & 7) & 1); }
+let pvs = null, pcell = -2; const PV = new Map(), BATCHED = []; // what can be seen from each 3 m of the walk
+async function addPvs(b) { const d = new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()), n = new DataView(d.buffer).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(d.subarray(4, 4 + n))), nb = Math.ceil(h.n / 8), w = d.subarray(4 + n), L = []; for (let i = nb; i < w.length; i++) { w[i] ^= w[i - nb]; if ((i & 16383) === 0) { const q_ = nap(); if (q_) await q_; } } for (const [k, c] of h.names) { for (let i = 0; i < c; i++) { const it = PV.get(k + ':' + i); if (!it) { console.warn('pvs is for another build', k, i); return; } L.push(it); } const q_ = nap(); if (q_) await q_; } h.at = new Map(h.rows.map((c, i) => [c, i])); h.w = w; h.nb = nb; h.L = L; pvs = h; pcell = -2; }
+function hide() { const h = pvs; if (!h) return; const i = Math.floor((ey.x - h.x0) / h.cs), j = Math.floor((ey.y - h.y0) / h.cs), u = j * h.nx + i + (ey.y > 95 && ey.z > -4 ? h.nx * h.ny : 0), c = i < 0 || j < 0 || i >= h.nx || j >= h.ny || !h.at.has(u) ? -1 : h.at.get(u); if (c === pcell) return; pcell = c; for (let q = 0; q < h.L.length; q++) h.L[q].hid = c >= 0 && !(h.w[c * h.nb + (q >> 3)] >> (q & 7) & 1); for (const b of BATCHED) { let allH = true; for (const s of b._src) if (!s.hid) { allH = false; break; } b.hid = allH; } }
 for (const r in TOWN) if (TOWN[r] && TOWN[r].chunks) TOWN[r].chunks.forEach((c, i) => { c.pk = r + ':' + i; });
-function addRegion(man) { for (const c of man.chunks) { prep(c); const it = addItem(c); if (c.of) { (FAR_[c.of] = FAR_[c.of] || []).push(it); continue; } if (FAR_[c.pk.split(':')[0]]) { it.off = true; it.late = 1; } PV.set(c.pk, it); it.half = c.half; it.quarter = c.quarter; }
-  for (const s of man.shadow || []) { const g = geom(s), d = hook(new THREE.Mesh(g, mat('wood', {}, 1)), s); d.visible = false; dscene.add(d); hidden.push({ d, tri: s.i[1] / 3, lr: lrect(new THREE.Box3(new V3(...s.lo), new V3(...s.lo).add(new V3(...s.ex)))) }); } }
-function swap(r) { const L = FAR_[r]; if (!L) return; delete FAR_[r]; for (const it of stat) if (it.late && it.c.pk.split(':')[0] === r) { it.off = false; it.late = 0; } const S_ = new Set(L); for (const it of L) { scene.remove(it.me); if (it.d) dscene.remove(it.d); it.g.dispose(); it.c.at_ = null; } for (let i = stat.length - 1; i >= 0; i--) if (S_.has(stat[i])) stat.splice(i, 1); for (const j of jobs) j.L = null; NEAR.cx = 1e9; wideJob(); }
-function addBase(M_) {
+async function mergeGroup(G) {
+  const m = G[0].m, hasNr = !!G[0].nr, hasUv = !!G[0].uv, hasL = !!G[0].l, isPal = MAT[m].k === 'PAL';
+  let totV = 0, totT = [0, 0, 0, 0]; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], ue = isPal ? [1, 1] : [1e-4, 1e-4];
+  for (const c of G) { totV += c.n; for (let b = 0; b < 4; b++) totT[b] += c.lod[b]; for (let k = 0; k < 3; k++) { if (c.lo[k] < lo[k]) lo[k] = c.lo[k]; if (c.lo[k] + c.ex[k] > hi[k]) hi[k] = c.lo[k] + c.ex[k]; } if (!isPal && c.ue) { if (c.ue[0] > ue[0]) ue[0] = c.ue[0]; if (c.ue[1] > ue[1]) ue[1] = c.ue[1]; } }
+  const ex = [Math.max(1e-4, hi[0] - lo[0]), Math.max(1e-4, hi[1] - lo[1]), Math.max(1e-4, hi[2] - lo[2])];
+  const p4 = new Uint16Array(totV * 4), nr = hasNr ? new Int8Array(totV * 4) : null, uv = hasUv ? new Uint16Array(totV * 2) : null, al = hasL ? new Uint8Array(totV * 4) : null, ix = new (totV > 65535 ? Uint32Array : Uint16Array)(totT[3] * 3);
+  const vOffs = [], proxies = []; let vCur = 0;
+  for (const c of G) {
+    vOffs.push(vCur);
+    const cp = arr(c.p, Uint16Array), ex0 = c.ex[0] / 65535, ex1 = c.ex[1] / 65535, ex2 = c.ex[2] / 65535, ie0 = 65535 / ex[0], ie1 = 65535 / ex[1], ie2 = 65535 / ex[2], d0 = c.lo[0] - lo[0], d1 = c.lo[1] - lo[1], d2 = c.lo[2] - lo[2];
+    for (let i = 0; i < c.n; i++) { const s4 = i * 4, o4 = (vCur + i) * 4; p4[o4] = Math.min(65535, Math.max(0, Math.round((d0 + cp[s4] * ex0) * ie0))); p4[o4 + 1] = Math.min(65535, Math.max(0, Math.round((d1 + cp[s4 + 1] * ex1) * ie1))); p4[o4 + 2] = Math.min(65535, Math.max(0, Math.round((d2 + cp[s4 + 2] * ex2) * ie2))); p4[o4 + 3] = cp[s4 + 3]; }
+    if (nr) nr.set(arr(c.nr, Int8Array), vCur * 4);
+    if (al) al.set(arr(c.l, Uint8Array), vCur * 4);
+    if (uv) { const cu = arr(c.uv, Uint16Array); if (isPal || !c.ue || (c.ue[0] === ue[0] && c.ue[1] === ue[1])) uv.set(cu, vCur * 2); else { const sx = c.ue[0] / ue[0], sy = c.ue[1] / ue[1]; for (let i = 0; i < c.n; i++) { const s2 = i * 2, o2 = (vCur + i) * 2; uv[o2] = Math.min(65535, Math.round(cu[s2] * sx)); uv[o2 + 1] = Math.min(65535, Math.round(cu[s2 + 1] * sy)); } } }
+    vCur += c.n;
+    const q_ = nap(); if (q_) await q_;
+  }
+  let iCur = 0; const lod = [0, 0, 0, 0];
+  for (let b = 0; b < 4; b++) {
+    for (let gi = 0; gi < G.length; gi++) {
+      const c = G[gi], ci = arr(c.i, c.w ? Uint32Array : Uint16Array), s0 = (b ? c.lod[b - 1] : 0) * 3, s1 = c.lod[b] * 3, vo = vOffs[gi];
+      for (let k = s0; k < s1; k++) ix[iCur++] = ci[k] + vo;
+    }
+    lod[b] = iCur / 3;
+  }
+  const mk = a => { const s = [0, a.length, a.BYTES_PER_ELEMENT, 1, 'm']; s.a = a; return s; };
+  const mc = { m, lo, ex, ue: hasUv ? ue : null, n: totV, lod, w: totV > 65535 ? 1 : 0, pk: G[0].pk + '_b', p: mk(p4), i: mk(ix) };
+  if (nr) mc.nr = mk(nr); if (uv) mc.uv = mk(uv); if (al) mc.l = mk(al);
+  const it = addItem(mc);
+  if (FAR_[G[0].pk.split(':')[0]]) { it.off = true; it.late = 1; }
+  it._src = proxies; it._nv = totV; it._anLeft = 0;
+  for (let gi = 0; gi < G.length; gi++) {
+    const c = G[gi], px = { hid: false, box: new THREE.Box3(new V3(...c.lo), new V3(...c.lo).add(new V3(...c.ex))) };
+    PV.set(c.pk, px); proxies.push(px);
+    if (c.nn !== undefined) { c._bm = { it, off: vOffs[gi] }; it._anLeft++; }
+    if (c.p) c.p.a = null; if (c.nr) c.nr.a = null; if (c.uv) c.uv.a = null; if (c.l) c.l.a = null; if (c.i) c.i.a = null;
+  }
+  BATCHED.push(it);
+}
+const MERGE_OK = new Set(['paint', 'wood', 'woodL', 'woodR', 'stone', 'conc', 'teal', 'rust']);
+async function addRegion(man) {
+  const buckets = new Map(), solo = [];
+  for (const c of man.chunks || []) {
+    prep(c);
+    if (!c.of && !c.x && MERGE_OK.has(c.m) && c.g !== 'cloth' && c.lod && c.lod[3] < 10000 && c.n < 36000 && c.pk) {
+      const k = c.m + '|' + c.pk.split(':')[0] + '|' + Math.floor((c.lo[0] + c.ex[0] * .5) / 22) + '|' + Math.floor((c.lo[1] + c.ex[1] * .5) / 22) + '|' + (c.nr ? 1 : 0) + (c.uv ? 1 : 0) + (c.l ? 1 : 0);
+      let b = buckets.get(k); if (!b) buckets.set(k, b = []); b.push(c);
+    } else solo.push(c);
+  }
+  for (const L of buckets.values()) {
+    if (L.length < 2) { solo.push(L[0]); continue; }
+    let G = [], nv = 0, nt = 0;
+    for (const c of L) {
+      if (G.length && (nv + c.n > 55000 || nt + c.lod[3] > 16000)) { if (G.length > 1) await mergeGroup(G); else solo.push(G[0]); G = []; nv = nt = 0; }
+      G.push(c); nv += c.n; nt += c.lod[3];
+    }
+    if (G.length > 1) await mergeGroup(G); else if (G.length === 1) solo.push(G[0]);
+  }
+  let cnt = 0;
+  for (const c of solo) {
+    const it = addItem(c);
+    if (c.of) { (FAR_[c.of] = FAR_[c.of] || []).push(it); }
+    else { if (FAR_[c.pk.split(':')[0]]) { it.off = true; it.late = 1; } PV.set(c.pk, it); it.half = c.half; it.quarter = c.quarter; }
+    if (++cnt >= 2) { cnt = 0; const q_ = nap(); if (q_) await q_; }
+  }
+  for (const s of man.shadow || []) { const g = geom(s), d = hook(new THREE.Mesh(g, mat('wood', {}, 1)), s); d.visible = false; dscene.add(d); hidden.push({ d, tri: s.i[1] / 3, lr: lrect(new THREE.Box3(new V3(...s.lo), new V3(...s.lo).add(new V3(...s.ex)))) }); const q_ = nap(); if (q_) await q_; }
+}
+function swap(r) { const L = FAR_[r]; if (!L) return; delete FAR_[r]; for (const it of stat) if (it.late && it.c.pk.split(':')[0] === r) { it.off = false; it.late = 0; } const S_ = new Set(L); for (const it of L) { scene.remove(it.me); if (it.d) dscene.remove(it.d); it.g.dispose(); it.c.at_ = null; } for (let i = stat.length - 1; i >= 0; i--) if (S_.has(stat[i])) stat.splice(i, 1); for (const j of jobs) j.L = null; NEAR.cx = 1e9; }
+async function addBase(M_) {
+  let cnt = 0;
   for (const c of M_.moving) { const G_ = { GROUP: 1, TWO: 1 };
     if (c.g === 'cloth') addItem(c); else if (c.g === 'train') { const it = addItem(c, { ...G_, TRAIN: 1 }, { nosh: 1, gr: M4(), piv: new V3(...c.piv), part: c.part, box: new THREE.Box3() }); TR.items.push(it); if (c.part.startsWith('door')) it.slide = c.part.endsWith('L') ? -1 : 1; }
     else if (c.g === 'armS' || c.g === 'armN') { const m0 = M4().fromArray(c.m0), it = addItem(c, G_, { nosh: 1, gr: m0.clone(), m0, box: new THREE.Box3().setFromCenterAndSize(new V3().setFromMatrixPosition(m0), new V3(11, 11, 11)) }); ARM.push(it); }
@@ -663,11 +734,12 @@ function addBase(M_) {
     else if (c.g === 'lens' || c.g === 'swing') { const m0 = M4().fromArray(c.m0), it = addItem(c, G_, { nosh: 1, gr: m0.clone(), m0, box: new THREE.Box3().setFromCenterAndSize(new V3().setFromMatrixPosition(m0), new V3(7, 7, 7)) }); (c.g === 'lens' ? LENS : SWING).push(it); }
     else if (c.g === 'pole') { const m0 = M4().fromArray(c.m0), it = addItem(c, G_, { nosh: 1, gr: m0.clone(), m0, box: new THREE.Box3().setFromCenterAndSize(new V3().setFromMatrixPosition(m0), new V3(3, 3, 3)) }); POLE.push(it); }
     else if (c.g === 'oldboat') { const it = addItem(c, G_, { gr: M4().fromArray(M.oldboat), box: new THREE.Box3(new V3(-16, 85, -11), new V3(-7, 95, -4)) }); old_.push(it); }
-    else for (const [i, a] of (c.at || []).entries()) { const m0 = M4().fromArray(a), it = addItem(c, G_, { gr: m0.clone(), m0, q: i * 1.7 + a[12] * .13, box: new THREE.Box3(new V3(...c.lo), new V3(...c.lo).add(new V3(...c.ex))).applyMatrix4(m0).expandByScalar(.4) }); BOATS.push(it); } }
-  for (const k in M_.fol) { const far = k[0] === 'l', ch = k[0] === 'c'; addMany(k, M_.fol[k], M_.places[k], ch ? { KF: LOW ? 5 : 11, near: LOW ? 4 : 7, min: .04, sh: .3, lods: [[1], [1, 1], [.55, 1], [.3, 1], [.14, 1], [.06, 1]] } : far ? { KF: LOW ? 10 : 26, min: .12, sh: .42, lods: [[1], [.5], [.2], [.1], [.05]] } : { KF: LOW ? 5 : 13, near: LOW ? 3 : 6.5, min: .05, lods: [[1], [1, 1], [.6, 1], [.34, 1], [.16, 1]] }); }
-  for (const k in M_.props) addMany(k, M_.props[k], M_.places[k], { rigid: 1, lods: [[3], [2], [1], [0]], dark: k === 'wires', hang: k.startsWith('chochin') });
+    else for (const [i, a] of (c.at || []).entries()) { const m0 = M4().fromArray(a), it = addItem(c, G_, { gr: m0.clone(), m0, q: i * 1.7 + a[12] * .13, box: new THREE.Box3(new V3(...c.lo), new V3(...c.lo).add(new V3(...c.ex))).applyMatrix4(m0).expandByScalar(.4) }); BOATS.push(it); }
+    if (++cnt >= 2) { cnt = 0; const q_ = nap(); if (q_) await q_; } }
+  for (const k in M_.fol) { const far = k[0] === 'l', ch = k[0] === 'c'; addMany(k, M_.fol[k], M_.places[k], ch ? { KF: LOW ? 3.5 : 4.4, near: LOW ? 3.5 : 5.0, min: .04, sh: .22, lods: [[1], [1, 1], [.55, 1], [.3, 1], [.14, 1], [.06, 1]] } : far ? { KF: LOW ? 5.6 : 7.8, min: .08, sh: .25, lods: [[1], [.5], [.2], [.1], [.05]] } : { KF: LOW ? 3.5 : 4.6, near: LOW ? 3 : 4.8, min: .04, sh: .24, lods: [[1], [1, 1], [.6, 1], [.34, 1], [.16, 1]] }); const q_ = nap(); if (q_) await q_; }
+  for (const k in M_.props) { addMany(k, M_.props[k], M_.places[k], { rigid: 1, lods: [[3], [2], [1], [0]], dark: k === 'wires', hang: k.startsWith('chochin') }); const q_ = nap(); if (q_) await q_; }
   if (M_.places.cA) { // where blossom comes down
-    const W_ = 300, H_ = 312, a = new Float32Array(W_ * H_); for (const k of ['cA', 'cB', 'cC']) if (M_.places[k]) { const A = arr(M_.places[k].m, Float32Array); for (let i = 0; i < M_.places[k].n; i++) { const s = Math.hypot(A[i * 12], A[i * 12 + 1], A[i * 12 + 2]), x = (A[i * 12 + 9] + 1.0 + 40) * 2, y = (A[i * 12 + 10] + .7 + 92) * 2, R_ = 5.5; for (let v = Math.max(0, Math.ceil(y - R_)); v <= Math.min(H_ - 1, y + R_); v++) for (let u = Math.max(0, Math.ceil(x - R_)); u <= Math.min(W_ - 1, x + R_); u++) a[v * W_ + u] += s * .16 * Math.exp(-((u - x) ** 2 + (v - y) ** 2) / 9); } }
+    const W_ = 300, H_ = 312, a = new Float32Array(W_ * H_); for (const k of ['cA', 'cB', 'cC']) if (M_.places[k]) { const A = arr(M_.places[k].m, Float32Array); for (let i = 0; i < M_.places[k].n; i++) { const s = Math.hypot(A[i * 12], A[i * 12 + 1], A[i * 12 + 2]), x = (A[i * 12 + 9] + 1.0 + 40) * 2, y = (A[i * 12 + 10] + .7 + 92) * 2, R_ = 5.5; for (let v = Math.max(0, Math.ceil(y - R_)); v <= Math.min(H_ - 1, y + R_); v++) for (let u = Math.max(0, Math.ceil(x - R_)); u <= Math.min(W_ - 1, x + R_); u++) a[v * W_ + u] += s * .16 * Math.exp(-((u - x) ** 2 + (v - y) ** 2) / 9); if ((i & 63) === 0) { const q_ = nap(); if (q_) await q_; } } }
     const d = new Uint8Array(W_ * H_); for (let i = 0; i < d.length; i++) d[i] = 255 * (1 - Math.exp(-a[i])); const t = new THREE.DataTexture(d, W_, H_, THREE.RedFormat, THREE.UnsignedByteType); t.unpackAlignment = 1; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uPet.value = t; SEA.petals = d; }
 }
 const hasFar = !!load.g_far;
@@ -676,7 +748,7 @@ await Promise.all([
   load.g_base.then(z => { delete load.g_base; return unpack(z, M).then(() => step(.89)); }),
   hasFar ? load.g_far.then(z => { delete load.g_far; return unpack(z, TOWN.far).then(() => step(.91)); }) : Promise.resolve()
 ]);
-await nap(); addRegion(TOWN.a); addBase(M); if (hasFar) addRegion(TOWN.far); step(.91); await nap();
+await nap(); await addRegion(TOWN.a); await addBase(M); if (hasFar) await addRegion(TOWN.far); step(.91); await nap();
 { // light through the leaves over the old street, and its wires
   const pts = []; for (const y of [-12, 43.2, 61]) for (const x of [-9, 9]) for (const h of [-3.5, 5]) pts.push(new V3(x, y, gz(y) + h)); let r = [1e9, -1e9, 1e9, -1e9]; for (const p of pts) { const x = p.dot(LX), y = p.dot(LY); r = [Math.min(r[0], x), Math.max(r[1], x), Math.min(r[2], y), Math.max(r[3], y)]; } const c0 = ortho(r, -90, 90), a = (r[1] - r[0]) / (r[3] - r[2]); U.uMG.value = toUV(c0);
   const gs_ = new THREE.Scene(), gm = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }); for (const q of M.gobo) { const g = new THREE.BufferGeometry(), I = arr(q.p, Int16Array), F_ = new Float32Array(I.length); for (let i = 0; i < I.length; i++) F_[i] = I[i] / 500; g.setAttribute('position', new THREE.BufferAttribute(F_, 3)); const m = new THREE.Mesh(g, gm); m.frustumCulled = false; gs_.add(m); }
@@ -685,8 +757,8 @@ await nap(); addRegion(TOWN.a); addBase(M); if (hasFar) addRegion(TOWN.far); ste
   const sg = .026 / ((r[3] - r[2]) / gh), bl = post(G.blur, { uMap: { value: g0.texture }, uPx: { value: V2(1 / gw, 0) }, uSg: { value: sg } }); pass(bl, g1); bl.uniforms.uMap.value = g1.texture; bl.uniforms.uPx.value.set(0, 1 / gh); pass(bl, g2); g0.dispose(); g1.dispose(); U.uG.value = g2.texture; }
 function trainShadow() { // the train's own shadow
   if (TR.rt) TR.rt.dispose();
-  const b = new THREE.Box3(new V3(-13.6, -1.7, -.4), new V3(13.6, 1.7, 4.9)), r = lrect(b), w = LOW ? 1536 : 3072, h = Math.round(w * (r[3] - r[2]) / (r[1] - r[0])), rt_ = depthRT(w, h), c = ortho(r, -60, 60); for (const it of TR.items) if (it.d) { it.gr.makeTranslation(it.piv); it.d.visible = true; it.g.setDrawRange(0, it.lod[2] * 3); } R.setRenderTarget(rt_); R.clear(); R.render(dscene, c); for (const it of TR.items) if (it.d) it.d.visible = false; TR.rt = rt_; U.uST.value = rt_.depthTexture; TR.uv = toUV(c); U.uPxT.value.set(.0085 / (r[1] - r[0]), .0085 / (r[3] - r[2])); }
-trainShadow(); nearJob(new V3(1, 9, -1)); wideJob(); while (pump(2e6)); step(.94); await nap();
+  const b = new THREE.Box3(new V3(-13.6, -1.7, -.4), new V3(13.6, 1.7, 4.9)), r = lrect(b), w = LOW ? 1024 : 1536, h = Math.round(w * (r[3] - r[2]) / (r[1] - r[0])), rt_ = depthRT(w, h), c = ortho(r, -60, 60); for (const it of TR.items) if (it.d) { it.gr.makeTranslation(it.piv); it.d.visible = true; it.g.setDrawRange(0, it.lod[2] * 3); } R.setRenderTarget(rt_); R.clear(); R.render(dscene, c); for (const it of TR.items) if (it.d) it.d.visible = false; TR.rt = rt_; U.uST.value = rt_.depthTexture; TR.uv = toUV(c); U.uPxT.value.set(.0085 / (r[1] - r[0]), .0085 / (r[3] - r[2])); }
+trainShadow(); nearJob(new V3(1, 9, -1)); wideJob(); while (pump(2e6, 999)); step(.94); await nap();
 // ------------------------------------------------------------------ sea, sky, light in the air
 const add = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }, still = m => { m.frustumCulled = false; m.matrixAutoUpdate = false; return m; };
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([[-6000, 57, 31, 6000], [31, 43, 6000, 6000], [-6000, -6000, -96, 57], [211, -6000, 6000, 43], [-96, -6000, 211, -121]].flatMap(([a, b, c, d]) => [a, b, 0, c, b, 0, c, d, 0, a, d, 0])), 3)); g.setIndex([0, 1, 2, 3, 4].flatMap(i => [0, 1, 2, 0, 2, 3].map(k => i * 4 + k))); const m = still(new THREE.Mesh(g, shader(G.seaV, G.seaF, {}))); m.renderOrder = 9000; m.userData.sea = 1; scene.add(m); SEA.sea = m; }
@@ -770,8 +842,11 @@ function tod(dt) { const T = TOD; if (T.auto && T.ok && live) { T.age += dt; con
   if (T.k !== T.to) T.k = T.to > T.k ? Math.min(T.to, T.k + dt / T.v) : Math.max(T.to, T.k - dt / 5); const i = Math.min(1, Math.floor(T.k)), e = T.k - i, f = e * e * (3 - 2 * e), a = HOURS[i], b = HOURS[i + 1], m = (q, o) => { const v = a[q].map((x, j) => x + (b[q][j] - x) * f); o.value.set(...v); };
   m(0, U.SUNC); m(1, U.HAZE); m(2, U.AMB); m(3, U.uDayL); m(4, U.uLampL); m(5, U.uSkyL); m(6, U.uCardL); m(7, U.uGlow); mF.uniforms.uBl.value = a[8] + (b[8] - a[8]) * f; U.uW.value.set(i ? 0 : 1 - f, i ? 1 - f : f, i ? f : 0); U.uFill.value.set(.009, .011, .017).multiply(U.uDayL.value).addScaledVector(U.uSkyL.value, .085); festival(dt); const F_ = T.flash; U.uSkyL.value.x += F_[0]; U.uSkyL.value.y += F_[1]; U.uSkyL.value.z += F_[2]; U.AMB.value.x += F_[0] * .6; U.AMB.value.y += F_[1] * .6; U.AMB.value.z += F_[2] * .6; }
 async function dusk(r, z) { // lamplight and open sky for every point of a district, in the order the points already have
-  const S_ = TOWN.night[r], o = (await work(z, S_.map(s => s.slice(0, 5)), [])).out, L = [], f = v => { if (v && typeof v === 'object') { if (v.nn !== undefined) L.push(v); for (const k in v) if (k !== 'at_' && k !== 'gs' && k !== 'b' && !v[k]?.a) f(v[k]); } }; f(r === 'base' ? M : TOWN[r]); let n = 0;
-  for (const c of L) { const a = o[c.nn], nv = S_[c.nn][5]; if (c.b) { const q = new Uint16Array(a.buffer); c.b.items.forEach((it, i) => { it.nl = [q[i * 4] / 1024, q[i * 4 + 1] / 1024, q[i * 4 + 2] / 1024, Math.min(1, q[i * 4 + 3] / 1024 * 1.15)]; }); continue; } let e = a; if (nv) { const m = a.length / 4, w = new Uint32Array(a.buffer, a.byteOffset, m), x = new Uint32Array(m * nv); for (let i = 0, p = 0; i < m; i++) for (let j = 0; j < nv; j++) x[p++] = w[i]; e = new Uint8Array(x.buffer); } c.at_.an = still_(e, 4, true); for (const g of c.gs) g.setAttribute('an', c.at_.an); if ((n += e.length) > 2e6) { n = 0; await nap(); } } }
+  const S_ = TOWN.night[r], o = (await work(z, S_.map(s => s.slice(0, 5)), [])).out, L = [], f = v => { if (v && typeof v === 'object') { if (v.nn !== undefined) L.push(v); for (const k in v) if (k !== 'at_' && k !== 'gs' && k !== 'b' && k !== '_bm' && !v[k]?.a) f(v[k]); } }; f(r === 'base' ? M : TOWN[r]); let n = 0;
+  for (const c of L) { const a = o[c.nn], nv = S_[c.nn][5]; if (c.b) { const q = new Uint16Array(a.buffer); c.b.items.forEach((it, i) => { it.nl = [q[i * 4] / 1024, q[i * 4 + 1] / 1024, q[i * 4 + 2] / 1024, Math.min(1, q[i * 4 + 3] / 1024 * 1.15)]; }); const q_ = nap(); if (q_) await q_; continue; } let e = a; if (nv) { const m = a.length / 4, w = new Uint32Array(a.buffer, a.byteOffset, m), x = new Uint32Array(m * nv); for (let i = 0, p = 0; i < m; i++) for (let j = 0; j < nv; j++) x[p++] = w[i]; e = new Uint8Array(x.buffer); }
+    if (c._bm) { const B = c._bm.it; if (!B._an) B._an = new Uint8Array(B._nv * 4); B._an.set(e, c._bm.off * 4); if (--B._anLeft <= 0) { B.c.at_.an = still_(B._an, 4, true); for (const g of B.c.gs) g.setAttribute('an', B.c.at_.an); B._an = null; } }
+    else if (c.at_) { c.at_.an = still_(e, 4, true); for (const g of c.gs) g.setAttribute('an', c.at_.an); }
+    if ((n += e.length) > 120000) { n = 0; const q_ = nap(); if (q_) await q_; } } }
 // ------------------------------------------------------------------ fireworks over the bay, boats fishing by lamplight, fireflies, the lighthouse
 const SHOW = { slots: [], next: 3, n: 0, met: 6 }, WARM = [1, .50, .17], TOPL = new V3(47, 103, HX.BZ + 14.3), BEAM = [];
 { const n = LOW ? 260 : 520, rn = R4(n), pat = []; const P = []; { const add_ = (x, y) => P.push([x, y]); for (let i = 0; i < 46; i++) { const a = -.62 + i / 45 * (Math.PI + 1.24) + Math.PI; add_(Math.cos(a), Math.sin(a) * .82); } for (const s of [-1, 1]) { for (let i = 0; i < 11; i++) add_(s * (.80 + .06 * i / 10), .48 + .62 * i / 10); for (let i = 1; i < 12; i++) add_(s * (.86 - .52 * i / 11), 1.10 - .36 * i / 11); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; add_(s * .40 + .10 * Math.cos(a), .12 + .15 * Math.sin(a)); } for (let w = -1; w < 2; w++) for (let i = 0; i < 7; i++) add_(s * (.62 + .10 * i), -.16 + w * .13 + w * .02 * i); for (let i = 0; i < 7; i++) { const a = Math.PI + i / 6 * Math.PI; add_(s * .11 + .11 * Math.cos(a), -.25 + .10 * Math.sin(a)); } } for (let i = 0; i < 8; i++) add_(-.34 + .68 * i / 7, .74 + .05 * Math.sin(i / 7 * Math.PI)); } for (let i = 0; i < n; i++) { const q = i < P.length * 2 ? P[i % P.length] : [9, 9]; pat.push(q[0], q[1]); }
@@ -801,8 +876,8 @@ const GK = {};
 async function addGulls(m, z) { await unpack(z, m); for (const X of ['stand', 'fly']) { const q = m[X], N = q.n, w = 128, h = Math.ceil(N / w), Fn = q.names.length, S_ = w * h * 4, fp = new Float32Array(S_ * Fn), fn = new Float32Array(S_ * Fn), P0 = arr(q.p[0], Int16Array), ix = arr(q.f, Uint16Array);
     for (let k = 0; k < Fn; k++) { const o = k * S_, D = k ? arr(q.p[k], Int16Array) : null; for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) fp[o + i * 4 + c] = (P0[i * 3 + c] + (D ? D[i * 3 + c] : 0)) * m.step;
       for (let t = 0; t < ix.length; t += 3) { const A = o + ix[t] * 4, B_ = o + ix[t + 1] * 4, C = o + ix[t + 2] * 4, ax = fp[B_] - fp[A], ay = fp[B_ + 1] - fp[A + 1], az = fp[B_ + 2] - fp[A + 2], bx = fp[C] - fp[A], by = fp[C + 1] - fp[A + 1], bz = fp[C + 2] - fp[A + 2], x = ay * bz - az * by, y = az * bx - ax * bz, r = ax * by - ay * bx; for (const j of [A, B_, C]) { fn[j] += x; fn[j + 1] += y; fn[j + 2] += r; } }
-      for (let i = 0; i < N; i++) { const j = o + i * 4, l = Math.hypot(fn[j], fn[j + 1], fn[j + 2]) || 1; fn[j] /= l; fn[j + 1] /= l; fn[j + 2] /= l; } if (k % 3 === 2) await nap(); }
-    const at = d => { const t = new THREE.DataArrayTexture(d, w, h, Fn); t.format = THREE.RGBAFormat; t.type = THREE.FloatType; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { value: t }; };
+      for (let i = 0; i < N; i++) { const j = o + i * 4, l = Math.hypot(fn[j], fn[j + 1], fn[j + 2]) || 1; fn[j] /= l; fn[j + 1] /= l; fn[j + 2] /= l; } const q_ = nap(); if (q_) await q_; }
+    const at = d => { const t = new THREE.DataArrayTexture(d, w, h, Fn); t.format = THREE.RGBAFormat; t.type = THREE.FloatType; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { value: t }; }; const q1_ = nap(true); if (q1_) await q1_;
     const g = new THREE.BufferGeometry(); g.setAttribute('gc', new THREE.BufferAttribute(arr(q.c, Uint8Array), 4, true)); g.setIndex(new THREE.BufferAttribute(ix, 1)); GK[X] = { g, sh: { uGP: at(fp), uGN: at(fn) }, id: Object.fromEntries(q.names.map((n, i) => [n, i])) }; }
   for (const b of birds) b.b = body('fly'); for (const p of SEA.PERCH || []) perched.push(new Percher(p)); GK.ok = true; }
 function body(X) { const K = GK[X], u = { ...K.sh, uGr: { value: M4() }, uPose: { value: v4(0, 0, 0, 1) }, uAmb: { value: new V3() } }, m = new THREE.Mesh(K.g, shader(G.gullV, G.gullF, u, {}, { p: { transparent: true } })); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 9500; m.visible = false; scene.add(m); return { m, u }; }
@@ -818,12 +893,12 @@ class Percher { constructor(o) { Object.assign(this, { yaw: 0, s: 1.12, near: 1.
 // ------------------------------------------------------------------ cats with a body: they walk the town, sit down, sleep, look up at one
 const CATS = [], IRIS = { gold: [.62, .36, .05], green: [.28, .42, .10], amber: [.70, .27, .03] };
 async function addCats(m, z) { await unpack(z, m); const N = m.n, w = 128, h = Math.ceil(N / w), Fn = m.names.length, fp = new Float32Array(w * h * 4 * Fn), fn = new Float32Array(w * h * 4 * Fn), P0 = arr(m.p, Uint16Array), ix = arr(m.f, Uint16Array), pv = []; let di = 0;
-  for (let k = 0; k < Fn; k++) { const o = k * w * h * 4, D = k === m.stand ? null : arr(m.d[di++], Int16Array); for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) fp[o + i * 4 + c] = m.lo[c] + m.ex[c] * P0[i * 3 + c] / 65535 + (D ? D[i * 3 + c] * m.step : 0); }
+  for (let k = 0; k < Fn; k++) { const o = k * w * h * 4, D = k === m.stand ? null : arr(m.d[di++], Int16Array); for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) fp[o + i * 4 + c] = m.lo[c] + m.ex[c] * P0[i * 3 + c] / 65535 + (D ? D[i * 3 + c] * m.step : 0); const q_ = nap(); if (q_) await q_; }
   const o0 = m.stand * w * h * 4; for (let i = 0; i < N; i++) { const y = fp[o0 + i * 4 + 1], q = fp[o0 + i * 4 + 2], t = ((y - .07) * .09 + (q - .17) * .07) / .013; const s = clamp(t, 0, 1); fp[o0 + i * 4 + 3] = q > .12 ? s * s * (3 - 2 * s) : 0; }
   for (let k = 0; k < Fn; k++) { const o = k * w * h * 4, a = [0, 0, 0]; let n = 0; for (let i = 0; i < N; i++) { const v = fp[o0 + i * 4 + 3]; if (v > .3 && v < .7) { for (let c = 0; c < 3; c++) a[c] += fp[o + i * 4 + c]; n++; } } pv.push(new V3(a[0] / n, a[1] / n, a[2] / n));
     for (let t = 0; t < ix.length; t += 3) { const A = o + ix[t] * 4, B_ = o + ix[t + 1] * 4, C = o + ix[t + 2] * 4, ax = fp[B_] - fp[A], ay = fp[B_ + 1] - fp[A + 1], az = fp[B_ + 2] - fp[A + 2], bx = fp[C] - fp[A], by = fp[C + 1] - fp[A + 1], bz = fp[C + 2] - fp[A + 2], x = ay * bz - az * by, y = az * bx - ax * bz, q = ax * by - ay * bx; for (const j of [A, B_, C]) { fn[j] += x; fn[j + 1] += y; fn[j + 2] += q; } }
-    for (let i = 0; i < N; i++) { const j = o + i * 4, l = Math.hypot(fn[j], fn[j + 1], fn[j + 2]) || 1; fn[j] /= l; fn[j + 1] /= l; fn[j + 2] /= l; } if (k % 3 === 2) await nap(); }
-  const at = (d, n, type) => { const t = new THREE.DataArrayTexture(d, w, h, n); t.format = THREE.RGBAFormat; t.type = type; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { value: t }; }, cc = new Uint8Array(w * h * 16); for (let k = 0; k < 4; k++) { const C = arr(m.co[k], Uint8Array); for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) cc[(k * w * h + i) * 4 + c] = C[i * 3 + c]; }
+    for (let i = 0; i < N; i++) { const j = o + i * 4, l = Math.hypot(fn[j], fn[j + 1], fn[j + 2]) || 1; fn[j] /= l; fn[j + 1] /= l; fn[j + 2] /= l; } const q_ = nap(); if (q_) await q_; }
+  const at = (d, n, type) => { const t = new THREE.DataArrayTexture(d, w, h, n); t.format = THREE.RGBAFormat; t.type = type; t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return { value: t }; }, cc = new Uint8Array(w * h * 16); for (let k = 0; k < 4; k++) { const C = arr(m.co[k], Uint8Array); for (let i = 0; i < N; i++) for (let c = 0; c < 3; c++) cc[(k * w * h + i) * 4 + c] = C[i * 3 + c]; } const q1_ = nap(true); if (q1_) await q1_;
   const sh = { uCP: at(fp, Fn, THREE.FloatType), uCN: at(fn, Fn, THREE.FloatType), uCC: at(cc, 4, THREE.UnsignedByteType) }, ms = new THREE.BufferAttribute(arr(m.ms, Uint8Array), 4, true), fu = new THREE.BufferAttribute(arr(m.fu, Uint8Array), 1, true), index = new THREE.BufferAttribute(ix, 1); Cat.kit = { m, sh, ms, fu, index, pv, id: Object.fromEntries(m.names.map((n, i) => [n, i])) };
   for (const o of SEA.CATSPOT || []) CATS.push(new Cat(o)); }
 // two toms on one street.  they see each other, stalk up, go stiff and sideways, sing at each other, spit, and one of them runs.  step in close and both stop and stare
@@ -951,37 +1026,55 @@ function ears(dt, t) { if (!ac || !amb.air) return; const l = ac.listener, F = c
   if (live && FURIN.length) { furT -= dt; if (furT < 0) { furT = rnd(3, 9); const f = FURIN.map(p => [p.distanceTo(ey), p]).sort((a, b) => a[0] - b[0])[0]; if (f[0] < 16) play('furin' + (Math.random() * 2 | 0), f[1], rnd(.10, .2), rnd(.96, 1.05), 1.6, f[0]); } } }
 let dripT = 1, furT = 6; const FURIN = [[61.4, 32.7, -1.3], [54.4, 13.2, 1.2]].map(p => new V3(...p));
 // ------------------------------------------------------------------ frames
-let rt, rf, rfb, b1, b2, b3, b4, W = 0, H = 0, scale = (() => { try { return Q.has('test') || Q.has('fix') ? 1 : clamp(+localStorage.getItem('seaside-scale') || 1, .42, 1); } catch (e) { return 1; } })(), cw = 0, ch = 0; const HF = THREE.HalfFloatType, u2 = (x, y) => ({ value: new THREE.Vector2(x, y) }), mB = post(G.bright, { uMap: { value: null }, uPx: u2(1, 1) }, 1), mG = post(G.blur, { uMap: { value: null }, uPx: u2(1, 1), uSg: { value: 4 } }), mF = post(G.final, { uMap: { value: null }, uB1: { value: null }, uB2: { value: null }, uFade: { value: 1 }, uBl: { value: 1 }, uAspect: { value: 1.78 }, uDash: { value: DASH.u } }, 1), mir = new THREE.PerspectiveCamera(); mir.matrixAutoUpdate = false; mir.matrixWorldAutoUpdate = false; let dirty = true; const N8 = { type: HF, depthBuffer: false };
-function size() { if (SEA.dead || away && SEA.ready) return; const a = innerWidth / innerHeight, w = a >= 1 ? TARGET : Math.round(TARGET * a), h = Math.round(w / a), lim = Math.min(maxTex, 8192); cw = Math.min(w, lim); ch = Math.min(h, lim); R.setSize(cw, ch, false); alloc(); }
-function alloc() { W = Math.round(cw * scale / 2) * 2; H = Math.round(ch * scale / 2) * 2; MIR.ok = MIR.ph = 0; for (const t of [rt, rf, rfb, b1, b2, b3, b4]) t && t.dispose(); rt = new THREE.WebGLRenderTarget(W, H, { type: HF, samples: LOW || W > innerWidth * devicePixelRatio * 1.3 && !Q.has('ms4') ? 2 : 4 }); const q = LOW ? .3 : .42; rf = new THREE.WebGLRenderTarget(W * q | 0, H * q | 0, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 0 }); rfb = rf.clone(); const a = 480, b = Math.round(480 * H / W); b1 = new THREE.WebGLRenderTarget(a, b, N8); b2 = new THREE.WebGLRenderTarget(a, b, N8); b3 = new THREE.WebGLRenderTarget(a >> 2, b >> 2, N8); b4 = new THREE.WebGLRenderTarget(a >> 2, b >> 2, N8); }
+const SCALES = [1, .90, .82, .74];
+let rt, rf, rfb, b1, b2, b3, b4, W = 0, H = 0, scale = (() => { try { return Q.has('test') || Q.has('fix') ? 1 : clamp(+localStorage.getItem('seaside-scale3') || 1, .74, 1); } catch (e) { return 1; } })(), cw = 0, ch = 0; const HF = THREE.HalfFloatType, u2 = (x, y) => ({ value: new THREE.Vector2(x, y) }), mB = post(G.bright, { uMap: { value: null }, uPx: u2(1, 1), uUv: u2(1, 1) }, 1), mG = post(G.blur, { uMap: { value: null }, uPx: u2(1, 1), uSg: { value: 4 } }), mF = post(G.final, { uMap: { value: null }, uB1: { value: null }, uB2: { value: null }, uFade: { value: 1 }, uBl: { value: 1 }, uAspect: { value: 1.78 }, uDash: { value: DASH.u }, uUv: u2(1, 1), uUvMax: u2(1, 1) }, 1), mir = new THREE.PerspectiveCamera(); mir.matrixAutoUpdate = false; mir.matrixWorldAutoUpdate = false; let dirty = true; const N8 = { type: HF, depthBuffer: false };
+function size() { if (SEA.dead || away && SEA.ready) return; const dpr = Math.min(devicePixelRatio || 1, LOW ? 2 : 3), a = innerWidth / Math.max(1, innerHeight), lim = Math.min(maxTex, 8192); let w = TARGET_Q ? (a >= 1 ? TARGET_Q : Math.round(TARGET_Q * a)) : Math.max(2, Math.round(innerWidth * dpr)), h = TARGET_Q ? Math.round(w / a) : Math.max(2, Math.round(innerHeight * dpr)); if (LOW && !TARGET_Q && Math.max(w, h) > 2400) { const s = 2400 / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); } cw = Math.min(w, lim); ch = Math.min(h, lim); R.setSize(cw, ch, false); alloc(); }
+function applyScale() { W = Math.max(2, Math.round(cw * scale / 2) * 2); H = Math.max(2, Math.round(ch * scale / 2) * 2); if (rt) { rt.viewport.set(0, 0, W, H); rt.scissor.set(0, 0, W, H); rt.scissorTest = W < cw || H < ch; } const ux = W / Math.max(1, cw), uy = H / Math.max(1, ch); mB.uniforms.uUv.value.set(ux, uy); mF.uniforms.uUv.value.set(ux, uy); mF.uniforms.uUvMax.value.set(Math.max(0, (W - .5) / Math.max(1, cw)), Math.max(0, (H - .5) / Math.max(1, ch))); }
+function alloc() { MIR.ok = MIR.ph = 0; for (const t of [rt, rf, rfb, b1, b2, b3, b4]) t && t.dispose(); rt = new THREE.WebGLRenderTarget(cw, ch, { type: HF, samples: LOW || cw * ch > 1800000 && !Q.has('ms4') ? 2 : 4 }); const q = LOW ? .22 : .28; rf = new THREE.WebGLRenderTarget(Math.max(2, cw * q | 0), Math.max(2, ch * q | 0), { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 0 }); rfb = rf.clone(); const a = 480, b = Math.max(2, Math.round(480 * ch / Math.max(1, cw))); b1 = new THREE.WebGLRenderTarget(a, b, N8); b2 = new THREE.WebGLRenderTarget(a, b, N8); b3 = new THREE.WebGLRenderTarget(a >> 2, b >> 2, N8); b4 = new THREE.WebGLRenderTarget(a >> 2, b >> 2, N8); applyScale(); }
 const blur = (src, a, b, sg) => { mG.uniforms.uSg.value = sg; mG.uniforms.uMap.value = src.texture; mG.uniforms.uPx.value.set(1 / a.width, 0); pass(mG, a); mG.uniforms.uMap.value = a.texture; mG.uniforms.uPx.value.set(0, 1 / a.height); pass(mG, b); };
 const pn = new V3(0, .145, 1).normalize(), pd = -.022 * pn.z, Mr = new THREE.Matrix4().set(1 - 2 * pn.x * pn.x, -2 * pn.x * pn.y, -2 * pn.x * pn.z, -2 * pd * pn.x, -2 * pn.y * pn.x, 1 - 2 * pn.y * pn.y, -2 * pn.y * pn.z, -2 * pd * pn.y, -2 * pn.z * pn.x, -2 * pn.z * pn.y, 1 - 2 * pn.z * pn.z, -2 * pd * pn.z, 0, 0, 0, 1), rBox = [[-2.4, 2.4, -12, 43.4], [23.2, 27.2, -8, 43.4], [46, 72, -5, 43.4]].map(b => new THREE.Box3(new V3(b[0], b[2], -6.4), new V3(b[1], b[3], 1.9)));
-let pumpN = 260000;
+let pumpN = 45000;
 // the mirror picture in two halves, one a frame, both from the same eye: the first takes the sky and every other solid thing, the second the rest and whatever is glass
 const MIR = { near: () => pn.y ? 1 - smooth(Math.min(...rBox.map(b => b.distanceToPoint(ey))), 7, 11) : 1, ok: 0, ph: 0, ey: new V3(), F: new V3(), P: M4(), inv: M4(), late: new Set(), was: [], half() { const L = [], T_ = this.late; if (!this.ph) { T_.clear(); for (const it of stat) if (it.me.visible) L.push([it.m === 'glaze' ? 1e9 : it.g.drawRange.count / 3, it.me]); for (const b of bush) for (const l of b.lods) if (l.n) for (const m of l.ms) if (m.me.visible) L.push([l.n * l.tri, m.me]); L.sort((a, b) => b[0] - a[0]); let x = 0, y = 0; for (const [n, m] of L) if (n === 1e9) T_.add(m); else if (y < x) { y += n + 3000; T_.add(m); } else x += n + 3000; }
   if (!this.ph) { for (const m of T_) if (m.visible) { m.visible = false; this.was.push(m); } } else scene.traverse(m => { if ((m.isMesh || m.isPoints || m.isLine) && m.visible && !T_.has(m)) { m.visible = false; this.was.push(m); } }); }, back() { for (const m of this.was) m.visible = true; this.was.length = 0; } };
+const _fences = [];
+function gpuPace() {
+  if (!gl.fenceSync) return;
+  while (_fences.length && gl.getSyncParameter(_fences[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(_fences.shift());
+  if (_fences.length >= 2) { gl.finish(); while (_fences.length) gl.deleteSync(_fences.shift()); }
+}
+function gpuMark() { if (gl.fenceSync) { _fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush(); } }
 function draw(target) {
-  { const fx = -Math.sin(me.yaw), fy = Math.cos(me.yaw), p = tmp.set(ey.x + fx * 8, ey.y + fy * 8, freeze ? ey.z - 1.6 : me.z); if (jobs.length < 2 && !jobs.some(j => j.near) && Math.max(Math.abs(p.dot(LX) - NEAR.cx) / NEAR.sx, Math.abs(p.dot(LY) - NEAR.cy) / NEAR.sy) > .11) { nearJob(p); jobs.sort((a, b) => (b.near || 0) - (a.near || 0)); } pump(pumpN); }
+  if (!target && live) gpuPace();
+  { const fx = -Math.sin(me.yaw), fy = Math.cos(me.yaw), p = tmp.set(ey.x + fx * 8, ey.y + fy * 8, freeze ? ey.z - 1.6 : me.z); if (jobs.length < 2 && !jobs.some(j => j.near) && Math.max(Math.abs(p.dot(LX) - NEAR.cx) / NEAR.sx, Math.abs(p.dot(LY) - NEAR.cy) / NEAR.sy) > .28) { nearJob(p); jobs.sort((a, b) => (b.near || 0) - (a.near || 0)); } pump(pumpN, 1.4); }
   U.uSeaZ.value = SEAZ + .075 * Math.sin(U.uT.value * 1.05); R.setClearColor(0, 1);
   fr0.setFromProjectionMatrix(tm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const on = !SEA.noRefl && !me.car && pn.dot(ey) > .1 && rBox.some(b => fr0.intersectsBox(b) && b.distanceToPoint(ey) < 45) && MIR.near() > .01; U.uReflOn.value = 0;
-  if (on) { const M = MIR, whole = !M.ok || freeze || M.ey.distanceToSquared(ey) > 2.2 || M.F.dot(cam.F) < .97; if (whole) M.ph = 0;
-    if (!M.ph) { M.ey.copy(ey); M.F.copy(cam.F); M.P.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); mir.projectionMatrix.copy(cam.projectionMatrix); mir.matrixWorld.multiplyMatrices(Mr, cam.matrixWorld); mir.matrixWorldInverse.copy(mir.matrixWorld).invert(); M.inv.multiplyMatrices(mir.matrixWorld, cam.projectionMatrixInverse); // near plane laid onto the road
-      const e = mir.projectionMatrix.elements, c = new THREE.Plane(pn.clone(), pd - .01).applyMatrix4(mir.matrixWorldInverse), n = v4(c.normal.x, c.normal.y, c.normal.z, c.constant), q = v4((Math.sign(n.x) + e[8]) / e[0], (Math.sign(n.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); n.multiplyScalar(2 / n.dot(q)); e[2] = n.x; e[6] = n.y; e[10] = n.z + 1; e[14] = n.w; mir.projectionMatrixInverse.copy(mir.projectionMatrix).invert(); }
-    cull(mir, M.ey, LOW ? .14 : .26); for (const it of stat) if (it.m === 'road') it.me.visible = false; air.visible = false;
-    U.uEye.value.copy(M.ey).applyMatrix4(Mr); U.uRes.value.set(rf.width, rf.height); inv.value.copy(M.inv); R.setRenderTarget(rfb); if (!M.ph) R.clear(); if (!whole) M.half(); R.mirror(true); R.render(scene, mir); R.mirror(false); air.visible = true; M.back(); if (whole || M.ph) { const t = rf; rf = rfb; rfb = t; U.uReflP.value.copy(M.P); M.ph = 0; M.ok = 1; } else M.ph = 1;
-    U.uRefl.value = rf.texture; U.uReflOn.value = .5 + .5 * MIR.near(); } else MIR.ok = MIR.ph = 0;
+  if (on) { const M = MIR, whole = !!freeze; if (whole) M.ph = 0;
+    const still_ = M.ok && !whole && !M.ph && M.ey.distanceToSquared(ey) < .04 && M.F.dot(cam.F) > .996;
+    M.tk = (M.tk || 0) + 1;
+    if (!still_ && (whole || !M.ok || (M.tk & 1) === 0)) {
+      if (!M.ph) { M.ey.copy(ey); M.F.copy(cam.F); M.P.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); mir.projectionMatrix.copy(cam.projectionMatrix); mir.matrixWorld.multiplyMatrices(Mr, cam.matrixWorld); mir.matrixWorldInverse.copy(mir.matrixWorld).invert(); M.inv.multiplyMatrices(mir.matrixWorld, cam.projectionMatrixInverse); // near plane laid onto the road
+        const e = mir.projectionMatrix.elements, c = new THREE.Plane(pn.clone(), pd - .01).applyMatrix4(mir.matrixWorldInverse), n = v4(c.normal.x, c.normal.y, c.normal.z, c.constant), q = v4((Math.sign(n.x) + e[8]) / e[0], (Math.sign(n.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); n.multiplyScalar(2 / n.dot(q)); e[2] = n.x; e[6] = n.y; e[10] = n.z + 1; e[14] = n.w; mir.projectionMatrixInverse.copy(mir.projectionMatrix).invert(); }
+      cull(mir, M.ey, LOW ? .10 : .12); for (const it of stat) if (it.m === 'road') it.me.visible = false; air.visible = false;
+      U.uEye.value.copy(M.ey).applyMatrix4(Mr); U.uRes.value.set(rf.width, rf.height); inv.value.copy(M.inv); R.setRenderTarget(rfb); if (!M.ph) R.clear(); if (!whole) M.half(); R.mirror(true); R.render(scene, mir); R.mirror(false); air.visible = true; M.back(); if (whole || M.ph) { const t = rf; rf = rfb; rfb = t; U.uReflP.value.copy(M.P); M.ph = 0; M.ok = 1; } else M.ph = 1;
+    }
+    if (M.ok) { U.uRefl.value = rf.texture; U.uReflOn.value = .5 + .5 * MIR.near(); } } else MIR.ok = MIR.ph = 0;
   U.uEye.value.copy(ey); U.uRes.value.set(W, H); inv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse); hide(); cull(cam, ey, 1); LAWN && LAWN.tick(); TUN.tick(); R.setRenderTarget(rt); R.clear(); R.render(scene, cam);
   mB.uniforms.uMap.value = rt.texture; mB.uniforms.uPx.value.set(1 / b1.width / 4, 1 / b1.height / 4); pass(mB, b1); mG.uniforms.uMap.value = b1.texture; blur(b1, b3, b4, 4.2); blur(b1, b2, b1, 3.8); mF.uniforms.uMap.value = rt.texture; mF.uniforms.uB1.value = b1.texture; mF.uniforms.uB2.value = b4.texture; pass(mF, target || null);
+  if (!target && live) gpuMark();
 }
-let last = 0, ft = 16, slow = 0, fast = 0, hold = 0; const FT = [];
-let lastDrop = 0, lastUp = -99, cap = 1;
-function adapt(ms, t) { // full 4K unless the machine really cannot; climbs back when there is room, and remembers what did not work
-  FT.push(ms); if (FT.length > 600) FT.shift(); if (Q.has('fix') || !live || document.hidden || ms > 900) return; ft += (ms - ft) * .06; if (t < hold) return;
-  if (ft > 19.5) { slow += ft > 45 ? 4 : ft > 26 ? 2 : 1; fast = 0; } else if (ft < 17.6) { fast++; slow = Math.max(0, slow - 2); } else { slow = Math.max(0, slow - 1); fast = 0; }
-  const s0 = scale; if (slow > 45 && DET > .36 && (scale < .72 || DET > scale + .12)) { DET = Math.max(.35, DET * .76); slow = fast = 0; hold = t + .8; ft = 16; lastDrop = t; }
-  else if (fast > 170 && DET < 1 && DET < scale && t - lastDrop > 5) { DET = Math.min(1, DET / .76); fast = 0; hold = t + .8; }
-  else if (slow > 45 && scale > .42) { scale = Math.max(.42, scale * .84); if (t - lastUp < 9) cap = scale; slow = fast = 0; alloc(); hold = t + 1.2; ft = 16; lastDrop = t; }
-  else if (fast > 170 && scale < cap && t - lastDrop > 5) { scale = Math.min(cap, scale / .84); fast = 0; alloc(); hold = t + 1.2; lastUp = t; } if (scale !== s0) try { localStorage.setItem('seaside-scale', scale.toFixed(3)); } catch (e) {} }
+let last = 0, ft = 16.7, slow = 0, fast = 0, hold = 0; const FT = [];
+let lastDrop = -99, lastUp = -99, cap = 1, capUntil = 0;
+function adapt(ms, t) { // keeps 100% native scale whenever meeting 60/120/180Hz; drops only on real sustained frame drops (>=0.74) and recovers without oscillation
+  FT.push(ms); if (FT.length > 600) FT.shift(); if (Q.has('fix') || !live || !SEA.full || document.hidden || ms > 900) return;
+  ft += (Math.min(ms, 60) - ft) * .08; if (t < hold) return; if (t > capUntil) cap = 1;
+  if (ft > 21.0) { slow += ft > 30 ? 3 : ft > 24 ? 2 : 1; fast = 0; } else if (ft < 18.2) { fast++; slow = Math.max(0, slow - 2); } else { slow = Math.max(0, slow - 1); fast = 0; }
+  const s0 = scale, idx = SCALES.reduce((bi, v, i) => Math.abs(v - scale) < Math.abs(SCALES[bi] - scale) ? i : bi, 0);
+  if (slow > 45 && idx < SCALES.length - 1) { scale = SCALES[idx + 1]; if (t - lastUp < 14) { cap = scale; capUntil = t + 25; } slow = fast = 0; applyScale(); hold = t + 1.5; ft = 16.7; lastDrop = t; }
+  else if (slow > 45 && DET > .65) { DET = Math.max(.65, DET * .84); slow = fast = 0; hold = t + 1.2; ft = 16.7; lastDrop = t; }
+  else if (fast > 150 && DET < 1 && t - lastDrop > 6.0) { DET = Math.min(1, DET / .84); fast = 0; hold = t + 1.5; lastUp = t; }
+  else if (fast > 150 && idx > 0 && SCALES[idx - 1] <= cap + 1e-4 && t - lastDrop > 6.0 && t - lastUp > 2.5) { scale = SCALES[idx - 1]; fast = 0; applyScale(); hold = t + 1.8; lastUp = t; }
+  if (scale !== s0 && !Q.has('test')) try { localStorage.setItem('seaside-scale3', scale.toFixed(3)); } catch (e) {} }
 function tick(now) { if (SEA.dead) return; requestAnimationFrame(tick); if (SEA.pause) return; const t = now / 1000, ms = now - last, dt = clamp(ms / 1000, .001, .06); last = now; U.uT.value += dt; const T_ = U.uT.value; adapt(ms, t); tod(dt); train(dt); if (!freeze) move(dt); trail(dt); aim(T_); world(dt, T_); ears(dt, T_); MIST.tick(dt); draw(); }
 function world(dt, t) {
   tm.makeRotationFromEuler(new THREE.Euler(.045 * Math.sin(t * 1.15 + 1), .02 * Math.sin(t * .9), 158 * Math.PI / 180, 'ZYX')); tm.setPosition(-11.5, 90, SEAZ + .08 + .1 * Math.sin(t * 1.3) + .04 * Math.sin(t * 2.3)); for (const it of old_) it.gr.copy(tm); for (const it of POLE) it.gr.copy(it.m0).multiply(tm.makeRotationZ(-t * 1.5)); for (const it of LENS) it.gr.copy(it.m0).multiply(tm.makeRotationZ(t * TURN)); for (const it of SWING) it.gr.copy(it.m0).multiply(tm.makeRotationX(swa(t))); for (const it of BOATS) it.gr.copy(it.m0).multiply(tm.makeRotationFromEuler(new THREE.Euler(.022 * Math.sin(t * 1.0 + it.q), .016 * Math.sin(t * .8 + it.q * 2), 0)).setPosition(0, 0, .035 * Math.sin(t * 1.2 + it.q))); fr0.setFromProjectionMatrix(tm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
@@ -1015,14 +1108,56 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(siz
 // ------------------------------------------------------------------ the rest of the town arrives while one looks around
 const have = new Set(FIRST); let going = null;
 // a place that waits its turn hands everything to the card in small bites, so that nothing stalls when one arrives there
+const _warmedMat = new Set(), _uploadedGeo = new Set();
+async function warmNew() {
+  const todo = [], toUp = [];
+  for (const [sc, tag] of [[scene, 'c'], [dscene, 'd']]) {
+    sc.traverse(o => {
+      if ((o.isMesh || o.isPoints || o.isLine) && o.material && !o.material.isMeshBasicMaterial) {
+        const k = tag + '|' + o.material.uuid + '|' + (o.isInstancedMesh ? 1 : 0);
+        if (!_warmedMat.has(k)) { _warmedMat.add(k); todo.push([o, sc]); }
+        if (tag === 'c' && o.geometry && !_uploadedGeo.has(o.geometry.uuid) && (!o.isInstancedMesh || o.count > 0)) {
+          _uploadedGeo.add(o.geometry.uuid); toUp.push(o);
+        }
+      }
+    });
+  }
+  for (const [o, sc] of todo) {
+    if (SEA.dead) return;
+    const q_ = nap(true); if (q_) await q_;
+    const chain = []; for (let p = o; p; p = p.parent) { chain.push([p, p.visible]); p.visible = true; }
+    try { R.compile(o, cam, sc); } catch (e) {}
+    for (const [p, v] of chain) p.visible = v;
+  }
+  if (toUp.length) {
+    const tiny = new THREE.WebGLRenderTarget(16, 16, { type: HF, samples: 0 });
+    const allC = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine) allC.push(o); });
+    for (let i = 0; i < toUp.length; i += 4) {
+      if (SEA.dead) break;
+      const q_ = nap(true); if (q_) await q_;
+      const batch = toUp.slice(i, i + 4), vis = allC.map(o => o.visible), savedIC = [];
+      for (const o of allC) o.visible = false;
+      const chains = batch.map(o => {
+        if (o.geometry && o.geometry.isInstancedBufferGeometry && o.geometry.instanceCount === 0) { savedIC.push([o.geometry, 0]); o.geometry.instanceCount = 1; }
+        const ch = []; for (let p = o; p; p = p.parent) { ch.push([p, p.visible]); p.visible = true; } return ch;
+      });
+      try { R.setRenderTarget(tiny); R.render(scene, cam); R.setRenderTarget(null); } catch (e) {}
+      for (const [g, ic] of savedIC) g.instanceCount = ic;
+      for (const ch of chains) for (const [p, v] of ch) p.visible = v;
+      for (let j = 0; j < allC.length; j++) allC[j].visible = vis[j];
+    }
+    tiny.dispose();
+  }
+}
 async function warm() {
   const kids = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine) kids.push(o); }); const was = kids.map(o => o.visible); try { if (R.compileAsync) { for (const o of kids) o.visible = true; await R.compileAsync(scene, cam); } } catch (e) {} kids.forEach((o, i) => o.visible = was[i]);
   const up = kids.filter(o => !o.isInstancedMesh || o.count); for (let i = 0; i < up.length && away; i += 6) { const L = up.slice(i, i + 6), v = kids.map(o => o.visible), c = L.map(o => o.frustumCulled); for (const o of kids) o.visible = false; for (const o of L) { o.visible = true; o.frustumCulled = false; } R.setRenderTarget(rt); R.render(scene, cam); R.setRenderTarget(null); kids.forEach((o, j) => o.visible = v[j]); L.forEach((o, j) => o.frustumCulled = c[j]); await new Promise(r => setTimeout(r, 8)); }
   for (let i = 0; i < 400 && away && jobs.length; i++) { pump(4e5); await nap(); } R.setRenderTarget(null); }
 // scanned skins come last of all: four grey sheets of eight, woven into one stack
-async function scans(q) { const L = q ? FIRST.filter(n => n.startsWith('scan_')) : SEA.scan || []; if (L.length < 4 || Q.has('noscan')) return; const z = q ? 256 : LOW ? 512 : 1024, D = new Uint8Array(z * z * 32), c = document.createElement('canvas'); c.width = c.height = z; const x = c.getContext('2d', { willReadFrequently: true });
-  for (const [n, k] of [['scan_x', 0], ['scan_y', 1], ['scan_r', 2], ['scan_a', 3]]) { if (SEA.dead) return; const b = await createImageBitmap(new Blob([await (q ? load[n + 'q'] : get(n, 1, 9e6))], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), s = b.width / 4; if (SEA.dead) { b.close(); return; } for (let i = 0; i < 8; i++) { x.drawImage(b, i % 4 * s, (i >> 2) * s, s, s, 0, 0, z, z); const p = x.getImageData(0, 0, z, z).data, o = i * z * z * 4 + k; for (let j = 0; j < p.length; j += 4) D[o + j] = p[j]; await nap(); if (SEA.dead) { b.close(); return; } } b.close(); }
+async function scans(q) { const L = q ? FIRST.filter(n => n.startsWith('scan_')) : SEA.scan || []; if (L.length < 4 || Q.has('noscan')) return; const z = q ? 256 : 512, D = new Uint8Array(z * z * 32), c = document.createElement('canvas'); c.width = c.height = z; const x = c.getContext('2d', { willReadFrequently: true });
+  for (const [n, k] of [['scan_x', 0], ['scan_y', 1], ['scan_r', 2], ['scan_a', 3]]) { if (SEA.dead) return; const b = await createImageBitmap(new Blob([await (q ? load[n + 'q'] : get(n, 1, 9e6))], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), s = b.width / 4; if (SEA.dead) { b.close(); return; } for (let i = 0; i < 8; i++) { x.drawImage(b, i % 4 * s, (i >> 2) * s, s, s, 0, 0, z, z); const p = x.getImageData(0, 0, z, z).data, o = i * z * z * 4 + k, rowLen = z * 4; for (let r_ = 0; r_ < z; r_++) { const ro = r_ * rowLen; for (let j = 0; j < rowLen; j += 4) D[o + ro + j] = p[ro + j]; if ((r_ & 63) === 63) { const q_ = nap(); if (q_) await q_; if (SEA.dead) { b.close(); return; } } } const q_ = nap(true); if (q_) await q_; if (SEA.dead) { b.close(); return; } } b.close(); }
   if (SEA.dead) return;
+  const q2_ = nap(true); if (q2_) await q2_;
   const t = new THREE.DataArrayTexture(D, z, z, 8); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = LOW ? 4 : 8; t.needsUpdate = true; R.initTexture(t); const w_ = U.uScan.value; U.uScan.value = t; w_.dispose(); if (q) { U.uScanOn.value = 1; return; } SEA.scanned = true; if (U.uScanOn.value === 1) { if (live) wake(); return; }
   if (Q.has('test')) U.uScanOn.value = 1; else for (let i = 1; i <= 40; i++) { U.uScanOn.value = i / 40; if (live) wake(); await new Promise(r => setTimeout(r, 30)); } }
 function more() { return going = going || (async () => {
@@ -1054,20 +1189,21 @@ function more() { return going = going || (async () => {
     try {
       const b = load[n]; delete load[n];
       if (n === 'snd') await b;
-      else if (n === 'lawn') await initLawn(await b);
+      else if (n === 'lawn') { await initLawn(await b); await warmNew(); }
       else if (n === 'n_lawn') await addLawnNight(await b);
       else if (n === 'pvs') { if (!Q.has('nopvs')) await addPvs(await b); }
       else if (n.startsWith('n_')) await dusk(n.slice(2), await b);
-      else if (n === 'g_gull') await addGulls(TOWN.gull, await b);
-      else if (n === 'g_cat') await addCats(TOWN.cat, await b);
+      else if (n === 'g_gull') { await addGulls(TOWN.gull, await b); await warmNew(); }
+      else if (n === 'g_cat') { await addCats(TOWN.cat, await b); await warmNew(); }
       else if (n.startsWith('g_')) {
         const man = TOWN[n.slice(2)]; await unpack(await b, man);
-        if (man.moving) { addBase(man); trainShadow(); }
-        const L = man.chunks; for (let i = 0; i < L.length; i += 12) { addRegion({ chunks: L.slice(i, i + 12) }); await nap(); }
-        addRegion({ chunks: [], shadow: man.shadow }); NEAR.cx = 1e9; wideJob(); MIST.come(n);
+        if (man.moving) { await addBase(man); const q_ = nap(true); if (q_) await q_; trainShadow(); }
+        await addRegion({ chunks: man.chunks, shadow: man.shadow });
+        await warmNew();
+        NEAR.cx = 1e9; MIST.come(n);
       } else await tex(n);
       have.add(n);
-      if (!q.some(k => k.startsWith('g_') || k.startsWith('sky') || k.startsWith('n_'))) { if (boss && away && !SEA.whole) await warm(); SEA.whole = true; }
+      if (!q.some(k => k.startsWith('g_') || k.startsWith('sky') || k.startsWith('n_'))) { if (!SEA._wDone) { SEA._wDone = 1; wideJob(); } if (boss && away && !SEA.whole) await warm(); SEA.whole = true; }
     } catch (e) { console.warn(n, e); MIST.come(n); }
     inFlightN = Math.max(0, inFlightN - 1); inFlightBytes = Math.max(0, inFlightBytes - FILES[n][1]);
     pumpFeed();
@@ -1075,13 +1211,13 @@ function more() { return going = going || (async () => {
   if (SEA.dead) return;
   if (Q.has('test')) MIST.clear();
   if (SEA.then.every(n => have.has(n) || !(n.startsWith('n_') || n.startsWith('sky_')))) { TOD.ok = true; $('tod').style.display = ''; if (live) wake(); }
-  await scans().catch(e => console.warn('scan', e)); SEA.full = SEA.whole = true; if (!away) hub.fetch(hub.next(1), false);
+  await scans().catch(e => console.warn('scan', e)); await warmNew(); SEA.full = SEA.whole = true; if (!away) hub.fetch(hub.next(1), false);
 })(); }
 // ------------------------------------------------------------------ go
 await texFirstP; size(); aim(0); await nap(); if (R.compileAsync) { for (const m of [...stat, ...bush.flatMap(b => b.lods.flatMap(l => l.ms))]) m.me.visible = true; try { await R.compileAsync(scene, cam); } catch (e) {} } step(.97); await nap();
-if (!Q.has('fix')) { const px = new Uint8Array(4), t1 = performance.now(); let m = 1e9; for (let i = 0; i < 8 && performance.now() - t1 < 280; i++) { const t0 = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) m = Math.min(m, performance.now() - t0); await nap(); } if (m < 1e9 && m > 55) { scale = clamp(Math.sqrt(32 / m), .42, 1); alloc(); } } // clearly weak graphics start lighter instead of stuttering first
-Object.assign(SEA, { DASH, HOP, hop, wake, LAWN, MIST, TUN, HOLD, spots, sit, leave, TOD, hour, SHOW, launch, setTod(k) { TOD.k = TOD.to = k; tod(0); }, CATS, Cat, DUEL, me, cam, perched, birds, U, R, draw, size, alloc, world, aim, FT, zoneAt: zone, sim(dt) { U.uT.value += dt; tod(dt); train(dt); move(dt); aim(U.uT.value); world(dt, U.uT.value); }, poke, play, begin, scene, dscene, stat, bush, TR, NEAR, jobs, pump, nearJob, wideJob, train, more, ey, key, tally() { cull(cam, ey, 1); const o = {}; for (const it of stat) if (it.me.visible) o[it.m] = (o[it.m] || 0) + it.g.drawRange.count / 3; for (const b of bush) for (const l of b.lods) if (l.n) o[b.k] = (o[b.k] || 0) + l.n * l.tri; return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ' ' + Math.round(v / 1e3) + 'k').join('  '); }, setDet(v) { DET = v; }, things() { const N = {}, box = []; for (const [k, it] of PV) { const i = k.lastIndexOf(':'), a = k.slice(0, i); (N[a] = N[a] || []).push(it); } const names = Object.keys(N).sort().map(k => [k, N[k].length]); for (const [k] of names) for (const it of N[k]) { if (it.box) box.push(...it.box.min.toArray(), ...it.box.max.toArray()); else { const r = it.r * .8; box.push(it.p.x - r, it.p.y - r, it.p.z - r, it.p.x + r, it.p.y + r, it.p.z + r); } } return { names, box: box.map(v => +v.toFixed(2)) }; }, info: () => ({ W, H, scale, DET, ft, tri: triN, mesh: meshN, calls: R.info.render.calls, jobs: jobs.length, have: [...have], LOW, W0: cw }), film(c, t = 1) { freeze = c; if (t !== undefined) U.uT.value = t; }, setScale(s) { scale = s; alloc(); },
+if (!Q.has('fix')) { const px = new Uint8Array(4), t1 = performance.now(); let m = 1e9; for (let i = 0; i < 8 && performance.now() - t1 < 280; i++) { const t0 = performance.now(); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i) m = Math.min(m, performance.now() - t0); await nap(); } if (m < 1e9 && m > 32) { scale = clamp(Math.sqrt(18 / m), .74, 1); applyScale(); } } // clearly weak graphics start lighter instead of stuttering first
+Object.assign(SEA, { DASH, HOP, hop, wake, LAWN, MIST, TUN, HOLD, spots, sit, leave, TOD, hour, SHOW, launch, setTod(k) { TOD.k = TOD.to = k; tod(0); }, CATS, Cat, DUEL, me, cam, perched, birds, U, R, draw, size, alloc, applyScale, world, aim, FT, zoneAt: zone, sim(dt) { U.uT.value += dt; tod(dt); train(dt); move(dt); aim(U.uT.value); world(dt, U.uT.value); }, poke, play, begin, scene, dscene, stat, bush, TR, NEAR, jobs, pump, nearJob, wideJob, train, more, ey, key, tally() { cull(cam, ey, 1); const o = {}; for (const it of stat) if (it.me.visible) o[it.m] = (o[it.m] || 0) + it.g.drawRange.count / 3; for (const b of bush) for (const l of b.lods) if (l.n) o[b.k] = (o[b.k] || 0) + l.n * l.tri; return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => k + ' ' + Math.round(v / 1e3) + 'k').join('  '); }, setDet(v) { DET = v; }, things() { const N = {}, box = []; for (const [k, it] of PV) { const i = k.lastIndexOf(':'), a = k.slice(0, i); (N[a] = N[a] || []).push(it); } const names = Object.keys(N).sort().map(k => [k, N[k].length]); for (const [k] of names) for (const it of N[k]) { if (it.box) box.push(...it.box.min.toArray(), ...it.box.max.toArray()); else { const r = it.r * .8; box.push(it.p.x - r, it.p.y - r, it.p.z - r, it.p.x + r, it.p.y + r, it.p.z + r); } } return { names, box: box.map(v => +v.toFixed(2)) }; }, info: () => ({ W, H, scale, DET, ft, tri: triN, mesh: meshN, calls: R.info.render.calls, jobs: jobs.length, have: [...have], LOW, W0: cw }), film(c, t = 1) { freeze = c; if (t !== undefined) U.uT.value = t; }, setScale(s) { scale = clamp(s, .50, 1); applyScale(); },
   async gpu(n = 20) { const x = gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!x) return null; const L = []; SEA.pause = true; for (let i = 0; i < n; i++) { const q = gl.createQuery(); gl.beginQuery(x.TIME_ELAPSED_EXT, q); const t0 = performance.now(); draw(); const cpu = performance.now() - t0; gl.endQuery(x.TIME_ELAPSED_EXT); while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await new Promise(r => setTimeout(r, 2)); L.push([gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6, cpu]); } SEA.pause = false; L.sort((a, b) => a[0] - b[0]); return { gpu: +L[n >> 1][0].toFixed(2), cpu: +L.map(l => l[1]).sort((a, b) => a - b)[n >> 1].toFixed(2) }; },
   async shot(name, w, h) { const p = SEA.pause; SEA.pause = true; aim(U.uT.value); draw(); draw(); const px = new Uint8Array(cw * ch * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = new OffscreenCanvas(cw, ch), x = c.getContext('2d'); x.putImageData(new ImageData(new Uint8ClampedArray(px.buffer), cw, ch), 0, 0); const o = new OffscreenCanvas(w || cw, h || ch), y = o.getContext('2d'); y.imageSmoothingQuality = 'high'; y.translate(0, o.height); y.scale(1, -1); y.drawImage(c, 0, 0, o.width, o.height); const b = await o.convertToBlob({ type: 'image/jpeg', quality: .93 }); await fetch('/' + name, { method: 'POST', body: b }); SEA.pause = p; return [cw, ch, b.size]; } });
-await scans(1).catch(e => console.warn('scan', e)); last = performance.now(); R.info.reset(); requestAnimationFrame(tick); setTimeout(() => { step(1); cv.classList.add('on'); $('bg').classList.add('gone'); $('go').classList.add('ok'); SEA.ready = true; try { delete sessionStorage.again; delete sessionStorage.fresh; } catch (e) {} if (boss) { SEA.pause = true; more(); } else if (hashed) { history.replaceState(null, '', location.pathname + location.search); more(); let hop = null; try { const raw = sessionStorage.getItem('sea_hop'); if (raw) { sessionStorage.removeItem('sea_hop'); const o = JSON.parse(raw); if (o && !o.sled) hop = o; } } catch (e) {} const d = hashed.dir, y = d > 0 ? -Math.PI / 2 : Math.PI / 2; SEA.enter(hop ? { ...hop, dir: d, key: {} } : { dir: d, t: 2.4, x: HID[d > 0 ? 0 : 1], lx: 0, ly: 0, ph: 0, yaw: y, pitch: 0, ty: y, tp: 0, key: {}, muted, T: U.uT.value, tun: 0, scale, DET }); } else if (!touch && !Q.has('test')) more(); else if (touch && FILES.lawn && !have.has('lawn') && !Q.has('test')) get('lawn', 3.5).then(b => { have.add('lawn'); return initLawn(b); }).catch(() => {}); }, 50);
+await scans(1).catch(e => console.warn('scan', e)); last = performance.now(); R.info.reset(); requestAnimationFrame(tick); setTimeout(() => { step(1); cv.classList.add('on'); $('bg').classList.add('gone'); $('go').classList.add('ok'); SEA.ready = true; _liveMode = true; _sliceT = performance.now(); try { delete sessionStorage.again; delete sessionStorage.fresh; } catch (e) {} if (boss) { SEA.pause = true; more(); } else if (hashed) { history.replaceState(null, '', location.pathname + location.search); more(); let hop = null; try { const raw = sessionStorage.getItem('sea_hop'); if (raw) { sessionStorage.removeItem('sea_hop'); const o = JSON.parse(raw); if (o && !o.sled) hop = o; } } catch (e) {} const d = hashed.dir, y = d > 0 ? -Math.PI / 2 : Math.PI / 2; SEA.enter(hop ? { ...hop, dir: d, key: {} } : { dir: d, t: 2.4, x: HID[d > 0 ? 0 : 1], lx: 0, ly: 0, ph: 0, yaw: y, pitch: 0, ty: y, tp: 0, key: {}, muted, T: U.uT.value, tun: 0, scale, DET }); } else if (!touch && !Q.has('test')) more(); else if (touch && FILES.lawn && !have.has('lawn') && !Q.has('test')) get('lawn', 3.5).then(b => { have.add('lawn'); return initLawn(b); }).catch(() => {}); }, 50);
 })().catch(e => { console.error(e); try { if (!sessionStorage.again) { sessionStorage.again = 1; return location.reload(); } } catch (_) {} document.getElementById('oops').textContent = '没能打开，刷新再试一次'; document.getElementById('oops').style.display = 'grid'; document.getElementById('go').style.display = 'none'; });

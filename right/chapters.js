@@ -23998,7 +23998,7 @@ window.PLAY_nc = K => {
 // 长结局：莱特把手按进没干的墙，掉进画里。旁白一路想借一桶米白回去补墙，每到一处都借不到。
 // 十处地方在 open/ 里，各是各的画法；M 抽出铅笔地图，点哪里，眼前的画就按那一派的动法散开、重画成那里。
 window.PLAY_paint = K => {
-  const { T3, M, box, door, label, FX, me, run, tween, fade, say, busy, G, home, X } = K;
+  const { T3, M, box, door, label, FX, me, run, tween, fade, say, hush, busy, G, home, X } = K;
   const V3 = T3.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, sm = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   const BASE = 'open/', NINE = ['bauhaus', 'ink', 'wave', 'dots', 'cube', 'gold', 'lily', 'cut', 'pop'];
   // f 文件，g 全局名，p 起点 x z 朝向 俯仰，sky 字幕按它定深浅
@@ -24009,17 +24009,86 @@ window.PLAY_paint = K => {
   };
 
   // ------------------------------------------------------------- 搭地方：每次只占几毫秒，走着路也不顿
-  const Ws = {}, done = {}, js = {}; let t0 = 0, R = null, cancel = 0;
-  const nap = () => performance.now() - t0 < 6 ? 0 : new Promise(r => setTimeout(() => { t0 = performance.now(); r(); }, 4));
+  const Ws = {}, done = {}, js = {}, eager = {}; let t0 = 0, R = null, cancel = 0, bgCancel = 0, lastFrame = 0, lastDt = 0;
+  const mc = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null, mcQ = [];
+  if (mc) mc.port1.onmessage = () => { const f = mcQ.shift(); if (f) f(); };
+  const quickTick = fn => { if (mc) { mcQ.push(fn); mc.port2.postMessage(0); } else setTimeout(fn, 0); };
+  const yieldStep = bg => new Promise(r => {
+    const fin = () => { t0 = performance.now(); r(); };
+    if (!bg) { quickTick(fin); return; }
+    let left = 3;
+    const step = now => {
+      if (lastFrame) lastDt = now - lastFrame;
+      lastFrame = now;
+      if (--left > 0 || (lastDt > 12 && left > -6)) { requestAnimationFrame(step); return; }
+      fin();
+    };
+    requestAnimationFrame(step);
+  });
+  const isBgId = (id, bg) => bg && !eager[id];
+  const mkNap = (id, bg, myBg) => force => {
+    const isBg = isBgId(id, bg);
+    if (isBg && myBg !== undefined && myBg !== bgCancel) return Promise.reject(Error('left'));
+    const lim = isBg ? 1.2 : 10.0;
+    if (!force && performance.now() - t0 < lim) return 0;
+    return yieldStep(isBg);
+  };
+  const nap = mkNap('_mp', true);
   const script = f => js[f] || (js[f] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = BASE + f + '.js?' + (window.OV || ''); s.onload = ok; s.onerror = () => { delete js[f]; s.remove(); no(Error('no ' + f)); }; document.head.appendChild(s); }));
-  const make = id => Ws[id] || (Ws[id] = (async () => {
-    const q = PL[id], mine = cancel; await script(q.f); if (id === 'star') { await script('map'); await script('pass'); } t0 = performance.now(); let w;
-    if (id === 'star') { w = window.OPEN(T3, R); await w.load(BASE); await new Promise(r => setTimeout(r, 0)); await w.night(nap); } else w = await window[q.g](T3, R, nap);
-    if (mine !== cancel) { trash(w); throw Error('left'); }
-    w.id = id; const tm = R.toneMapping, c = new T3.PerspectiveCamera(62, G.cam.aspect, .2, 1600); c.rotation.order = 'YXZ'; c.position.set(q.p[0], (w.h ? w.h(q.p[0], q.p[1]) : 0) + 1.62, q.p[1]); c.updateMatrixWorld();
-    R.toneMapping = T3.NoToneMapping; let p = 0; try { p = R.compileAsync ? R.compileAsync(w.S, c) : 0; } catch (e) { } R.toneMapping = tm; await Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
-    return done[id] = w;
-  })().catch(e => { delete Ws[id]; if (e.message !== 'left') console.warn('paint', id, e.message); throw e; }));
+  const make = (id, bg = false) => {
+    if (!bg) eager[id] = 1;
+    return Ws[id] || (Ws[id] = (async () => {
+      if (R && R.debug) R.debug.checkShaderErrors = false;
+      const q = PL[id], mine = cancel, myBg = bgCancel, nfn = mkNap(id, bg, myBg);
+      const alive = () => mine === cancel && (!isBgId(id, bg) || myBg === bgCancel);
+      window.__paintOp = 'script:' + id;
+      await script(q.f); if (id === 'star') { await script('map'); await script('pass'); }
+      if (!alive()) throw Error('left');
+      t0 = performance.now(); let w;
+      window.__paintOp = 'build:' + id;
+      if (id === 'star') { w = window.OPEN(T3, R); await w.load(BASE); await yieldStep(false); await w.night(nfn); } else w = await window[q.g](T3, R, nfn);
+      if (!alive()) { trash(w); throw Error('left'); }
+      w.id = id; const tm = R.toneMapping, c = new T3.PerspectiveCamera(62, G.cam.aspect, .2, 1600); c.rotation.order = 'YXZ'; c.position.set(q.p[0], (w.h ? w.h(q.p[0], q.p[1]) : 0) + 1.62, q.p[1]); c.updateMatrixWorld();
+      const seenT = new Set(), seenM = new Set(), objs = [], matReps = [];
+      w.S.traverse(o => {
+        if ((o.isMesh || o.isPoints || o.isLine) && o.visible) {
+          objs.push(o);
+          let hasNewM = false;
+          for (const m of [].concat(o.material || [])) {
+            if (!m) continue;
+            const mk_ = m.isShaderMaterial ? ('S|' + (m.vertexShader || '') + '|' + (m.fragmentShader || '') + '|' + (o.isInstancedMesh ? 1 : 0)) : m.uuid;
+            if (!seenM.has(mk_)) { seenM.add(mk_); hasNewM = true; }
+            for (const k of ['map', 'alphaMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k] && m[k].isTexture) seenT.add(m[k]);
+            for (const k in m.uniforms || {}) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture) seenT.add(v); }
+          }
+          if (hasNewM) matReps.push(o);
+        }
+      });
+      if (R.initTexture) {
+        for (const tx of seenT) {
+          if (!alive()) { trash(w); throw Error('left'); }
+          const p0 = nfn(true); if (p0) await p0;
+          window.__paintOp = 'tex:' + id;
+          R.initTexture(tx);
+        }
+      }
+      try {
+        for (let i = 0; i < matReps.length; i++) {
+          if (!alive()) throw Error('left');
+          const p0 = nfn(true); if (p0) await p0;
+          window.__paintOp = 'cmp:' + id + ':' + i + '/' + matReps.length;
+          R.toneMapping = T3.NoToneMapping;
+          try { R.compile(matReps[i], c, w.S); } catch (e) { }
+          R.toneMapping = tm;
+        }
+        window.__paintOp = 'done:' + id;
+      } catch (e) {
+        trash(w);
+        throw e;
+      }
+      return done[id] = w;
+    })().catch(e => { delete Ws[id]; delete eager[id]; if (e.message !== 'left') console.warn('paint', id, e.message); throw e; }));
+  };
   const trash = w => { const seen = new Set(), kill = m => { if (!m || seen.has(m)) return; seen.add(m); for (const k in m.uniforms || {}) { const v = m.uniforms[k].value; if (v && v.isTexture) v.dispose(); } for (const k of ['map', 'alphaMap']) m[k] && m[k].dispose(); m.dispose(); }; w.S.traverse(o => { o.geometry && o.geometry.dispose(); o.shadow && o.shadow.map && o.shadow.map.dispose(); o.customDepthMaterial && kill(o.customDepthMaterial); for (const m of [].concat(o.material || [])) kill(m); }); w.dispose && w.dispose(); };
 
   // ------------------------------------------------------------- 换地方：k 从 0 到 1，旧画 tA，新画 tB
@@ -24059,11 +24128,11 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     const m = new T3.Mesh(new T3.PlaneGeometry(2, 2)); m.frustumCulled = false; Q.add(m);
     const mat = n => ms[n] || (ms[n] = new T3.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: HEAD + FXS[n] + 'void main(){gl_FragColor=vec4(k<=0.?texture2D(tA,u).rgb:go(),1.);}' }));
     const tex = o => { if (o && o.image.width === z.x && o.image.height === z.y) return o; o && o.dispose(); const t = new T3.FramebufferTexture(z.x, z.y); t.minFilter = t.magFilter = T3.LinearFilter; return t; };
-    P.warm = () => { for (const n in FXS) { m.material = mat(n); R.compileAsync ? R.compileAsync(Q, C).catch(() => 0) : R.compile(Q, C); } };
+    P.warm = () => { if (R && R.debug) R.debug.checkShaderErrors = false; const keys = Object.keys(FXS); let i = 0; const step = () => { if (i >= keys.length || P.dead) return; m.material = mat(keys[i++]); try { R.compile(m, C, Q); } catch (e) {} setTimeout(step, 50); }; setTimeout(step, 80); };
     P.after = () => { R.getDrawingBufferSize(z); if (P.shot) { P.tA = tex(P.tA); R.copyFramebufferToTexture(P.tA); P.shot = 0; P.have = 1; } if (P.mode) { P.tB = tex(P.tB); R.copyFramebufferToTexture(P.tB); U.tA.value = P.tA; U.tB.value = P.tB; U.k.value = P.k; U.as.value = z.x / z.y; U.res.value.copy(z); m.material = mat(P.mode); R.render(Q, C); } };
     P.U = U; P.grab = s => { R.getDrawingBufferSize(z); U.res.value.copy(z); P[s] = tex(P[s]); R.copyFramebufferToTexture(P[s]); return P[s]; };
     P.still = () => { U.tA.value = P.tA; U.k.value = 0; m.material = mat(P.mode || 'star'); R.render(Q, C); };
-    P.dispose = () => { for (const n in ms) ms[n].dispose(); P.tA && P.tA.dispose(); P.tB && P.tB.dispose(); m.geometry.dispose(); };
+    P.dispose = () => { P.dead = 1; for (const n in ms) ms[n].dispose(); P.tA && P.tA.dispose(); P.tB && P.tB.dispose(); m.geometry.dispose(); };
     return P;
   };
 
@@ -24092,7 +24161,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
 
   function* stage(P, cam) {
     G.stage = 'paint'; G.route = 'paint'; G.quiet = false; G.hold0 = 0; const W = X.W; X.H = { solid: false, walls: [], Ln: 0 };
-    let cur = null, id = '', sec = 0, tickA = null, prev = [0, 0], visits = 0, tell = null, moved = 0, walked = 0, live = null, MP = null, mscene = null, mcam = null, clock = 0, lastSaid = 0, going = false, gating = false, gate = null, gateN = 0; const re = !!G.painting, seen = G.paintSeen || (G.paintSeen = {}), spoke = {}, near0 = cam.near, far0 = cam.far, fov0 = cam.fov;
+    let cur = null, id = '', sec = 0, stillHere = 0, tickA = null, prev = [0, 0], visits = 0, tell = null, moved = 0, walked = 0, live = null, MP = null, mscene = null, mcam = null, clock = 0, lastSaid = 0, going = false, gating = false, gate = null, gateN = 0; const re = !!G.painting, seen = G.paintSeen || (G.paintSeen = {}), spoke = {}, near0 = cam.near, far0 = cam.far, fov0 = cam.fov;
     cam.near = .2; cam.far = 1600; cam.fov = 62; cam.updateProjectionMatrix(); X.hum(0);
     // —— 口子：下一处就开在这一处里，自己走进去。dc 是站在那边的眼睛，跟这边的人一步不差
     const GP = window.PASS(T3), dc = new T3.PerspectiveCamera(62, cam.aspect, .2, 1600); dc.rotation.order = 'YXZ'; GP.warm(R, cam);
@@ -24153,9 +24222,17 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     // 迈过去：人还在走，脚底下已经是那边了
     const cross = () => {
       const g = gate, a = g.phi - g.yaw, s = Math.sin(a), k = Math.cos(a), f = FREE[g.n]; cam.updateMatrixWorld(); see(cam); let x = dc.position.x, z = dc.position.z; for (let i = 0; i < 20 && !f(x, z, g.w); i++) { x += (g.D.x - x) * .2; z += (g.D.z - z) * .2; } if (!f(x, z, g.w)) { x = g.D.x; z = g.D.z; }
-      const vx = me.v.x * k + me.v.z * s, vz = -me.v.x * s + me.v.z * k, yaw = me.yaw + a, pt = me.pitch, dn = g.down; gateN++; shut(); land(g.n, g.w, [x, z, yaw, pt]); me.v.set(vx, 0, vz); const t = Math.atan2(Math.sin(g.phi - yaw), Math.cos(g.phi - yaw)); if (Math.abs(t) > .5) me.look = { yaw: yaw + t, pitch: PL[g.n].p[3], t: 1.2 }; if (dn) me.on = true; visits++; const first = !seen[g.n]; seen[g.n] = 1; run(talk(first)); ahead();
+      const vx = me.v.x * k + me.v.z * s, vz = -me.v.x * s + me.v.z * k, yaw = me.yaw + a, pt = me.pitch, dn = g.down; gateN++; shut(); want.length = 0; hush && hush(); land(g.n, g.w, [x, z, yaw, pt]); me.v.set(vx, 0, vz); const t = Math.atan2(Math.sin(g.phi - yaw), Math.cos(g.phi - yaw)); if (Math.abs(t) > .5) me.look = { yaw: yaw + t, pitch: PL[g.n].p[3], t: 1.2 }; if (dn) me.on = true; visits++; const first = !seen[g.n]; seen[g.n] = 1; run(talk(first)); ahead();
     };
+    const gl_ = R.getContext(), fences = [];
+    const gpuPace = () => {
+      if (!gl_ || !gl_.fenceSync) return;
+      while (fences.length && gl_.getSyncParameter(fences[0], gl_.SYNC_STATUS) === gl_.SIGNALED) { gl_.deleteSync(fences.shift()); }
+      if (fences.length >= 2) { gl_.finish(); while (fences.length) gl_.deleteSync(fences.shift()); }
+    };
+    const gpuMark = () => { if (gl_ && gl_.fenceSync) { fences.push(gl_.fenceSync(gl_.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl_.flush(); } };
     const post = (r, S, c) => {
+      if (!P.shot && !P.mode && !gate) gpuPace();
       const tm = r.toneMapping; if (live) live();
       const draw = (w, c) => { if (w.render) w.render(c); else r.render(w.S, c); }; r.toneMapping = T3.NoToneMapping;
       if (gate) see(c);
@@ -24163,12 +24240,13 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       else if (gate) { draw(gate.w, dc); GP.U.tB.value = P.grab('tB'); draw(cur, c); GP.U.res.value.copy(P.U.res.value); if (GP.need) { GP.need = false; GP.U.tA.value = P.grab('tA'); GP.U.VP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); } const a = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(GP.S, c); r.autoClear = a; P.after(); }
       else { if (cur) draw(cur, c); else { r.toneMapping = tm; r.render(S, c); } r.toneMapping = T3.NoToneMapping; P.after(); }
       if (MP && MP.mesh.visible) { const a = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(mscene, mcam); r.autoClear = a; } r.toneMapping = tm;
+      gpuMark();
     };
     G.post = post;
     const blockers = p => { if (!cur) return null; if (id === 'cube') { const d = Math.hypot(p.x, p.z); if (d === 0) { p.x = prev[0]; p.z = prev[1]; } else if (d <= 2.2 || d >= 5.1) { const r = clamp(d, 2.21, 5.09); p.x *= r / d; p.z *= r / d; } prev[0] = p.x; prev[1] = p.z; return null; } const f = FREE[id]; let hit = null; if (!f(p.x, p.z, cur)) { hit = 'W'; const a = f(p.x, prev[1], cur), b = f(prev[0], p.z, cur); if (a) p.z = prev[1]; else if (b) p.x = prev[0]; else { const c = cur.path ? cur.path(p.z) : null, e = c === null ? 0 : [.03, .07, .14, .25].find(e => f(prev[0] + Math.sign(c - prev[0]) * e, p.z, cur)), q = e ? prev[0] + Math.sign(c - prev[0]) * e : 0; if (e) { p.x = q; hit = null; } else { p.x = prev[0]; p.z = prev[1]; } } if (a || b) hit = null; } prev[0] = p.x; prev[1] = p.z; return hit; };
     const sit = (x, z, yaw, pitch) => { me.p.set(x, cur && cur.h ? cur.h(x, z) : 0, z); me.v.set(0, 0, 0); me.yaw = yaw; me.pitch = pitch; me.look = null; prev = [x, z]; cam.position.set(x, me.p.y + me.eye, z); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld(); };
     G.tick = dt => {
-      clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; if (busy()) lastSaid = clock;
+      clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; stillHere = v < .08 ? stillHere + dt : 0; if (busy()) lastSaid = clock;
       if (cur) { cam.updateMatrixWorld(); cur.tick(dt, cam); if (tickA) tickA(dt, v); if (gate) step(dt, v); else trick(dt, v); }
       if (MP) { mcam.position.copy(cam.position); mcam.rotation.copy(cam.rotation); mcam.fov = cam.fov; mcam.aspect = cam.aspect; mcam.updateProjectionMatrix(); const q = done.star; if (id !== 'star' && MP.on) { } MP.tick(dt, clock); }
     };
@@ -24214,17 +24292,18 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       pop: () => { let a = 0; X.hum(.012); return (dt, v) => { a += v * dt; if (a > 1.5) { a = 0; K.tone(1180, .05, .035, 'square'); } }; },
     };
     // —— 去
-    const land = (n, w, at) => { cur = w; id = n; gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = 0; me.jv = 4.2; ts = {}; tp = 0; };
+    const land = (n, w, at) => { cur = w; id = n; gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = stillHere = 0; me.jv = 4.2; ts = {}; tp = 0; };
     const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, lily: 480, cut: 3600, pop: 1500, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
     function* go(n) {
-      if (going) return; going = true; gateN++; gating = false; let w = null; if (n !== 'hall') { trim(n); make(n).catch(() => 0); const lim = G.T + 20; yield () => done[n] || G.T > lim; w = done[n]; if (!w) { going = false; return; } }
+      if (going) return; going = true; gateN++; gating = false; want.length = 0; hush && hush(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { trim(n); make(n).catch(() => 0); const lim = G.T + 35; yield () => done[n] || G.T > lim; w = done[n]; if (!w) { going = false; return; } }
       going = false; map(false); going = true; me.on = false; yield () => !MP || MP.k <= 0; P.have = 0; P.shot = 1; yield () => P.have; if (gate) shut(); P.k = 0; P.mode = n;
       if (n === 'hall') { run(back()); return; }
-      land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
+      want.length = 0; hush && hush(); land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
     }
     // 走着路的时候，只悄悄搭好下一处，旧处清掉省内存
-    const PREF = ['bauhaus', 'wave', 'cut', 'gold', 'pop', 'cube', 'ink', 'lily', 'dots'];
-    const dropW = k => { if (!done[k] || k === 'star' || k === id || (gate && gate.n === k) || (MP && MP.aim === k)) return; trash(done[k]); delete done[k]; delete Ws[k]; };
+    const PREF = ['pop', 'gold', 'ink', 'dots', 'bauhaus', 'wave', 'cut', 'cube', 'lily'];
+    const SLICED = new Set(['pop', 'gold', 'ink', 'dots']);
+    const dropW = k => { if (!done[k] || k === 'star' || k === id || (gate && gate.n === k) || (MP && MP.aim === k)) return; trash(done[k]); delete done[k]; delete Ws[k]; delete eager[k]; };
     const trim = keep => { for (const k of Object.keys(done)) if (k !== keep) dropW(k); };
     let busyB = false, wantAhead = false;
     const ahead = async () => {
@@ -24238,8 +24317,15 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
           const target = aim || (have ? null : PREF.find(q => B.includes(q)) || B[0]);
           if (target && !Ws[target]) {
             trim(target);
-            await new Promise(r => setTimeout(r, 350));
-            if (mine === cancel && target !== id) await make(target).catch(() => 0);
+            if (!aim) {
+              await new Promise(r => setTimeout(r, 1100));
+              while (mine === cancel && target !== id && !(MP && MP.aim === target)) {
+                if (SLICED.has(target)) { if (sec > 1.2) break; }
+                else { if (sec > 12 && stillHere > 2.5) break; }
+                await new Promise(r => setTimeout(r, 350));
+              }
+            }
+            if (mine === cancel && target !== id) await make(target, true).catch(() => 0);
           }
           if (mine === cancel) trim(aim || B.find(q => done[q]) || target);
         } while (wantAhead && mine === cancel);
@@ -24266,7 +24352,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       if (re) { fr.visible = true; fr.position.set(wx, py, pz); hole.material.uniforms.f.value = 1; } run(function* () { if (all) { G.paintAll = 1; yield* say('wp54', .5); yield* say('wp49', .6); } else yield* say('wp53', .5); }()); yield* swap('hall'); me.on = true; going = false; yield () => !busy(); yield .4; yield () => !busy(); if (!re) { 
       run(say('wp51', .8)); yield 2.6; fr.visible = true; yield tween(1.7, k => { fr.position.set(lerp(wx + 2.0, wx, k), lerp(py - .7, py, k) + Math.sin(k * Math.PI) * .12, pz); fr.rotation.x = (1 - k) * .3; }); FX.bump(); hole.material.uniforms.f.value = 1; tween(1.4, k => { fr.rotation.x = Math.sin(k * 14) * .018 * (1 - k); }, x => x); for (let i = 0; i < 2; i++) { yield .42; X.noise(900, .06, .22, 'bandpass'); }
       yield () => !busy(); yield 1.6; } else yield 1.6; G.seen.paint = 1; me.on = false; yield fade(1, 1.8); run0 = false; live = null;
-      if (G.painting && G.painting !== rt) G.painting.dispose(); G.painting = rt; cam.near = near0; cam.far = far0; cam.fov = fov0; cam.updateProjectionMatrix(); G.post = null; G.tick = null; G.onM = G.pick = G.grab = null; X.hum(0); P.dispose(); GP.stop(); cancel++; for (const n in done) { trash(done[n]); delete done[n]; } for (const n in Ws) delete Ws[n]; MP.mesh.geometry.dispose(); MP.mesh.material.uniforms.t.value.dispose(); MP.mesh.material.dispose(); MP = null; delete G.paintAt;
+      if (G.painting && G.painting !== rt) G.painting.dispose(); G.painting = rt; while (fences.length) gl_.deleteSync(fences.shift()); cam.near = near0; cam.far = far0; cam.fov = fov0; cam.updateProjectionMatrix(); G.post = null; G.tick = null; G.onM = G.pick = G.grab = null; X.hum(0); P.dispose(); GP.stop(); cancel++; for (const n in done) { trash(done[n]); delete done[n]; } for (const n in Ws) delete Ws[n]; MP.mesh.geometry.dispose(); MP.mesh.material.uniforms.t.value.dispose(); MP.mesh.material.dispose(); MP = null; delete G.paintAt;
       yield* home(0);
     }
   }
@@ -33335,71 +33421,7 @@ window.PLAY_sulk = K => {
   return { watch };
 };
 
-/*
-================================================================================
-一、需要别处文件配合的最小改动（不改动本文件也能安全降级运行，但加上体验完整）
-================================================================================
-1. D:\User-Temp\claude\s\644723469686\scratchpad\right\game.js
-   - 第 66 行 `rated(n, a)` 中，在 `if (G.loop >= 1 && !G.once.sixteen)` 之前加入一行：
-     `if (G.L && G.L.sulkRoomHold) yield () => !G.L.sulkRoomHold;`
-   - 原因：原版 `rated()` 播完 s4/s5 和 y1 后立刻淡出离开五星房，留给玩家看第 6 颗星、点暗它或摇头说“不”的时间偏短；加上这一行后，只要第 6 颗星滑出，房内会多等几秒（并由本文件超时自动放行，不会卡死）。
 
-2. D:\User-Temp\claude\s\644723469686\scratchpad\right\chapters.js
-   - 第 11 行第 40 章中：`yield K.wait(16, () => sat || Math.hypot(me.p.x, me.p.z + 5.2) < .75);`
-     改为：`yield K.wait(16, () => sat || Math.hypot(me.p.x, me.p.z + 5.2) < .75 || (G.L && G.L.sulkCh40No));`
-   - 第 12 行改为：`if (G.L && G.L.sulkCh40No) return; if (!sat && ...)`
-   - 原因：玩家在 40 章站椅背后触发“不 #3”并推开提前出现的出口门离开时，防止 `chapters.js` 在 16 秒后插播 `ch40c` 并强行切回走廊。
-
-================================================================================
-二、每件怎么触发（操作步骤，手机与电脑通用）
-================================================================================
-1. 小事 2 · 给自己多点一颗星（五星房 room）
-   - 触发：进五星房给 4 星或 5 星（G.mood 处于高兴或刚给 5 星且未赌气吃醋），保持朝向星墙看得见右侧，右侧墙面叮一声滑出第 6 颗小金星与“6”字纸条，半秒后说 tm3。
-   - 逮到：回头盯住第 6 颗星满 1 秒，或直接点/拍一下它，它会缩回墙里一半露出暗灰底，说 tm4（fav -10，记 caught_act）。
-
-2. 不 #2 · 不收偷加的第 6 颗星（五星房 room）
-   - 触发：第 6 颗星滑出后（他会说 no3 求你留着），盯着它左右摇头晃视角两次（手机右半屏左右划两次视角），或者在它缩半截后再点它一次。
-   - 结果：第 6 颗星变暗灰并砸落地面，说 no4（fav -30、hold +20 随后走开降回 -20，记 cut_star 与 said_no），同时房间右后角墙面退开两米多缺口（K.tile 铺底），走出去即可离开五星房。
-
-3. 小事 3 · 把椅子转过去对着墙（40 章 ch40）
-   - 触发：从后门进前面章节走廊进入第 40 章（非推椅子玩法），听完开场白 `ch40a` 后，在椅前远处磨蹭 6 秒不坐（若带着 39 章旧账或吃醋/赌气情绪只需 1.5 秒），保持看得见椅子，椅子咯吱转 180° 面朝后墙并留下地板弧形刮痕，半秒后说 tm5。
-   - 逮到：椅子刚转的 1.5 秒内准星盯住它，它会心虚转回 90° 斜对着你，半秒后说 tm6（fav -10，记 caught_act）。
-
-4. 不 #3 · 站椅背后/背对不坐（40 章 ch40）
-   - 触发：第 40 章听完 `ch40a` 后走近椅子但保持距离 >= 0.78m（不触发自动坐下），他会低声说 no5；绕到椅背后面（z < -5.78）或转身面朝入口门站满 6 秒。
-   - 结果：椅子面墙，出口红门直接在入口处冒出并敞开，说 no6（fav -28、hold 先 +20 后 -20，记 skipped_chair 与 said_no），走进出口门直接回主走廊。
-
-5. 小事 7 · 把“前面的章节”后门锁窄并贴“装修中”（主走廊 hall 后墙 H.back）
-   - 触发：从海边小镇回来（含猫船长进度），或在主走廊回头看“前面的章节”后门两次（每次朝后门转视角），在你看得到后门时，门缝收窄到 0.08 弧度、牌匾微塌并斜贴“装修中 / CLOSED”白纸条，半秒后说 tm13。
-   - 逮到：走近后门（z > 2.35）、撞一下门或点中纸条/后门，门扇弹开，纸条飘落地板，半秒后说 tm14（fav -10，记 caught_act）；以后进 pages 时纸条还歪贴在 41 章门框边。
-
-6. 小事 8 · 偷把“4”木牌翻成空白面扣过去（39 章 ch39）
-   - 触发：进 39 章听完介绍（或操作加减号、带 39 章/吃醋赌气情绪），视线转到死对头拿木牌那侧看得见木牌时，木牌咔哒翻面成空白带歪斜黑横线，半秒后说 tm15。
-   - 逮到：直接点中空白木牌，或死盯它满 1.2 秒，木牌弹回正面“4”，半秒后说 tm16（fav -10，记 caught_act）；以后进打星星墙时那块灰砖“4”会留着这条歪横线。
-
-7. 小事 10 · 给“待写”牌匾偷贴红色“好”字条（前面章节走廊 pages）
-   - 触发：进前面章节走廊听完开场后，处于高兴（或无 mood 时默认）状态，走到任意未碰过的“待写”牌匾前正对停住看满 2 秒，右下角弹出红底“好 / TOP”方块、旁牌翘起半颗歪金星，半秒后说 tm19。
-   - 逮到：点中那块红方块，它掉地弹两下滚进墙角，半秒后说 tm20（fav -10，记 caught_act）。
-
-8. 不 #5 · 当面掀翻“待写”牌匾（前面章节走廊 pages）
-   - 触发：停在“待写”牌匾前 1 秒他会求饶说 no9；接着连点或连撞该牌匾三次（借用 loose.js 的破损机制）将其掀翻露出后方白纸。
-   - 结果：周围牌匾全跟着歪斜、走廊照明略暗，等 e12 说完不打断后说 no10（fav -32、hold +20，记 said_no），白纸通道敞开。
-
-9. 小事 12 · 把十六门圆厅里偏爱的那扇门刷成金框（16 门圆厅 sixteen）
-   - 触发：在 16 门圆厅等 `q5` 说完后绕厅看未推开的门，在未赌气时，视野正中附近一扇未开的门框刷成金色并垂下小金条，半秒后说 tm23。
-   - 逮到：走近（< 2.1m）、推开或点中金条，或者背对着这扇金门站满 1 秒，金框褪回白漆并掉落几颗金屑，半秒后说 tm24（fav -10，记 caught_act）；以后回主走廊红门把手会留着一点金漆。
-
-================================================================================
-三、我自己没把握的地方
-================================================================================
-1. 未修改 game.js / chapters.js 时的时间窗紧绷问题：
-   - 五星房 `rated()` 在原版 game.js 中播完 s4/s5 和 y1 后立刻淡出，如果不加文末第 1 条那 1 行配合，玩家可能来不及摇头两次拒绝第 6 颗星（不 #2）就被送去下一轮；
-   - 第 40 章 `chapters.js` 在 `ch40a` 后有 16 秒自动切回的 `K.wait(16)`，玩家若拖到第 11 秒才开始绕去椅背站满 6 秒，会在第 16 秒和 `ch40c` 撞车。
-2. 39 章木牌（小事 8）点击射线与 `him` 整体碰撞的先后关系：
-   - `chapters.js` 把整组 `him` 注册了半径 7 的 `K.hit`，本文件把翻面空白牌前移了 0.025m 单独注册 `hit`，在绝大多数角度下能先被准星命中；但若从极斜侧面点击，仍可能偶发先命中 `him` 的大衣身体而非空白牌面（此时可通过盯视 1.2 秒兜底触发）。
-3. `G.mood` 接口名与 `mood.js` 的跨文件契约假设：
-   - 本文件严格按 `temper.txt` 中文情绪名调用 `G.mood.is('高兴'|'吃醋'|'赌气'|'怕你走')` 以及 `G.mood.add('fav'|'hold', n)`、`G.mood.note('cut_star'|'caught_act'|'said_no'|'skipped_chair')`。若平行开发的 `mood.js` 内部改用了英文情绪键名（如 `'happy'` 而非 `'高兴'`），`is()` 会返回 `false` 从而使依赖情绪的几件小事不触发（已确保即使如此也不会报错）。
-*/
 
 // 六个玩法的统一触发入口 —— 监听玩家自己的怪操作，满足条件后启动对应玩法
 // 接口：window.PLAY_trig = K => ({ watch: dt => {...} })（每帧调用一次）

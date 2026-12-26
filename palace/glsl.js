@@ -61,15 +61,10 @@ uniform sampler2DShadow uS0, uS1, uST; uniform sampler2D uG; uniform mat4 uM0, u
 const vec2 K[10] = vec2[10](vec2(0.224,0.000),vec2(-0.286,0.262),vec2(0.044,-0.498),vec2(0.360,0.469),vec2(-0.661,-0.117),vec2(0.626,-0.398),vec2(-0.209,0.779),vec2(-0.399,-0.769),vec2(0.866,0.316),vec2(-0.901,0.372));
 float sun(vec3 P, vec3 N, float soft) {
   float gz_ = 1. - abs(dot(N, SUN)); vec3 q = (uM0 * vec4(P + N * (.014 + .024 * gz_ * gz_), 1.)).xyz; vec2 e = abs(q.xy - .5); float s = 0., n = 0., w = 1. - sm(max(e.x, e.y), .455, .495);
-  #ifdef LOWQ
   #define TAPS 6
-  #else
-  #define TAPS 10
-  #endif
   if (w > 0.) { for (int i = 0; i < TAPS; i++) n += texture(uS0, vec3(q.xy + K[i] * uPx0 * soft, q.z)); n /= float(TAPS); }
-  if (w < 1.) { q = (uM1 * vec4(P + N * (.07 + .06 * gz_), 1.)).xyz; if (all(greaterThan(q.xy, vec2(.001))) && all(lessThan(q.xy, vec2(.999)))) { for (int i = 0; i < 5; i++) s += texture(uS1, vec3(q.xy + K[i] * uPx1, q.z)); s *= .2; } else s = 1.; }
-  s = mix(s, n, w); if (s <= 0.) return 0.;
-  q = (uMT * vec4(P + N * .014, 1.)).xyz; if (all(greaterThan(q.xy, vec2(.002))) && all(lessThan(q.xy, vec2(.998))) && q.z > 0.) { float t = 0.; for (int i = 0; i < TAPS; i++) t += texture(uST, vec3(q.xy + K[i] * uPxT * soft, q.z)); s *= t / float(TAPS); }
+  if (w < 1.) { q = (uM1 * vec4(P + N * (.07 + .06 * gz_), 1.)).xyz; if (all(greaterThan(q.xy, vec2(.001))) && all(lessThan(q.xy, vec2(.999)))) { for (int i = 0; i < 4; i++) s += texture(uS1, vec3(q.xy + K[i] * uPx1, q.z)); s *= .25; } else s = 1.; }
+  s = mix(s, n, w);
   return s;
 }
 float ENVK = 1., OPEN = 1.;
@@ -157,7 +152,7 @@ SEA.glsl.frag = `
 flat in float vSz;
 #endif
 in vec3 vP, vN, vL; in vec2 vU; in float vV, vS, vO; layout(location = 0) out vec4 O;
-uniform sampler2D uMap, uMap2, uRefl; uniform mat4 uReflP; uniform vec3 uCol, uC1, uC2, uC2T, uTint; uniform vec4 uP, uQ; uniform vec2 uRes; uniform float uReflOn, uEm;
+uniform sampler2D uMap, uMap2, uRefl; uniform mat4 uReflP; uniform vec3 uCol, uC1, uC2, uC2T, uTint; uniform vec4 uP, uQ; uniform vec2 uRes; uniform float uReflOn, uEm, uHallOn;
 #ifdef PAL
 flat in vec4 vA1, vA2, vA3; flat in vec3 vGr;
 // the feel of a surface close up, as a height; q in metres, a the long way of the piece, k: 2 wood 3 plaster 4 paint 5 metal 6 cloth
@@ -215,15 +210,19 @@ void main() {
   #ifdef TWO
   if (dot(N, V) < 0.) N = -N;
   #endif
-  vec3 Ng = N, glit = vec3(0.); bool snow_ = false;
+  vec3 Ng = N, glit = vec3(0.); bool snow_ = false; bool inHall = P.x > 29.35 && P.x < 88.65 && P.y > 164.45 && P.y < 190.75 && P.z > 6.8 && P.z < 18.2;
+  #ifndef ROOF
+  if (uHallOn > .5 && ((P.x > 29.35 && P.x < 88.65 && P.y > 164.45 && P.y < 190.75 && P.z > 7.36 && P.z < 14.95) || (P.x > 54.6 && P.x < 63.4 && P.y > 171.7 && P.y < 179.3 && P.z >= 14.95 && P.z < 18.10))) discard;
+  #endif
   #ifdef TEXD
     vec2 dx = dFdx(vU), dy = dFdy(vU); c = texture(uMap, vU).rgb;
-    float h0 = lum(c), h1 = lum(texture(uMap, vU + dx).rgb), h2 = lum(texture(uMap, vU + dy).rgb);
-    if (uP.w > 0. && uQ.w < .5) { vec2 u2 = vU * 3.7 + .31; float mn = lum(textureLod(uMap, u2, 8.).rgb) + .02, w = 1. - sm(dist, 3.5, 9.), a0 = lum(texture(uMap, u2).rgb), a1 = lum(texture(uMap, u2 + dx * 3.7).rgb), a2 = lum(texture(uMap, u2 + dy * 3.7).rgb); c *= mix(1., clamp(a0 / mn, .45, 1.7), .42 * w); w *= .30; h0 += a0 * w; h1 += a1 * w; h2 += a2 * w; } // the same skin again, finer, for close looks
+    bool bm_ = dist < 42. && uP.w > 0.;
+    float h0 = lum(c), h1 = bm_ ? lum(texture(uMap, vU + dx).rgb) : h0, h2 = bm_ ? lum(texture(uMap, vU + dy).rgb) : h0;
+    if (dist < 9.5 && uP.w > 0. && uQ.w < .5) { vec2 u2 = vU * 3.7 + .31; float mn = lum(textureLod(uMap, u2, 8.).rgb) + .02, w = 1. - sm(dist, 3.5, 9.), a0 = lum(texture(uMap, u2).rgb), a1 = lum(texture(uMap, u2 + dx * 3.7).rgb), a2 = lum(texture(uMap, u2 + dy * 3.7).rgb); c *= mix(1., clamp(a0 / mn, .45, 1.7), .42 * w); w *= .30; h0 += a0 * w; h1 += a1 * w; h2 += a2 * w; } // the same skin again, finer, for close looks
     c = hsv(c, uQ.y, uQ.x * (1. - uQ.z * .5 + uQ.z * vV)) * uTint;
-    N = bumpy(N, P, h0, h1, h2, uP.w * exp(-dist / 26.), ff);
+    if (bm_) N = bumpy(N, P, h0, h1, h2, uP.w * exp(-dist / 26.), ff);
     #ifdef SK
-    if (uScanOn > 0. && dist < 60. && P.x > -95.) skin(SK, vU * 2., dx * 2., dy * 2., vV, uScanOn * (1. - sm(dist, 35., 60.)), P, Ng, N, c, rough);
+    if (uScanOn > 0. && dist < 38. && P.x > -95.) skin(SK, vU * 2., dx * 2., dy * 2., vV, uScanOn * (1. - sm(dist, 20., 38.)), P, Ng, N, c, rough);
     #endif
   #endif
   #ifdef PLAIN
@@ -236,8 +235,8 @@ void main() {
     #else
     vec3 Pn = P;
     #endif
-    if (vA2.w > 0. && dist < 70.) v += (fbm(Pn * vA3.x, 4, .5) - .5) * vA2.w * 1.3 * (1. - sm(dist, 45., 70.)); c = vA1.rgb * max(v, 0.); if (abs(vA3.w - 1.) < .5 && Ng.z > .35) c = mix(c, turf(P, dist), sm(Ng.z, .35, .6));
-    { vec3 ddx = dFdx(P), ddy = dFdy(P), qx = dFdx(Pn), qy = dFdy(Pn); int kd = abs(vA3.z - 1.) < .5 ? 0 : int(vA3.w + .5); if (uScanOn > 0. && dist < 60. && (kd > 1 || abs(vA3.z - 1.) < .5)) { int kk = kd == 2 ? 0 : kd == 3 ? (vA1.b > vA1.r * 1.25 ? 7 : lum(vA1.rgb) < .16 ? 5 : 1) : kd == 5 ? 3 : kd == 6 ? 4 : kd == 0 ? 4 : 2; vec2 m_; mat2 d_; lay(Pn, vGr, Ng, m_, d_, qx, qy); float w_ = uScanOn * (1. - sm(dist, 35., 60.));
+    if (vA2.w > 0. && dist < 52.) v += (fbm(Pn * vA3.x, 4, .5) - .5) * vA2.w * 1.3 * (1. - sm(dist, 32., 52.)); c = vA1.rgb * max(v, 0.); if (abs(vA3.w - 1.) < .5 && Ng.z > .35) c = mix(c, turf(P, dist), sm(Ng.z, .35, .6));
+    { vec3 ddx = dFdx(P), ddy = dFdy(P), qx = dFdx(Pn), qy = dFdy(Pn); int kd = abs(vA3.z - 1.) < .5 ? 0 : int(vA3.w + .5); if (uScanOn > 0. && dist < 38. && (kd > 1 || abs(vA3.z - 1.) < .5)) { int kk = kd == 2 ? 0 : kd == 3 ? (vA1.b > vA1.r * 1.25 ? 7 : lum(vA1.rgb) < .16 ? 5 : 1) : kd == 5 ? 3 : kd == 6 ? 4 : kd == 0 ? 4 : 2; vec2 m_; mat2 d_; lay(Pn, vGr, Ng, m_, d_, qx, qy); float w_ = uScanOn * (1. - sm(dist, 20., 38.));
       if (kd > 1) skin(kk, m_, d_[0], d_[1], vV, w_, P, Ng, N, c, rough); else { vec4 s_ = scan(4, m_, d_[0], d_[1], 1.6), t_ = scan(1, m_ + vV * 9., d_[0], d_[1], .8); pap_ = mix(1., (.55 + .9 * t_.a) * (.75 + .5 * s_.a), w_); } }
     else if (kd > 1 && dist < 13. && dot(vGr, vGr) > 0.) { // close enough to touch
       float w = 1. - sm(dist, 5., 13.), fw = max(length(qx), length(qy)), h0 = feel(Pn, vGr, Ng, kd, fw), hx = feel(Pn + qx, vGr, Ng, kd, fw), hy = feel(Pn + qy, vGr, Ng, kd, fw), dp = kd == 2 ? .0016 : kd == 3 ? .0022 : kd == 4 ? .0007 : kd == 5 ? .0009 : .0005;
@@ -255,8 +254,9 @@ void main() {
     snow_ = vA1.r > .80 && vA1.a > .88 && vA3.z < .5;
   #endif
   #ifdef SNOWG
-    snow_ = true; c = vec3(.880, .905, .950);
+    snow_ = !inHall; if (snow_) c = vec3(.880, .905, .950); else { c = vec3(.14, .145, .15); rough = .65; }
   #endif
+  if (inHall) snow_ = false;
   if (snow_) { float fw = length(fwidth(P)), k = exp(-dist / 34.);
     #ifdef GROUP
     vec3 S_ = vQ;
@@ -264,7 +264,7 @@ void main() {
     vec3 S_ = P;
     #endif
     vec3 sx = dFdx(S_), sy = dFdy(S_); if (k > .03) N = bumpy(N, P, snowh(S_, fw), snowh(S_ + sx, fw), snowh(S_ + sy, fw), k, ff); c = vec3(.880, .905, .950) * (.955 + .06 * noise3(S_ * 3.)); rough = .93; f0 = .02; metal = 0.;
-    if (uScanOn > 0. && dist < 45.) { vec2 m_; mat2 d_; lay(S_, vec3(0., 1., 0.), abs(Ng.y) > .8 ? vec3(0., 1., .1) : Ng, m_, d_, sx, sy); float w_ = uScanOn * (1. - sm(dist, 22., 45.)); vec4 a_ = scan(6, m_, d_[0], d_[1], 1.), b_ = scan(6, m_.yx + .7, d_[0].yx, d_[1].yx, .23); vec2 sl = ((a_.xy - .5) * 1.6 + (b_.yx - .5) * 1.0) * w_; N = bumpy(N, P, 0., -dot(sl, d_[0]), -dot(sl, d_[1]), 1., true); c *= 1. + ((a_.a - .5) * .6 + (b_.a - .5) * .35) * w_; } }
+    if (uScanOn > 0. && dist < 28.) { vec2 m_; mat2 d_; lay(S_, vec3(0., 1., 0.), abs(Ng.y) > .8 ? vec3(0., 1., .1) : Ng, m_, d_, sx, sy); float w_ = uScanOn * (1. - sm(dist, 14., 28.)); vec4 a_ = scan(6, m_, d_[0], d_[1], 1.), b_ = scan(6, m_.yx + .7, d_[0].yx, d_[1].yx, .23); vec2 sl = ((a_.xy - .5) * 1.6 + (b_.yx - .5) * 1.0) * w_; N = bumpy(N, P, 0., -dot(sl, d_[0]), -dot(sl, d_[1]), 1., true); c *= 1. + ((a_.a - .5) * .6 + (b_.a - .5) * .35) * w_; } }
   #ifdef SNOWG
   { float fw = length(fwidth(P.xy)), s1 = fbm(vec3(P.xy * vec2(.045, .15) + 7., 3.), 5, .56), s2 = fbm(vec3(P.xy * vec2(.42, 1.5), 8.), 4, .55); c *= mix(.62, .90, sm(s1 * .62 + s2 * .38, .37, .60)); // what the wind has laid down in long streaks
     if (P.y < -20. && P.y > -230.) { float a = P.y > -28.5 ? abs(length(P.xy - vec2(53.8, -28.5)) - 5.2) : min(abs(P.x - 59.), abs(P.x - 48.6 - 10.4 * sm(-28.5 - P.y, 0., 22.))), w = max(.050, fw), k = .05 / w; // where sledges have run
@@ -288,7 +288,7 @@ void main() {
   #endif
   #ifdef PAVE
     { vec2 p_ = P.xy, dx = dFdx(p_), dy = dFdy(p_), b = uQ.xy; float fw = max(length(dx), length(dy)), far = sm(fw / b.y, .10, .55), k = exp(-dist / 30.) * (1. - far); vec4 q0 = pave(p_, b, fw), q1 = k > .02 ? pave(p_ + dx, b, fw) : q0, q2 = k > .02 ? pave(p_ + dy, b, fw) : q0; float j0 = mix(q0.x, .93, far), n = fbm(vec3(p_ * .9, 3.), 4, .55), wt = sm(noise3(vec3(p_ * .22, 4.)), .40, .70), f0_ = drift(p_, 1. - j0), f1_ = k > .02 ? drift(p_ + dx, 1. - q1.x) : f0_, f2_ = k > .02 ? drift(p_ + dy, 1. - q2.x) : f0_;
-      c = mix(uCol, uC1, q0.y) * (.78 + .34 * q0.z); c = mix(c, vec3(.030, .034, .037), .30 * n + .22 * (noise3(vec3(p_ * 31., 2.)) - .3)); c = mix(vec3(.022, .024, .026), c, j0); rime = sm(f0_, uQ.z, uQ.w); slush = sm(f0_, uQ.z - .16, uQ.z + .02); c *= 1.18; slush *= 1. - rime; c = mix(c, vec3(.300, .318, .335) * (.75 + .5 * n), .72 * slush); rough = mix(.60, .24, max(slush * .8, wt * j0 * (1. - .6 * n))); f0 = .04; c *= 1. - .30 * wt;
+      c = mix(uCol, uC1, q0.y) * (.78 + .34 * q0.z); c = mix(c, vec3(.030, .034, .037), .30 * n + .22 * (noise3(vec3(p_ * 31., 2.)) - .3)); c = mix(vec3(.022, .024, .026), c, j0); rime = inHall ? 0. : sm(f0_, uQ.z, uQ.w); slush = inHall ? 0. : sm(f0_, uQ.z - .16, uQ.z + .02); if (inHall) wt = 0.; c *= 1.18; slush *= 1. - rime; c = mix(c, vec3(.300, .318, .335) * (.75 + .5 * n), .72 * slush); rough = mix(.60, .24, max(slush * .8, wt * j0 * (1. - .6 * n))); f0 = .04; c *= 1. - .30 * wt;
       if (k > .02) { float g = .0025 * noise3(vec3(p_ * 40., 7.)); N = bumpy(N, P, q0.x * (.010 + .004 * q0.w) + g + .075 * rime, q1.x * (.010 + .004 * q1.w) + .0025 * noise3(vec3((p_ + dx) * 40., 7.)) + .075 * sm(f1_, uQ.z, uQ.w), q2.x * (.010 + .004 * q2.w) + .0025 * noise3(vec3((p_ + dy) * 40., 7.)) + .075 * sm(f2_, uQ.z, uQ.w), k * (1. - .7 * rime), ff); } rime *= sm(OPEN, .22, .50); }
   #endif
   #if defined(PAL) && !defined(TRAIN) && !defined(GROUP)
@@ -316,14 +316,15 @@ void main() {
   { float s_ = snow_ ? 1. : rime; if (s_ > .004) L = mix(L, lum(L) * vec3(.965, 1., 1.05), .85 * s_ * uW.x); L += (snow_ ? .30 : .18) * uW.x * wglow(P); }
   { float a_ = abs(abs(P.x - 59.) - (P.y > 0. ? 2.34 : 2.67)); if (a_ < .16 && P.y < 130. && P.y > -70. && !snow_) rime *= sm(fbm(P * vec3(2.2, 1.1, 1.) + 4., 4, .6), .44, .58); } // the kerb shows through here and there
   #endif
+  if (inHall) { rime = 0.; snow_ = false; }
   if (rime > .004) { float fw = length(fwidth(P)), k = exp(-dist / 34.); vec3 M_ = N; if (k > .03) M_ = bumpy(Ng, P, snowh(P, fw), snowh(P + dFdx(P), fw), snowh(P + dFdy(P), fw), k, ff); N = normalize(mix(N, M_, rime * (furrow > 0. ? .45 : 1.))); c = mix(c, vec3(.76, .80, .85) * (.90 + .14 * noise3(P * 2.7)) * (1. - .20 * furrow), rime); rough = mix(rough, .92, rime); f0 = mix(f0, .02, rime); metal *= 1. - rime; if (rime > .6) snow_ = true; }
   #ifdef COBB
-    { vec2 p_ = P.xy, dx = dFdx(p_), dy = dFdy(p_); float fw = max(length(dx), length(dy)), far = sm(fw, .005, .024); vec4 q0 = cob(p_), q1 = cob(p_ + dx), q2 = cob(p_ + dy); float gr = noise3(vec3(p_ * 75., 1.)), wt = sm(noise3(vec3(p_ * .55, 4.)), .40, .62);
+    { vec2 p_ = P.xy, dx = dFdx(p_), dy = dFdy(p_); float fw = max(length(dx), length(dy)), far = sm(fw, .005, .024), k = exp(-dist / 24.) * (1. - far); vec4 q0 = cob(p_); float gr = noise3(vec3(p_ * 75., 1.)), wt = sm(noise3(vec3(p_ * .55, 4.)), .40, .62);
       vec3 st = mix(vec3(.105, .104, .108), vec3(.255, .243, .232), q0.z); st = mix(st, vec3(.225, .165, .140), step(.86, q0.w) * .6); st *= (.72 + .56 * gr) * mix(1., .62, wt); st = mix(st, vec3(.145, .140, .140), far);
       float cv = noise3(vec3(p_ * .42, 7.)) * .62 + noise3(vec3(p_ * 2.3, 9.)) * .30 + noise3(vec3(p_ * 11., 3.)) * .14, tr = sm(cv - .055 * q0.y, .545, .625), jt = (1. - q0.y) * (1. - far) * (.35 + .65 * sm(noise3(vec3(p_ * 1.1, 12.)), .30, .62)) + .20 * far; // trodden snow lies in patches, and in every joint
       vec3 sn = vec3(.70, .735, .79) * (.86 + .22 * noise3(vec3(p_ * 5., 6.))); c = mix(st, mix(vec3(.050, .048, .050), sn * .55, .55 * tr + .28), jt); c = mix(c, sn, tr); rough = mix(mix(.62, .30, wt * q0.y), .90, max(tr, jt * .8)); f0 = mix(.045, .02, tr);
-      float h0 = q0.x, h1 = q1.x, h2 = q2.x, k = exp(-dist / 24.) * (1. - far); if (k > .02) { vec3 g0 = vec3(p_ * 7., 5.); float m = tr * .85, b0 = .006 * noise3(g0) + .0012 * gr; h0 = mix(h0, b0 + .008, m); h1 = mix(h1, .006 * noise3(vec3((p_ + dx) * 7., 5.)) + .0012 * noise3(vec3((p_ + dx) * 75., 1.)) + .008, m); h2 = mix(h2, .006 * noise3(vec3((p_ + dy) * 7., 5.)) + .0012 * noise3(vec3((p_ + dy) * 75., 1.)) + .008, m); N = bumpy(N, P, h0, h1, h2, k, ff); }
-      if (uScanOn > 0. && dist < 50.) { float w_ = uScanOn * (1. - sm(dist, 25., 50.)), id = q0.w; vec3 c_ = c; vec2 r_ = mat2(cos(id * 6.28), sin(id * 6.28), -sin(id * 6.28), cos(id * 6.28)) * p_; mat2 R_ = mat2(cos(id * 6.28), sin(id * 6.28), -sin(id * 6.28), cos(id * 6.28)); vec4 s_ = scan(5, r_ + id * 9., R_ * dx, R_ * dy, .42), t_ = scan(1, r_ + id * 5., R_ * dx, R_ * dy, .30), z_ = scan(6, p_, dx, dy, .6), y_ = scan(6, p_ + 3., dx, dy, .17); // every stone cut from its own place
+      if (k > .02) { vec4 q1 = cob(p_ + dx), q2 = cob(p_ + dy); float h0 = q0.x, h1 = q1.x, h2 = q2.x; vec3 g0 = vec3(p_ * 7., 5.); float m = tr * .85, b0 = .006 * noise3(g0) + .0012 * gr; h0 = mix(h0, b0 + .008, m); h1 = mix(h1, .006 * noise3(vec3((p_ + dx) * 7., 5.)) + .0012 * noise3(vec3((p_ + dx) * 75., 1.)) + .008, m); h2 = mix(h2, .006 * noise3(vec3((p_ + dy) * 7., 5.)) + .0012 * noise3(vec3((p_ + dy) * 75., 1.)) + .008, m); N = bumpy(N, P, h0, h1, h2, k, ff); }
+      if (uScanOn > 0. && dist < 34.) { float w_ = uScanOn * (1. - sm(dist, 18., 34.)), id = q0.w; vec3 c_ = c; vec2 r_ = mat2(cos(id * 6.28), sin(id * 6.28), -sin(id * 6.28), cos(id * 6.28)) * p_; mat2 R_ = mat2(cos(id * 6.28), sin(id * 6.28), -sin(id * 6.28), cos(id * 6.28)); vec4 s_ = scan(5, r_ + id * 9., R_ * dx, R_ * dy, .42), t_ = scan(1, r_ + id * 5., R_ * dx, R_ * dy, .30), z_ = scan(6, p_, dx, dy, .6), y_ = scan(6, p_ + 3., dx, dy, .17); // every stone cut from its own place
         float on = (1. - tr) * (1. - jt) * w_; vec2 sl = transpose(R_) * ((s_.xy - .5) * 2.6 + (t_.xy - .5) * 1.2) * on + ((z_.xy - .5) * 1.5 + (y_.xy - .5) * .9) * max(tr, jt * .7) * w_;
         N = bumpy(N, P, 0., -dot(sl, dx), -dot(sl, dy), 1., true); c *= max(1. + ((s_.a - .5) * 1.7 + (t_.a - .5) * 1.1) * on, .2); c *= 1. + (y_.a - .5) * .7 * tr * w_; rough = clamp(rough + ((s_.b - .5) * .55 + .05) * on, .16, 1.); } }
   #endif
@@ -430,7 +431,11 @@ void main() { vec3 V = normalize(uEye - vP), N = normalize(vN); if (dot(N, V) < 
   { float in_ = step(abs(uEye.y + 16.), 1.45) * step(abs(uEye.x - uGust.x), 13.3), hole = 1. - sm(vP.x, uTun.x, uTun.y) * (1. - sm(vP.x, uTun.z, uTun.w)); open_ = 1. - hole; e = mix(e * open_, vec3(.20, .135, .075) * (.25 + .9 * hole + .9 * uW.z), in_); } // from a seat the panes mirror the car, not the sky
   #endif
   float a = vA3.y * .8; vec3 c = e * F * uExt + vA1.rgb * a * (vL + .04) * uExt + SUNC * pow(max(dot(N, H), 0.), 900.) * 14. * vS * sun(vP, N, 1.6) * uExt * open_; O = vec4(c, sat(a + F * .7)); }`;
-SEA.glsl.depth = `out vec4 O; void main() { O = vec4(1.); }`;
+SEA.glsl.depth = `in vec3 vP; uniform float uHallOn; out vec4 O; void main() {
+#ifndef ROOF
+if (uHallOn > .5 && ((vP.x > 29.35 && vP.x < 88.65 && vP.y > 164.45 && vP.y < 190.75 && vP.z > 7.36 && vP.z < 14.95) || (vP.x > 54.6 && vP.x < 63.4 && vP.y > 171.7 && vP.y < 179.3 && vP.z >= 14.95 && vP.z < 18.10))) discard;
+#endif
+O = vec4(1.); }`;
 // ---------------------------------------------------------------- sea
 SEA.glsl.seaV = `out vec3 vP; uniform float uSeaZ; void main() { vP = vec3(position.xy, uSeaZ); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`;
 SEA.glsl.seaF = `
@@ -500,7 +505,7 @@ SEA.glsl.flyF = `in vec3 vP, vN; in vec2 vK; layout(location = 0) out vec4 O; vo
 SEA.glsl.petV = `in vec3 at; in vec4 rnd; uniform vec3 uBox; uniform vec2 uRes; uniform float uFall; uniform highp sampler2D uTop; out vec4 vC; out vec2 vQ;
 void main() { vec3 c0 = uEye + vec3(0., 0., uBox.z * .10), p = at * uBox + vec3(1.75, .55, 0.) * uT * (.62 + .45 * rnd.x) - vec3(0., 0., uT * (.85 + .75 * rnd.w)); p = mod(p - c0 + uBox * .5, uBox) - uBox * .5; vec3 e = uBox * .5 - abs(p); float ed = sm(e.x, 0., 1.5) * sm(e.y, 0., 1.5) * sm(e.z, 0., 1.); p += c0; float ph = rnd.x * 6.283; vQ = position.xy;
   p.xy += .16 * vec2(sin(uT * 1.1 + ph) + .4 * sin(uT * 2.7 + rnd.y * 6.3), cos(uT * .9 + rnd.y * 6.3) + .4 * cos(uT * 2.3 + ph)); float w = exp(-pow((p.y + 16.) / 5., 2.)) * exp(-pow(max(abs(p.x - uGust.x) - uGust.z, 0.) / 8., 2.)) * sat(abs(uGust.y) / 7.) * sm(p.z, 1., 1.9); p += vec3(sign(uGust.y) * (2. + 1.6 * rnd.x) * w, sign(p.y + 16.) * 1.2 * w * rnd.y, (1.4 * rnd.w + .5 * sin(uT * 7. + ph)) * w);
-  vec2 tu = (p.xy - vec2(-61., -28.)) / 240.; float top = 60. - 70. * textureLod(uTop, tu, 0.).r, on = step(top - .02, p.z) * step(rnd.z, uFall); if (abs(p.y + 16.) < 1.5 && abs(p.x - uGust.x) < 13.4 && p.z < 6.2) on = 0.; float d = length(p - uEye); on *= ed * sm(d, .30, .75); if (on < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
+  vec2 tu = (p.xy - vec2(-61., -28.)) / 240.; float top = 60. - 70. * textureLod(uTop, tu, 0.).r, on = step(top - .02, p.z) * step(rnd.z, uFall); if (abs(p.y + 16.) < 1.5 && abs(p.x - uGust.x) < 13.4 && p.z < 6.2) on = 0.; if (p.x > 29.35 && p.x < 88.65 && p.y > 164.45 && p.y < 190.75 && p.z < 18.5) on = 0.; float d = length(p - uEye); on *= ed * sm(d, .30, .75); if (on < .01) { vC = vec4(0.); gl_Position = vec4(2., 2., 2., 1.); return; }
   float r = .0088 * (.55 + 1.0 * rnd.y * rnd.y + .3 * rnd.w), pr = r * projectionMatrix[1][1] / d * uRes.y * .5; float a = min(1., pr / 1.05) * sm(d, 1.3, 3.4); r *= max(1., 1.05 / max(pr, 1e-3)); vec3 X = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   vC = vec4((vec3(.90, .92, .97) * (AMB * 1.1 + uSkyL * 1.6 + SUNC * .12) + lampat(p) * 1.15) * uExt, a * on * .92); gl_Position = projectionMatrix * viewMatrix * vec4(p + (X * position.x + Y * position.y) * r, 1.); }`;
 SEA.glsl.petF = `in vec4 vC; in vec2 vQ; layout(location = 0) out vec4 O; void main() { float r = dot(vQ, vQ); if (r > 1.) discard; O = vec4(vC.rgb, vC.a * sm(1. - r, 0., .75)); }`;
@@ -511,17 +516,17 @@ SEA.glsl.dropF = `in vec2 vQ; in float vA; layout(location = 0) out vec4 O; void
 // ---------------------------------------------------------------- finishing
 SEA.glsl.fsq = `out vec2 vU; void main() { vU = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
 SEA.glsl.tone = `
-vec3 neutral(vec3 c) { float x = min(c.r, min(c.g, c.b)), o = x < .08 ? x - 6.25 * x * x : .04; c -= o; float p = max(c.r, max(c.g, c.b)); if (p < .76) return c; float n = 1. - .0576 / (p + .24 - .76); c *= n / p; float g = 1. - 1. / (.15 * (p - n) + 1.); return mix(c, vec3(n), g); }
+vec3 neutral(vec3 c) { if (!(c.r >= 0. && c.g >= 0. && c.b >= 0.)) c = vec3(0.); c = min(c, vec3(64.)); float x = min(c.r, min(c.g, c.b)), o = x < .08 ? x - 6.25 * x * x : .04; c -= o; float p = max(c.r, max(c.g, c.b)); if (p < .76) return c; float n = 1. - .0576 / (p + .24 - .76); c *= n / p; float g = 1. - 1. / (.15 * (p - n) + 1.); return mix(c, vec3(n), g); }
 vec3 enc(vec3 c) { c = max(c, 0.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 vec3 disp(vec3 c) { return clamp(enc(neutral(c)), 0., 1.); }`;
-SEA.glsl.bright = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx; layout(location = 0) out vec4 O; void main() { vec3 s = vec3(0.); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { vec3 x = disp(texture(uMap, vU + (vec2(i, j) - 1.5) * uPx).rgb); s += x * sat((lum(x) - .62) / .38); } O = vec4(s / 16., 1.); }`;
+SEA.glsl.bright = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx, uUv; layout(location = 0) out vec4 O; void main() { vec2 mx = max(uUv - uPx * 2., vec2(0.)), b = vU * uUv; vec3 s = vec3(0.); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { vec3 x = disp(texture(uMap, clamp(b + (vec2(i, j) - 1.5) * uPx * uUv, vec2(0.), mx)).rgb); s += x * sat((lum(x) - .62) / .38); } O = vec4(s / 16., 1.); }`;
 SEA.glsl.blur = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx; uniform float uSg; layout(location = 0) out vec4 O; void main() { vec3 s = vec3(0.); float w = 0.; for (int i = -12; i <= 12; i++) { float g = exp(-.5 * float(i * i) / (uSg * uSg)); s += g * texture(uMap, vU + float(i) * uPx).rgb; w += g; } O = vec4(s / w, 1.); }`;
-SEA.glsl.final = `in vec2 vU; uniform sampler2D uMap, uB1, uB2; uniform float uFade, uAspect, uBl; uniform vec3 uDash; layout(location = 0) out vec4 O; // uDash: how far in, own speed, age of the ring
+SEA.glsl.final = `in vec2 vU; uniform sampler2D uMap, uB1, uB2; uniform float uFade, uAspect, uBl, uLift; uniform vec3 uDash; uniform vec2 uUv, uUvMax; layout(location = 0) out vec4 O; // uDash: how far in, own speed, age of the ring
 vec3 rush() { vec2 c = vU - .5, q = c * vec2(uAspect, 1.); float r = length(q) + 1e-4, s = uDash.z, w = exp(-pow((r - s * 1.5) * 8., 2.)) * (1. - s); vec2 u = vU - c / r * w * .045; // the picture parts into its colours towards the rim, more the faster one runs
   float a = (.13 * uDash.y + w * .05) * sm(r, .16, .9), j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); vec3 o = vec3(0.), k = vec3(0.);
-  for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.; vec3 h = max(1. - abs(t - vec3(.92, .5, .08)) * vec3(2.1), 0.) + .02; o += h * disp(texture(uMap, u - c * a * (t - .25)).rgb); k += h; } return o / k + w * vec3(.10, .26, .32); }
-void main() { vec3 x = uDash.y > .002 || uDash.z < 1. ? rush() : disp(texture(uMap, vU).rgb), g = texture(uB1, vU).rgb * .55 + texture(uB2, vU).rgb * .45; x = 1. - (1. - x) * (1. - min(g * vec3(.50, .39, .30) * uBl, vec3(1.)));
-  float L = lum(x); x += pow(sat(1. - L / .45), 1.5) * vec3(.034, .036, .040); x = L + (x - L) * .86; vec2 q = vU * 2. - 1.; x *= 1. - .10 * sat(q.x * q.x * .7 + q.y * q.y * .6 - .35);
+  for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.; vec3 h = max(1. - abs(t - vec3(.92, .5, .08)) * vec3(2.1), 0.) + .02; o += h * disp(texture(uMap, clamp((u - c * a * (t - .25)) * uUv, vec2(0.), uUvMax)).rgb); k += h; } return o / k + w * vec3(.10, .26, .32); }
+void main() { vec3 x = uDash.y > .002 || uDash.z < 1. ? rush() : disp(texture(uMap, clamp(vU * uUv, vec2(0.), uUvMax)).rgb), g = texture(uB1, vU).rgb * .55 + texture(uB2, vU).rgb * .45; x = 1. - (1. - x) * (1. - min(g * vec3(.50, .39, .30) * uBl, vec3(1.)));
+  float L = lum(x); x += pow(sat(1. - L / .45), 1.5) * vec3(.034, .036, .040) * uLift; x = L + (x - L) * mix(.96, .86, uLift); vec2 q = vU * 2. - 1.; x *= 1. - .10 * sat(q.x * q.x * .7 + q.y * q.y * .6 - .35);
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5; O = vec4(clamp(x * uFade + n / 255., 0., 1.), 1.); }`;
 SEA.glsl.ghostV = `uniform vec4 uGa[26], uGb[26]; out vec2 vQ; flat out vec3 vR; flat out vec4 vB; // uGa: place on the ground, strength.  uGb: heading, step, colour
 void main() { vec4 a = uGa[gl_InstanceID]; vB = uGb[gl_InstanceID]; vec3 F = a.xyz - uEye; F.z = 0.; float d = length(F); F /= d + 1e-4; vR = vec3(F.y, -F.x, 0.); vB.w = a.w * sm(d, 1.6, 5.5); vQ = vec2(position.x * 1.05, position.y * 1.05 + .92);

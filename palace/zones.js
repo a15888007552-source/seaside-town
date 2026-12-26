@@ -14,8 +14,13 @@ const ZONE = [
   { n: 'tier1', k: 'hard', a: [7.3, 110.7, 134, 211.8], h: () => G + 2.4, in: (x, y) => off(x, y, 45.6, 141.9, 205.1) }, { n: 'tier2', k: 'hard', a: [13.8, 104.2, 142, 204.8], h: () => G + 4.8, in: (x, y) => off(x, y, 39.1, 149.9, 198.1) },
   { n: 'tier3', k: 'hard', a: [20.3, 97.7, 150, 197.8], h: () => G + 7.2, in: (x, y) => off(x, y, 32.65, 157.2, 193.8) },
   { n: 'hstep', k: 'hard', a: [43.6, 74.4, 155.1, 157.4], h: (x, y) => G + 7.2 + .9 * clamp((y - 155.32) / 1.98 + .08, 0, 1), in: x => { const d = A(x - X0); return d < 4.35 || d > 9.85 && d < 15.35; } },
-  { n: 'hall', k: 'hard', a: [26.5, 91.5, 157.25, 193.7], h: () => G + 8.1, in: (x, y) => A(x - X0) > 29.5 || y < 164.4 || y > 190.7 }];
-const POST = [].concat(SEA.posts || []), raw = s => Uint8Array.from(typeof atob === 'function' ? atob(s) : Buffer.from(s, 'base64').toString('binary'), c => c.charCodeAt(0)), SOL = SEA.SOLID || {};
+  { n: 'hall', k: 'hard', a: [26.5, 91.5, 157.25, 193.7], h: () => G + 8.1, in: (x, y) => A(x - X0) > 29.5 || y < 164.4 || y > 190.7 || (A(x - X0) < 1.48 && y < 165.4) },
+  { n: 'hall_in', k: 'hard', a: [30.1, 87.9, 165.05, 190.0], h: () => G + 8.1, in: (x, y) => !(A(x - X0) < 1.32 && y > 173.15 && y < 174.35) && !(A(x - X0) < 3.45 && y > 174.55 && y < 184.75) },
+  { n: 'hall_step', k: 'hard', a: [57.2, 60.8, 174.35, 177.25], h: (x, y) => G + 8.1 + 1.05 * clamp((y - 174.63) / 2.38, 0, 1) },
+  { n: 'hall_dais', k: 'hard', a: [56.0, 62.0, 176.95, 184.2], h: () => G + 9.15, in: (x, y) => !(A(x - X0) < 1.55 && y > 178.9 && y < 183.0) && !(A(x - X0) > 1.75 && A(x - X0) < 3.15 && y > 177.05 && y < 178.6) }];
+const POST = [].concat(SEA.posts || []);
+for (const cx of [4.2, 9.6, 15, 20.4, 25.8]) for (const cy of [-3.6, 3.6, 10.8]) for (const s of [-1, 1]) POST.push([X0 + s * cx, 175.5 + cy, .82, G + 8.1]);
+const raw = s => Uint8Array.from(typeof atob === 'function' ? atob(s) : Buffer.from(s, 'base64').toString('binary'), c => c.charCodeAt(0)), SOL = SEA.SOLID || {};
 for (const o of ZONE) { const s = SOL[o.n]; if (s && s.b) { const b = raw(s.b); o.hit = (x, y) => { const i = Math.min(s.w - 1, (x - o.a[0]) / .1 | 0) + s.w * Math.min(s.h - 1, (y - o.a[2]) / .1 | 0); return b[i >> 3] >> (7 - (i & 7)) & 1; }; } }
 function zone(x, y, z) { let best = null, bd = 1e9; for (const o of ZONE) { const a = o.a; if (x < a[0] || x > a[1] || y < a[2] || y > a[3] || o.in && !o.in(x, y)) continue; const h = o.h(x, y), d = A(h - z); if (d < .45 && d < bd && !(o.hit && o.hit(x, y))) { best = o; bd = d; } } if (best) for (const p of POST) if ((x - p[0]) ** 2 + (y - p[1]) ** 2 < (p[2] + .02) ** 2 && (p[3] === undefined || A(p[3] - z) < 1.5)) return null; return best; }
 SEA.PERCH = []; Object.assign(SEA, { ZONE, POST, zone, START: [59, -21, YD, 0], H: { ZR, RY, STZ, SQ: G, YD, PR: G, LAKE: -9, CF: G, PZ: G, SEAZ: -9 } });

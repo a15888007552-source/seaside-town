@@ -31,15 +31,11 @@ uniform sampler2DShadow uS0, uS1, uST; uniform sampler2D uG; uniform mat4 uM0, u
 const vec2 K[10] = vec2[10](vec2(0.224,0.000),vec2(-0.286,0.262),vec2(0.044,-0.498),vec2(0.360,0.469),vec2(-0.661,-0.117),vec2(0.626,-0.398),vec2(-0.209,0.779),vec2(-0.399,-0.769),vec2(0.866,0.316),vec2(-0.901,0.372));
 float sun(vec3 P, vec3 N, float soft) {
   float gz_ = 1. - abs(dot(N, SUN)); vec3 q = (uM0 * vec4(P + N * (.014 + .024 * gz_ * gz_), 1.)).xyz; vec2 e = abs(q.xy - .5); float s = 0., n = 0., w = 1. - sm(max(e.x, e.y), .455, .495);
-  #ifdef LOWQ
   #define TAPS 6
-  #else
-  #define TAPS 10
-  #endif
   if (w > 0.) { for (int i = 0; i < TAPS; i++) n += texture(uS0, vec3(q.xy + K[i] * uPx0 * soft, q.z)); n /= float(TAPS); }
-  if (w < 1.) { q = (uM1 * vec4(P + N * (.07 + .06 * gz_), 1.)).xyz; if (all(greaterThan(q.xy, vec2(.001))) && all(lessThan(q.xy, vec2(.999)))) { for (int i = 0; i < 5; i++) s += texture(uS1, vec3(q.xy + K[i] * uPx1, q.z)); s *= .2; } else s = 1.; }
+  if (w < 1.) { q = (uM1 * vec4(P + N * (.07 + .06 * gz_), 1.)).xyz; if (all(greaterThan(q.xy, vec2(.001))) && all(lessThan(q.xy, vec2(.999)))) { for (int i = 0; i < 4; i++) s += texture(uS1, vec3(q.xy + K[i] * uPx1, q.z)); s *= .25; } else s = 1.; }
   s = mix(s, n, w); if (s <= 0.) return 0.;
-  q = (uMT * vec4(P + N * .014, 1.)).xyz; if (all(greaterThan(q.xy, vec2(.002))) && all(lessThan(q.xy, vec2(.998))) && q.z > 0.) { float t = 0.; for (int i = 0; i < TAPS; i++) t += texture(uST, vec3(q.xy + K[i] * uPxT * soft, q.z)); s *= t / float(TAPS); }
+  if (abs(P.y + 16.) < 22.) { q = (uMT * vec4(P + N * .014, 1.)).xyz; if (all(greaterThan(q.xy, vec2(.002))) && all(lessThan(q.xy, vec2(.998))) && q.z > 0.) { float t = 0.; for (int i = 0; i < TAPS; i++) t += texture(uST, vec3(q.xy + K[i] * uPxT * soft, q.z)); s *= t / float(TAPS); } }
   q = (uMG * vec4(P, 1.)).xyz; if (all(greaterThan(q.xy, vec2(.002))) && all(lessThan(q.xy, vec2(.998)))) { vec2 v = vec2(sin(uT * 1.6 + P.y * .5) + .5 * sin(uT * 3.3 + P.y * .9 + P.x), .6 * sin(uT * 1.3 + P.y * .4 + 1.)) * .0016; s *= 1. - texture(uG, q.xy + v * vec2(1.6, 1.)).r; }
   return s;
 }
@@ -189,15 +185,16 @@ void main() {
   vec3 Ng = N;
   #ifdef TEXD
     vec2 dx = dFdx(vU), dy = dFdy(vU); c = texture(uMap, vU).rgb;
-    float h0 = lum(c), h1 = lum(texture(uMap, vU + dx).rgb), h2 = lum(texture(uMap, vU + dy).rgb);
-    if (uP.w > 0. && uQ.w < .5) { vec2 u2 = vU * 3.7 + .31; float mn = lum(textureLod(uMap, u2, 8.).rgb) + .02, w = 1. - sm(dist, 3.5, 9.), a0 = lum(texture(uMap, u2).rgb), a1 = lum(texture(uMap, u2 + dx * 3.7).rgb), a2 = lum(texture(uMap, u2 + dy * 3.7).rgb); c *= mix(1., clamp(a0 / mn, .45, 1.7), .42 * w); w *= .30; h0 += a0 * w; h1 += a1 * w; h2 += a2 * w; } // the same skin again, finer, for close looks
+    bool bm_ = dist < 42. && uP.w > 0.;
+    float h0 = lum(c), h1 = bm_ ? lum(texture(uMap, vU + dx).rgb) : h0, h2 = bm_ ? lum(texture(uMap, vU + dy).rgb) : h0;
+    if (dist < 9.5 && uP.w > 0. && uQ.w < .5) { vec2 u2 = vU * 3.7 + .31; float mn = lum(textureLod(uMap, u2, 8.).rgb) + .02, w = 1. - sm(dist, 3.5, 9.), a0 = lum(texture(uMap, u2).rgb), a1 = lum(texture(uMap, u2 + dx * 3.7).rgb), a2 = lum(texture(uMap, u2 + dy * 3.7).rgb); c *= mix(1., clamp(a0 / mn, .45, 1.7), .42 * w); w *= .30; h0 += a0 * w; h1 += a1 * w; h2 += a2 * w; } // the same skin again, finer, for close looks
     c = hsv(c, uQ.y, uQ.x * (1. - uQ.z * .5 + uQ.z * vV)) * uTint;
     if (P.x < -95.) { float g_ = noise3(vec3(P.xy * .16, 3.)), e_ = noise3(vec3(P.xy * .9, 5.)), wood_ = sm(Ng.z + .25 * (e_ - .5), .22, .5) * sm(P.z + 3. * g_, -6.5, -3.5); vec2 w_ = P.xy * .30 + vec2(0., P.z * .22), i_ = floor(w_), t_ = vec2(0.); float b_ = 9., r_ = 0.; // the cape: a wood on its back, crown by crown, rock at its foot
       for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { vec2 o_ = vec2(float(i), float(j)); vec3 h_ = h3(i_ + o_); vec2 v_ = i_ + o_ + .5 + (h_.xy - .5) * .8 - w_; float q_ = dot(v_, v_) * (1. + .7 * h_.z); if (q_ < b_) { b_ = q_; t_ = v_; r_ = h_.z; } }
       c = mix(c, mix(vec3(.026, .046, .020), mix(vec3(.082, .112, .036), vec3(.120, .128, .040), r_), sat(1. - b_ * 1.5) * (.55 + .6 * e_)), wood_); N = normalize(N - vec3(t_, 0.) * 1.1 * wood_); }
-    N = bumpy(N, P, h0, h1, h2, uP.w * exp(-dist / 26.), ff);
+    if (bm_) N = bumpy(N, P, h0, h1, h2, uP.w * exp(-dist / 26.), ff);
     #ifdef SK
-    if (uScanOn > 0. && dist < 60. && P.x > -95.) skin(SK, vU * 2., dx * 2., dy * 2., vV, uScanOn * (1. - sm(dist, 35., 60.)), P, Ng, N, c, rough);
+    if (uScanOn > 0. && dist < 38. && P.x > -95.) skin(SK, vU * 2., dx * 2., dy * 2., vV, uScanOn * (1. - sm(dist, 20., 38.)), P, Ng, N, c, rough);
     #endif
   #endif
   #ifdef PLAIN
@@ -210,8 +207,8 @@ void main() {
     #else
     vec3 Pn = P;
     #endif
-    if (vA2.w > 0. && dist < 70.) v += (fbm(Pn * vA3.x, 4, .5) - .5) * vA2.w * 1.3 * (1. - sm(dist, 45., 70.)); c = vA1.rgb * max(v, 0.); if (abs(vA3.w - 1.) < .5 && Ng.z > .35) c = mix(c, turf(P, dist), sm(Ng.z, .35, .6));
-    { vec3 ddx = dFdx(P), ddy = dFdy(P), qx = dFdx(Pn), qy = dFdy(Pn); int kd = abs(vA3.z - 1.) < .5 ? 0 : int(vA3.w + .5); if (uScanOn > 0. && dist < 60. && (kd > 1 || abs(vA3.z - 1.) < .5)) { int kk = kd == 2 ? 0 : kd == 3 ? (vA1.b > vA1.r * 1.25 ? 7 : lum(vA1.rgb) < .16 ? 5 : 1) : kd == 5 ? 3 : kd == 6 ? 4 : kd == 0 ? 4 : 2; vec2 m_; mat2 d_; lay(Pn, vGr, Ng, m_, d_, qx, qy); float w_ = uScanOn * (1. - sm(dist, 35., 60.));
+    if (vA2.w > 0. && dist < 52.) v += (fbm(Pn * vA3.x, 4, .5) - .5) * vA2.w * 1.3 * (1. - sm(dist, 32., 52.)); c = vA1.rgb * max(v, 0.); if (abs(vA3.w - 1.) < .5 && Ng.z > .35) c = mix(c, turf(P, dist), sm(Ng.z, .35, .6));
+    { vec3 ddx = dFdx(P), ddy = dFdy(P), qx = dFdx(Pn), qy = dFdy(Pn); int kd = abs(vA3.z - 1.) < .5 ? 0 : int(vA3.w + .5); if (uScanOn > 0. && dist < 38. && (kd > 1 || abs(vA3.z - 1.) < .5)) { int kk = kd == 2 ? 0 : kd == 3 ? (vA1.b > vA1.r * 1.25 ? 7 : lum(vA1.rgb) < .16 ? 5 : 1) : kd == 5 ? 3 : kd == 6 ? 4 : kd == 0 ? 4 : 2; vec2 m_; mat2 d_; lay(Pn, vGr, Ng, m_, d_, qx, qy); float w_ = uScanOn * (1. - sm(dist, 20., 38.));
       if (kd > 1) skin(kk, m_, d_[0], d_[1], vV, w_, P, Ng, N, c, rough); else { vec4 s_ = scan(4, m_, d_[0], d_[1], 1.6), t_ = scan(1, m_ + vV * 9., d_[0], d_[1], .8); pap_ = mix(1., (.55 + .9 * t_.a) * (.75 + .5 * s_.a), w_); } }
     else if (kd > 1 && dist < 13. && dot(vGr, vGr) > 0.) { // close enough to touch
       float w = 1. - sm(dist, 5., 13.), fw = max(length(qx), length(qy)), h0 = feel(Pn, vGr, Ng, kd, fw), hx = feel(Pn + qx, vGr, Ng, kd, fw), hy = feel(Pn + qy, vGr, Ng, kd, fw), dp = kd == 2 ? .0016 : kd == 3 ? .0022 : kd == 4 ? .0007 : kd == 5 ? .0009 : .0005;
@@ -267,7 +264,7 @@ void main() {
     N = bumpy(N, P, h0, h1, h2, .010 * exp(-dist / 26.), ff); c *= vec3(1.12, 1.16, 1.12) * (.93 + .14 * fbm(vec3(P.xy * .35, 2.), 3, .5)); c = mix(c, vec3(.2542, .1845, .1329), wet * .38); rough = .9 - wet * .72;
   #endif
   #ifdef ROAD
-    if (uScanOn > 0. && dist < 60.) { float w_ = uScanOn * (1. - sm(dist, 30., 60.)) * (1. - pu); vec3 c_ = c; skin(5, P.xy, dFdx(P.xy), dFdy(P.xy), 0., w_, P, vec3(0.), N, c_, rough); c = mix(c, c_, .8); }
+    if (uScanOn > 0. && dist < 36.) { float w_ = uScanOn * (1. - sm(dist, 18., 36.)) * (1. - pu); vec3 c_ = c; skin(5, P.xy, dFdx(P.xy), dFdy(P.xy), 0., w_, P, vec3(0.), N, c_, rough); c = mix(c, c_, .8); }
   #endif
   #ifdef FALLEN
     if (Ng.z > .72) { vec4 pt = petals(P.xy, petd(P.xy) * sm(Ng.z, .72, .9)); c = mix(c, pt.rgb, pt.a); rough = mix(rough, .7, pt.a); f0 = mix(f0, .02, pt.a); N = normalize(mix(N, Ng, pt.a));
@@ -443,16 +440,16 @@ SEA.glsl.dropF = `in vec2 vQ; in float vA; layout(location = 0) out vec4 O; void
 // ---------------------------------------------------------------- finishing
 SEA.glsl.fsq = `out vec2 vU; void main() { vU = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
 SEA.glsl.tone = `
-vec3 neutral(vec3 c) { float x = min(c.r, min(c.g, c.b)), o = x < .08 ? x - 6.25 * x * x : .04; c -= o; float p = max(c.r, max(c.g, c.b)); if (p < .76) return c; float n = 1. - .0576 / (p + .24 - .76); c *= n / p; float g = 1. - 1. / (.15 * (p - n) + 1.); return mix(c, vec3(n), g); }
+vec3 neutral(vec3 c) { if (!(c.r >= 0. && c.g >= 0. && c.b >= 0.)) c = vec3(0.); c = min(c, vec3(64.)); float x = min(c.r, min(c.g, c.b)), o = x < .08 ? x - 6.25 * x * x : .04; c -= o; float p = max(c.r, max(c.g, c.b)); if (p < .76) return c; float n = 1. - .0576 / (p + .24 - .76); c *= n / p; float g = 1. - 1. / (.15 * (p - n) + 1.); return mix(c, vec3(n), g); }
 vec3 enc(vec3 c) { c = max(c, 0.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 vec3 disp(vec3 c) { return clamp(enc(neutral(c)), 0., 1.); }`;
-SEA.glsl.bright = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx; layout(location = 0) out vec4 O; void main() { vec3 s = vec3(0.); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { vec3 x = disp(texture(uMap, vU + (vec2(i, j) - 1.5) * uPx).rgb); s += x * sat((lum(x) - .62) / .38); } O = vec4(s / 16., 1.); }`;
+SEA.glsl.bright = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx, uUv; layout(location = 0) out vec4 O; void main() { vec2 mx = max(uUv - uPx * 2., vec2(0.)), b = vU * uUv; vec3 s = vec3(0.); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { vec3 x = disp(texture(uMap, clamp(b + (vec2(i, j) - 1.5) * uPx * uUv, vec2(0.), mx)).rgb); s += x * sat((lum(x) - .62) / .38); } O = vec4(s / 16., 1.); }`;
 SEA.glsl.blur = `in vec2 vU; uniform sampler2D uMap; uniform vec2 uPx; uniform float uSg; layout(location = 0) out vec4 O; void main() { vec3 s = vec3(0.); float w = 0.; for (int i = -12; i <= 12; i++) { float g = exp(-.5 * float(i * i) / (uSg * uSg)); s += g * texture(uMap, vU + float(i) * uPx).rgb; w += g; } O = vec4(s / w, 1.); }`;
-SEA.glsl.final = `in vec2 vU; uniform sampler2D uMap, uB1, uB2; uniform float uFade, uAspect, uBl; uniform vec3 uDash; layout(location = 0) out vec4 O; // uDash: how far in, own speed, age of the ring
+SEA.glsl.final = `in vec2 vU; uniform sampler2D uMap, uB1, uB2; uniform float uFade, uAspect, uBl; uniform vec3 uDash; uniform vec2 uUv, uUvMax; layout(location = 0) out vec4 O; // uDash: how far in, own speed, age of the ring
 vec3 rush() { vec2 c = vU - .5, q = c * vec2(uAspect, 1.); float r = length(q) + 1e-4, s = uDash.z, w = exp(-pow((r - s * 1.5) * 8., 2.)) * (1. - s); vec2 u = vU - c / r * w * .045; // the picture parts into its colours towards the rim, more the faster one runs
   float a = (.13 * uDash.y + w * .05) * sm(r, .16, .9), j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); vec3 o = vec3(0.), k = vec3(0.);
-  for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.; vec3 h = max(1. - abs(t - vec3(.92, .5, .08)) * vec3(2.1), 0.) + .02; o += h * disp(texture(uMap, u - c * a * (t - .25)).rgb); k += h; } return o / k + w * vec3(.10, .26, .32); }
-void main() { vec3 x = uDash.y > .002 || uDash.z < 1. ? rush() : disp(texture(uMap, vU).rgb), g = texture(uB1, vU).rgb * .55 + texture(uB2, vU).rgb * .45; x = 1. - (1. - x) * (1. - min(g * vec3(.50, .39, .30) * uBl, vec3(1.)));
+  for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.; vec3 h = max(1. - abs(t - vec3(.92, .5, .08)) * vec3(2.1), 0.) + .02; o += h * disp(texture(uMap, clamp((u - c * a * (t - .25)) * uUv, vec2(0.), uUvMax)).rgb); k += h; } return o / k + w * vec3(.10, .26, .32); }
+void main() { vec3 x = uDash.y > .002 || uDash.z < 1. ? rush() : disp(texture(uMap, clamp(vU * uUv, vec2(0.), uUvMax)).rgb), g = texture(uB1, vU).rgb * .55 + texture(uB2, vU).rgb * .45; x = 1. - (1. - x) * (1. - min(g * vec3(.50, .39, .30) * uBl, vec3(1.)));
   float L = lum(x); x += pow(sat(1. - L / .45), 1.5) * vec3(.040, .030, .062); x = L + (x - L) * .94; vec2 q = vU * 2. - 1.; x *= 1. - .10 * sat(q.x * q.x * .7 + q.y * q.y * .6 - .35);
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5; O = vec4(clamp(x * uFade + n / 255., 0., 1.), 1.); }`;
 SEA.glsl.ghostV = `uniform vec4 uGa[26], uGb[26]; out vec2 vQ; flat out vec3 vR; flat out vec4 vB; // uGa: place on the ground, strength.  uGb: heading, step, colour

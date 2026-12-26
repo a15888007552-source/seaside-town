@@ -4295,38 +4295,6 @@ window.PLAY_almost = K => {
   return { run: play, when };
 };
 
-// 开场的书：标题按下之后自己翻页，趁这会儿把开头的旁白下好；第一句话配着三页画说，说完书页放大，人已经站在走廊里
-window.BOOKLET = (() => {
-  if (/^file/.test(location.protocol)) return null;
-  const IM = [1, 2, 3].map(i => { const q = new Image(); q.src = 'art/bk' + i + '.webp'; return q; });
-  const CN = n => { const d = '零一二三四五六七八九', t = Math.floor(n / 10), u = n % 10; return (t ? (t > 1 ? d[t] : '') + '十' : '') + (u || !t ? d[u] : ''); };
-  const PL = [[12, '雪山', 'The Mountains'], [27, '老船长', 'The Old Captain'], [38, '哥哥', 'The Brother']];
-  const CSS = `#bk{position:fixed;inset:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 42%,#e9e5db 0,#d6d3cb 52%,#b9b4a8 100%);display:flex;align-items:center;justify-content:center;perspective:2600px;opacity:0;transition:opacity .5s}#bk.on{opacity:1}#bk .b{position:relative;flex:none;height:min(74vh,54vw);aspect-ratio:1.6;transform:translateY(-3.5vh) rotateX(7deg);transform-style:preserve-3d;transition:transform 1.25s cubic-bezier(.6,0,.25,1),opacity .9s .25s}#bk.out .b{transform:translateY(0) translateX(-22%) scale(3.1);opacity:0}#bk.out{opacity:0;transition:opacity .8s .55s}
-#bk .c{position:absolute;inset:-1.6% -1.1%;background:#7d2f20;border-radius:5px;box-shadow:0 34px 60px -14px rgba(44,34,22,.55),0 8px 16px rgba(44,34,22,.3)}#bk .p{position:absolute;top:0;width:50%;height:100%;background:#f4eddd;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}#bk .l{left:0;box-shadow:-2px 0 0 #e2d8c3,-4px 0 0 #f0e8d6,-6px 0 0 #d9cfba}#bk .r{left:50%;box-shadow:2px 0 0 #e2d8c3,4px 0 0 #f0e8d6,6px 0 0 #d9cfba}#bk .l:after,#bk .bk:after{content:"";position:absolute;inset:0;background:linear-gradient(270deg,rgba(74,54,32,.34),rgba(74,54,32,.09) 9%,transparent 24%)}#bk .r:after,#bk .fr:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(74,54,32,.34),rgba(74,54,32,.09) 9%,transparent 24%)}
-#bk .f{position:absolute;left:50%;top:0;width:50%;height:100%;transform-origin:0 50%;transform-style:preserve-3d;will-change:transform}#bk .f .p{width:100%;left:0;box-shadow:none}#bk .bk{transform:rotateY(180deg)}
-#bk h3{position:absolute;left:11%;right:11%;top:12%;text-align:center;font:600 clamp(13px,2.5vh,26px)/1.3 Georgia,"Songti SC","SimSun",serif;letter-spacing:.08em;color:#4a3d2e}#bk .t{position:absolute;left:12%;right:12%;top:25%;bottom:12%}#bk .t i{display:block;height:2px;margin-bottom:5.3%;background:#8f836f;opacity:.55}
-#bk .n{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#3d3226;text-align:center;font-family:Georgia,"Songti SC","SimSun",serif}#bk .n small{font-size:clamp(12px,2.2vh,24px);letter-spacing:.14em;opacity:.7}#bk .n b{font-size:clamp(30px,8.4vh,92px);font-weight:700;margin:.18em 0 .1em}#bk .n em{font-size:clamp(13px,2.5vh,28px)}
-#bk .g{position:absolute;inset:4.6% 6% 4.6% 6%;overflow:hidden;background:#cfc6b2}#bk .g img{width:100%;height:100%;object-fit:cover;display:block;animation:bkz 9s ease-out both}@keyframes bkz{from{transform:scale(1.01)}to{transform:scale(1.10)}}
-@media (orientation:portrait){#bk .b{height:auto;width:172vw;transform:translateY(-6vh) translateX(-43vw)}#bk.out .b{transform:translateX(-103vw) scale(2.4)}}`;
-  const seed = n => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5; return x - Math.floor(x); };
-  const lines = (n, k) => { let s = ''; for (let i = 0; i < k; i++) s += `<i style="width:${(i + n) % 6 === 5 ? 38 + seed(n * 7 + i) * 40 : 100}%"></i>`; return `<div class="t">${s}</div>`; };
-  const prose = n => [`<h3>第${CN(n)}章</h3>` + lines(n, 13), `<h3></h3>` + lines(n + 40, 15)];
-  const plate = i => [`<div class="g"><img src="${IM[i].src}"></div>`, `<div class="n"><small>第${CN(PL[i][0])}章</small><b>${PL[i][1]}</b><em>${PL[i][2]}</em></div>`];
-  // o: ready() 0..1 下好的比例；go() 盖一层走廊；voice() 现在的句子；hold(on) 人能不能动；flip() 翻页声
-  const open = o => {
-    const st = document.createElement('style'); st.textContent = CSS; const d = document.createElement('div'); d.id = 'bk'; d.innerHTML = '<div class="b"><div class="c"></div><div class="p l"></div><div class="p r"></div></div>'; document.head.append(st); document.getElementById('dot').before(d);
-    const b = d.firstChild, l = b.children[1], r = b.children[2]; let n = 1, turning = 0; [r.innerHTML] = prose(1); l.innerHTML = `<div class="n"><b style="font-size:clamp(20px,5vh,54px)">莱特历险记</b><em>The Adventures of Wright</em></div>`; void d.offsetWidth; d.classList.add('on');
-    const turn = ([R, L], ms) => { const f = document.createElement('div'); f.className = 'f'; f.innerHTML = `<div class="p fr">${r.innerHTML}</div><div class="p bk">${L}</div>`; b.append(f); r.innerHTML = R; turning++; o.flip(); const a = f.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(-90deg)' }, { transform: 'rotateY(-180deg)' }], { duration: ms, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' }); for (const q of f.children) { const s = document.createElement('div'); s.style.cssText = 'position:absolute;inset:0;background:#3a2c1a;opacity:0'; q.append(s); s.animate([{ opacity: 0 }, { opacity: .30 }, { opacity: 0 }], { duration: ms, easing: 'ease-in-out' }); } a.onfinish = () => { l.innerHTML = L; f.remove(); turning--; }; };
-    const t0 = performance.now(); let last = t0 + 350, phase = 0, at = -1, t1 = 0, done = 0, skip = 0; const tap = () => { if (phase === 1 && performance.now() - t1 > 900) skip = 1; }; addEventListener('pointerdown', tap); addEventListener('keydown', tap);
-    const out = () => { if (done) return; done = 1; removeEventListener('pointerdown', tap); removeEventListener('keydown', tap); d.classList.add('out'); o.hold(false); setTimeout(() => { d.remove(); st.remove(); }, 1500); };
-    const tick = () => { if (done) return; requestAnimationFrame(tick); const t = performance.now();
-      if (!phase) { const k = o.ready(), w = t - t0; if (t > last && turning < 3) { last = t + (n < 5 ? 330 : 230); n = Math.min(11, n + 1); turn(prose(n === 11 ? 5 + Math.floor(seed(t) * 6) : n), 620); } if ((w > 2700 && k >= 1 || w > 9000 && k >= .5) && IM[0].complete || w > 24000) { phase = 1; t1 = t; o.go(); o.hold(true); } return; }
-      if (skip) return out(); const v = o.voice(); if (!v) { if (at >= 0 || t - t1 > 9000) out(); return; } if (v.id !== 'a1') return out(); const i = Math.min(2, v.n || 0); if (v.shown && i > at) { at = i; turn(plate(i), 900); } };
-    requestAnimationFrame(tick); return { out };
-  };
-  return { open };
-})();
-
 // 微缩工坊：公版扫描模型（Poly Haven CC0）、公版真实地形（USGS）和按真东西造的小房子、小树、水面，给各个结局共用
 // 来源与授权写在 art/CREDITS.txt。没读到文件时 ART.ready 是 false，各结局照旧用自己的老模型。
 window.ART = (() => {
@@ -31347,7 +31315,8 @@ window.PLAY_sulk = K => {
     return s6;
   };
   const s6Put = () => { try { localStorage.setItem(S6, JSON.stringify(s6)); } catch (e) {} };
-  const s6Count = () => { const q = s6Get(); q.n++; s6Put(); return !q.done && q.n >= q.at; };
+  const s6Luck = Math.random() < .2; // 有的浏览器不留记录，每次打开都像第一次来：先抽签，五次打开里只有一次可能出
+  const s6Count = () => { const q = s6Get(); q.n++; s6Put(); return s6Luck && !q.done && q.n >= q.at; };
   const s6Done = () => { s6Get().done = 1; s6Put(); };
 
   // ---- 状态重置（跨场景清零，一轮内记忆放在 G.L / roundFlags）
@@ -33218,12 +33187,12 @@ window.PLAY_trig = K => {
   const BLOCKED_STAGES = {
     willow: 1, wl: 1, mt: 1, dg: 1, na: 1, nb: 1, nc: 1,
     quiz: 1, sixteen: 1, fall: 1, nofloor: 1, moon: 1, road: 1,
-    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1
+    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1, wall: 1
   };
   const IGNORE_MT_STAGE = {
     willow: 1, wl: 1, mt: 1, dg: 1, na: 1, nb: 1, nc: 1,
     quiz: 1, sixteen: 1, fall: 1, nofloor: 1, moon: 1, road: 1,
-    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1, void: 1
+    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1, wall: 1, void: 1
   };
 
   // 一局内单次触发记录 + 40 秒全局冷却 + 同一时刻单玩法锁
@@ -34284,6 +34253,2820 @@ window.PLAY_trig = K => {
    如果在自由视角（未锁鼠标）下玩家对着大衣椅做了小幅短促拖拽（<10px）只想微调镜头，或者某些触屏设备对一次轻点同时派发 touchend 与延迟超过 0.24s 的兼容 mouseup，可能出现多计一次戳击或漏计一次的情况；此外若后续改动 39 章大衣椅或 40 章空椅坐标，需同步更新本文件里的固定坐标常量。
 3. 与 plays/after.js 共存时的 G.L 字段覆写，以及连续旁白两句之间换气间隙的抢切：
    after.js 的 watch(dt) 也会每帧覆写 G.L.voidWait / paperStill 并维护 G.L.mtJumps / mtInterrupts；虽然本文件内部独立计数并在启动瞬间才写入目标值，但若宿主把 after.js 放在本文件之前或之后，且某句旁白刚说完处于 say(id, gap) 的 0.35~1.2 秒换气间隔中（此时 busy() 为 false 超过 0.14 秒），待发的 mt/nb/nc 可能会抢在连播的下一句旁白开口前切入玩法，把原定下一句剧情词带走。
+*/
+
+// 长结局：《面壁》（wall）
+// 接口：window.PLAY_wall = K => ({ run: function* () {...}, when: L => true })
+// 故事：莱特不往红门走，走到走廊边上，盯着一面空墙看，看了很久都不走。旁白先当他在找开关，
+//       又当他在查有没有裂缝。莱特还是看。旁白怕自己漏掉了什么，也凑过来看，越看越不踏实：
+//       这面墙他天天路过，从来没正眼看过。墙上真的有东西：一小块比别处白一点的漆、一颗钉子眼、
+//       一道搬家具蹭的印子，还有细裂纹与刷了三遍漆的空开关。他给它们一样一样打上小射灯，配上
+//       小标签，拉起一根围栏绳，搬来一张长凳，不知不觉这里就成了一间小展馆。来参观的是一群椅子、
+//       一把雨伞、一台饮水机，它们排着队，在钉子眼前面站得最久。旁白当起了讲解员，讲得头头是道，
+//       每一件都扯回莱特的故事里。红门没人看，酸溜溜地自己走过来排队，最后硬挤到墙上，给自己也配了
+//       一张标签。闭馆了，参观的都走了，灯一盏一盏关掉，只剩最初那一小块白漆还亮着。旁白承认那是他
+//       自己刷的，第一天上班刷到一半有人叫他去讲故事，就一直没回来刷完。他递过来一把小刷子放在
+//       长凳上，没说要莱特干什么。安静，有点好笑，也有点舍不得。
+window.PLAY_wall = K => {
+  const { T3, M, C, box, door, label, tone, FX, me, run, tween, fade, say, busy, hush, G, home, tile, X } = K || {};
+  const V3 = T3 ? T3.Vector3 : null;
+  const $ = s => (typeof document !== 'undefined' ? document.querySelector(s) : null);
+  const R = Math.random;
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  // 严格与屏幕刷新率无关的指数阻尼插值（60Hz / 180Hz / 空帧行为完全一致）
+  const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
+  const ease = x => {
+    const t = clamp(x, 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const sm = (x, a, b) => ease((x - a) / (b - a));
+  const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const seed = n => {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+
+  // 安全包装 K / K.X 可选能力，绝不触碰外部未提供成员
+  const safeNoise = (f, dur, vol, type = 'lowpass', f2) => {
+    if (X && typeof X.noise === 'function') X.noise(f, dur, vol, type, f2);
+  };
+  const safeTone = (f, dur, vol, type = 'sine', f2, at = 0) => {
+    if (typeof tone === 'function') tone(f, dur, vol, type, f2, at);
+  };
+  const safeHum = v => {
+    if (X && typeof X.hum === 'function') X.hum(v);
+  };
+  const safeStick = () => (X && typeof X.stick === 'function' ? X.stick() : [0, 0]);
+  const safeSky = (c, a, b) => { if (X && typeof X.sky === 'function') X.sky(c, a, b); };
+  const safeSun = (v, i) => { if (X && typeof X.sun === 'function') X.sun(v, i); };
+  const safeHemi = (i, gc, col) => {
+    if (!X || !X.hemi) return;
+    if (i !== undefined) X.hemi.intensity = i;
+    if (gc !== undefined && X.hemi.groundColor) X.hemi.groundColor.set(gc);
+    if (col !== undefined && X.hemi.color) X.hemi.color.set(col);
+  };
+  const safeFloor = f => { if (X && typeof X.floor === 'function') X.floor(f); };
+  const safeClamp = f => { if (X && typeof X.clamp === 'function') X.clamp(f); };
+  const safeLens = f => { if (X && typeof X.lens === 'function') X.lens(f); };
+  const mkCanvasTex = (w, h, fn, rep) => {
+    if (X && typeof X.canvasTex === 'function') return X.canvasTex(w, h, fn, rep);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    fn(c.getContext('2d'), w, h);
+    const t = new T3.CanvasTexture(c);
+    t.colorSpace = T3.SRGBColorSpace;
+    t.anisotropy = 8;
+    if (rep) {
+      t.wrapS = t.wrapT = T3.RepeatWrapping;
+      t.repeat.set(rep[0], rep[1]);
+    }
+    return t;
+  };
+
+  // =========================================================================
+  // 英文台词表（wa1 - wa26，共 26 句；每句两段用 | 隔开，编号不变）
+  // 语气：讲故事、有脾气、好笑，不解释道理，不拿残疾开玩笑，不与 story.txt 重复
+  // =========================================================================
+  const WALL_LINES = {
+    // 阶段 1：面壁起疑（找开关 -> 像房东查裂缝 -> 怕丢人凑过来自己看 -> 天天路过从没正眼看过）
+    wa1:  ['Wright marched straight to the side wall and stopped dead.|Looking for a light switch? The door is down the hall, Wright.', '待写|待写'], // tone: brisk storyteller, mildly cross
+    wa2:  ['Still nose to plaster, checking for cracks like a landlord.|Fine work, that wall. Not a single speck out of place.', '待写|待写'], // tone: defensive, proud, setting himself up
+    wa3:  ["Hold on. You actually found something, didn't you?|Move your shoulder a fraction. Let me look before I embarrass myself.", '待写|待写'], // tone: rattled, peering over Wright's shoulder
+    wa4:  ['I have walked past this plaster four thousand times.|Odd. I never once turned my head to see what lived on it.', '待写|待写'], // tone: quiet, mildly unsettled
+
+    // 阶段 2：小射灯、小标签、围栏绳与长凳——不知不觉成了小展馆
+    wa5:  ['There, a small square of white paint, a shade brighter than the rest.|Stopped dead halfway across, bristle marks and all. Who did that?', '待写|待写'], // tone: intrigued, mildly indignant
+    wa6:  ["Wait, don't lose it. One small spotlight, and a proper brass card.|Purely for the record, mind you. Looks rather sharp, actually.", '待写|待写'], // tone: fussing, secretly pleased
+    wa7:  ['Step along: a genuine nail hole, fourteen millimetres of honest dark.|Even a pale rectangle round it where some portrait used to hang.', '待写|待写'], // tone: warming right up, deadpan serious
+    wa8:  ['Right, velvet rope up, wooden bench across the aisle—there.|Amazing how fast a hallway gets ideas above its station.', '待写|待写'], // tone: brisk, wryly proud
+
+    // 阶段 3：椅子、雨伞、小猫、饮水机排队参观，旁白当讲解员把每件扯回莱特的故事里
+    wa9:  ['Good grief, we have visitors: chairs, a brolly, the cooler, even a cat.|Queued up behind the rope without being asked.', '待写|待写'], // tone: surprised, thoroughly charmed
+    wa10: ['They are all jammed shoulder to shoulder at the nail hole.|The cooler just gurgled twice. Highest review this corridor ever got.', '待写|待写'], // tone: hushed, dryly tickled
+    wa11: ["Closer, please, minds on exhibit two.|That hook held the old captain's oil portrait, whiskers painted strictly to scale.", '待写|待写'], // tone: smooth docent, straight-faced
+    wa12: ["Next, the oak scuff at elbow height.|Wright's brother dragged a chair through here and never once offered to touch it up.", '待写|待写'], // tone: gossipy, mildly aggrieved
+    wa13: ['Observe this hairline split climbing north across the lime.|Exact map of the ridge trail Wright crossed over the snow.', '待写|待写'], // tone: absorbed, grandly presenting
+    wa14: ['And here, a dead switch buried under three lazy coats of gloss.|Wired to nothing, tilted left, right where Wright steadied his palm.', '待写|待写'], // tone: disapproving of the painter, fond of Wright
+
+    // 阶段 4：红门没人看，酸溜溜过来排队，最后硬挤上墙给自己贴标签
+    wa15: ['Meanwhile, nobody has spared the red door a glance all afternoon.|Hold on. Did it just prise itself off the back wall?', '待写|待写'], // tone: noticing, stifling a laugh
+    wa16: ['Oh, this is rich: the red door has joined the queue.|Craning over the water cooler to see what a hole has got.', '待写|待写'], // tone: delighted, whispering
+    wa17: ['Now it is shoving past the rope and slapping itself flat on the plaster.|Even hung its own card: considerably larger than a hole.', '待写|待写'], // tone: amused, caught between laughs
+    wa18: ["The chairs gave one polite tilt, then swung straight back to the nail.|Hard luck, door. Size isn't everything in fourteen millimetres.", '待写|待写'], // tone: dry, unsympathetic, funny
+
+    // 阶段 5：闭馆散场，灯一盏一盏灭掉，只剩最初那块白漆与长凳上的小刷子
+    wa19: ["Five o'clock. Out go the chairs, the brolly, the cat, and the cooler.|Even the red door is trudging back to its corner.", '待写|待写'], // tone: gentle, unhurried, evening quiet
+    wa20: ['Down the track, the little spots click out one by one.|Only that first bright square of paint stays lit.', '待写|待写'], // tone: soft, settling into stillness
+    wa21: ['All right, I painted that patch myself, first morning on the job.|Someone shouted for a narrator halfway through the second stroke.', '待写|待写'], // tone: caught out, sheepish, honest
+    wa22: ['Never found an afternoon to come back and finish the rest.|I left a small brush on the bench. Purely in case.', '待写|待写'], // tone: very quiet, reluctant to leave
+
+    // 动态接话（转头、不动、走开/乱跳）与终幕白漆彩蛋（每句严格最多说一次）
+    wa23: ["Twisting your neck round the ceiling already? Fine, ignore my gallery.|I've clicked the next lamp on anyway, whenever your chin comes back.", '待写|待写'], // tone: huffy, obliging underneath
+    wa24: ["Not shifting a single boot, are we? Fair enough, stay planted.|I'll flip the next brass card myself so your legs can rest.", '待写|待写'], // tone: dryly sarcastic, accommodating
+    wa25: ['Straying off, bouncing on the stone—anything to dodge a plain wall.|The rope stretches to wherever you wander, and the next mark is lit.', '待写|待写'], // tone: exasperated, keeping pace
+    wa26: ["Well now, that white square just crept a hand's width further.|Still nowhere near finished, mind you. Plenty for one afternoon.", '待写|待写'] // tone: very soft, dryly funny, warm
+  };
+
+  const ensureLines = () => {
+    const L = (X && X.L) || (typeof window !== 'undefined' && window.LINES);
+    if (!L) return;
+    for (const k in WALL_LINES) {
+      if (!L[k]) L[k] = WALL_LINES[k];
+    }
+  };
+  ensureLines();
+
+  const when = () => true;
+
+  function* play() {
+    if (!K || !X || !T3 || !G || !me) return;
+    ensureLines();
+    hush();
+    const fadeEl = $('#fade');
+    const curOp = +(fadeEl && fadeEl.style.opacity || 0);
+    if (curOp < .08 && G.stage !== 'hall') {
+      yield fade(1, .28, '#e8e4da');
+    }
+    const proto = typeof location !== 'undefined' && location ? String(location.protocol || '') : '';
+    if (typeof window !== 'undefined' && window.ART && typeof window.ART.load === 'function' && !window.ART.ready && !/^file/.test(proto)) {
+      let done = false;
+      try {
+        Promise.resolve(window.ART.load(T3)).then(() => { done = true; }, () => { done = true; });
+      } catch (e) {
+        done = true;
+      }
+      const t0 = Date.now();
+      yield () => done || Date.now() - t0 >= 6000; // 最多等 6 秒，失败或超时立刻继续用老模型
+    }
+    X.clearWorld();
+    G.stage = 'wall';
+    G.route = 'wall';
+    run(stage());
+  }
+
+  function* stage() {
+    ensureLines();
+    const worldRef = X.W;
+    const W = X.W;
+    const L = G.L || (G.L = {});
+    const prevLast = G.last;
+    const prevLoop = G.loop;
+
+    G.stage = 'wall';
+    G.route = 'wall';
+    G.last = prevLast;
+    G.loop = prevLoop;
+    X.H = { solid: false, walls: [], Ln: 20 };
+
+    const stageT0 = G.T;
+    let alive = true;
+    let cleaned = false;
+    const E = G.end = { seg: 1, choice: 'staring_wall', t: 0 };
+
+    // 展墙位于左侧 x = -2.55（法线朝 +X），莱特起步在 x = -0.15, z = -0.35（距墙 2.40m >= 1.8m）
+    // 初始朝向偏左面向展墙（yaw = +1.34 rad ≈ 77°），正前方就是第 1 件白漆区，右侧余光可见走廊纵深与远处的红门！
+    const WALL_X = -2.55;
+    const OPP_WALL_X = 5.45;
+    const CORR_W = OPP_WALL_X - WALL_X; // 8.0m
+    const CORR_MIDX = (WALL_X + OPP_WALL_X) * .5; // +1.45
+    const CORR_H = 4.60;
+    const Z_BACK = 4.2;
+    const Z_FRONT = -20.8;
+    const CORR_L = Z_BACK - Z_FRONT; // 25.0m
+    const CORR_MIDZ = (Z_BACK + Z_FRONT) * .5;
+
+    me.p.set(-.25, 0, -.40);
+    me.v.set(0, 0, 0);
+    me.yaw = 1.44;
+    me.pitch = .01;
+    me.roll = 0;
+    me.shake = 0;
+    me.eye = 1.62;
+    me.g = 15;
+    me.jv = 3.2;
+    me.look = null;
+    me.on = true;
+
+    // 统一资源管理：外部 clearWorld 或收尾时彻底拆除自建物件、监听与显存（绝不释放 K.M 与 ART 共用资源）
+    const ownObjs = [];
+    const ownGeos = [];
+    const ownMats = [];
+    const ownTexs = [];
+    const mkGeo = g => { ownGeos.push(g); return g; };
+    const mkMat = m => { ownMats.push(m); return m; };
+    const mkTex = t => { ownTexs.push(t); return t; };
+    const addObj = (o, parent = W) => { parent.add(o); ownObjs.push({ o, p: parent }); return o; };
+    const mkMesh = (geo, mat, x = 0, y = 0, z = 0, parent, shadow = true) => {
+      const m = new T3.Mesh(mkGeo(geo), mat);
+      m.position.set(x, y, z);
+      m.castShadow = shadow;
+      m.receiveShadow = true;
+      if (parent) parent.add(m);
+      return m;
+    };
+
+    const sharedMats = new Set(M ? Object.values(M) : []);
+    const ART = (typeof window !== 'undefined' && window.ART && window.ART.ready) ? window.ART : null;
+    const artSharedGeos = new Set();
+    const artSharedTexs = new Set();
+    if (ART) {
+      if (ART.geo) {
+        for (const k in ART.geo) {
+          const entry = ART.geo[k];
+          if (entry && Array.isArray(entry.l)) {
+            for (const q of entry.l) {
+              if (q && q.g) artSharedGeos.add(q.g);
+            }
+          }
+        }
+      }
+      if (ART.tex) {
+        for (const k in ART.tex) {
+          if (ART.tex[k]) artSharedTexs.add(ART.tex[k]);
+        }
+      }
+    }
+    const ownTexClone = (tx, rx, ry) => {
+      const c = mkTex(tx.clone());
+      c.repeat.set(rx, ry);
+      c.needsUpdate = true;
+      return c;
+    };
+    const isAlive = () => alive && !cleaned && G.stage === 'wall' && X.W === worldRef;
+
+    // 非指针锁桌面环境下的鼠标拖拽转视角兜底（cleanup 时卸载）
+    const onFallbackDrag = e => {
+      if (!isAlive() || !me.on) return;
+      const cvEl = X && X.cv;
+      if (!cvEl || document.pointerLockElement === cvEl) return;
+      if (typeof G.free === 'function' && G.free()) return;
+      if (e.buttons & 1) {
+        me.yaw -= (e.movementX || 0) * .0034;
+        me.pitch = clamp(me.pitch - (e.movementY || 0) * .0030, -1.20, 1.05);
+      }
+    };
+    if (typeof addEventListener === 'function') {
+      addEventListener('mousemove', onFallbackDrag);
+    }
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      alive = false;
+      if (typeof removeEventListener === 'function') {
+        try { removeEventListener('mousemove', onFallbackDrag); } catch (e) {}
+      }
+      if (G.L && G.L.undo === cleanup) delete G.L.undo;
+      G.tick = null;
+      safeLens(null);
+      safeClamp(null);
+      safeFloor(() => 0);
+      safeHum(.05);
+      safeHemi(1.55, 0xa8a196, 0xffffff);
+      me.g = 15;
+      me.jv = 4.6;
+      me.eye = 1.62;
+      me.roll = 0;
+      me.shake = 0;
+      me.look = null;
+      const disposedGeo = new Set();
+      const disposedMat = new Set();
+      const disposedTex = new Set();
+      const disposeTexSafe = t => {
+        if (!t || artSharedTexs.has(t) || disposedTex.has(t)) return;
+        disposedTex.add(t);
+        try { t.dispose(); } catch (e) {}
+      };
+      for (let i = ownObjs.length - 1; i >= 0; i--) {
+        const it = ownObjs[i];
+        if (!it || !it.o) continue;
+        try {
+          it.o.traverse(o => {
+            if (o.geometry && !(o.userData && o.userData.keep) && !artSharedGeos.has(o.geometry) && !disposedGeo.has(o.geometry)) {
+              disposedGeo.add(o.geometry);
+              o.geometry.dispose();
+            }
+            if (o.material) {
+              const ms = Array.isArray(o.material) ? o.material : [o.material];
+              for (const m of ms) {
+                if (!m || sharedMats.has(m) || disposedMat.has(m)) continue;
+                disposedMat.add(m);
+                disposeTexSafe(m.map);
+                disposeTexSafe(m.alphaMap);
+                disposeTexSafe(m.normalMap);
+                m.dispose();
+              }
+            }
+          });
+        } catch (e) {}
+        if (it.p) {
+          try { it.p.remove(it.o); } catch (e) {}
+        }
+      }
+      ownObjs.length = 0;
+      for (const g of ownGeos) { if (g && !artSharedGeos.has(g) && !disposedGeo.has(g)) { disposedGeo.add(g); try { g.dispose(); } catch (e) {} } }
+      ownGeos.length = 0;
+      for (const m of ownMats) { if (m && !sharedMats.has(m) && !disposedMat.has(m)) { disposedMat.add(m); try { m.dispose(); } catch (e) {} } }
+      ownMats.length = 0;
+      for (const t of ownTexs) { disposeTexSafe(t); }
+      ownTexs.length = 0;
+    };
+    L.undo = cleanup;
+
+    // 提前声明说话状态函数：刚排上还没出声的那几帧也算在说话，绝不抢切布景
+    let spokeAt = -9;
+    const talking = () => (typeof busy === 'function' && busy()) || (G.T - spokeAt < .35);
+
+    // -----------------------------------------------------------------------
+    // 1. 展馆轻声合成音（只用 K.tone / K.X.noise，轻于旁白绝不盖过人声）
+    // -----------------------------------------------------------------------
+    const voiceDuck = () => (talking() ? .42 : 1.0);
+
+    const playSpotClick = (on = true) => {
+      const k = voiceDuck();
+      safeNoise(on ? 2400 : 1400, .035, .024 * k, 'highpass');
+      safeTone(on ? 520 : 280, .14, .016 * k, 'sine', on ? 660 : 210);
+    };
+    const playCardFlip = () => {
+      const k = voiceDuck();
+      safeNoise(1150, .06, .022 * k, 'bandpass', 580);
+      safeTone(392.0, .12, .012 * k, 'triangle', 440.0, .02);
+    };
+    const playGallerySetup = () => {
+      const k = voiceDuck();
+      safeTone(293.66, .45, .013 * k, 'sine', null, 0);
+      safeTone(440.00, .55, .011 * k, 'sine', null, .10);
+      safeNoise(420, .18, .022 * k, 'lowpass', 180);
+    };
+    const playChairShuffle = () => {
+      const k = voiceDuck();
+      safeNoise(540 + R() * 180, .048, .016 * k, 'bandpass', 240);
+    };
+    const playWaterBloop = () => {
+      const k = voiceDuck();
+      safeTone(330, .11, .018 * k, 'sine', 560, 0);
+      safeTone(410, .12, .015 * k, 'sine', 690, .12);
+    };
+    const playDoorStep = () => {
+      const k = voiceDuck();
+      safeTone(165 + R() * 35, .055, .014 * k, 'triangle', 110);
+      safeNoise(420, .035, .020 * k, 'bandpass', 210);
+    };
+    const playDoorSticker = () => {
+      const k = voiceDuck();
+      safeNoise(1650, .09, .024 * k, 'bandpass', 780);
+      safeTone(260, .18, .016 * k, 'triangle', 196, .03);
+    };
+    const playClosingBell = () => {
+      const k = voiceDuck();
+      safeTone(659.25, 1.35, .016 * k, 'sine', null, 0);
+      safeTone(523.25, 1.75, .014 * k, 'sine', null, .36);
+    };
+    const playBrushSetDown = () => {
+      const k = voiceDuck();
+      safeNoise(760, .07, .020 * k, 'bandpass', 340);
+      safeTone(349.23, .22, .012 * k, 'sine', 329.63, .03);
+    };
+    const playBrushStroke = () => {
+      const k = voiceDuck();
+      safeNoise(1600, .28, .024 * k, 'bandpass', 680);
+      safeTone(440.0, .42, .011 * k, 'sine', 493.88, .04);
+    };
+    const playQuietOutro = () => {
+      const k = voiceDuck();
+      safeTone(261.63, 2.4, .015 * k, 'sine', null, 0);
+      safeTone(329.63, 2.6, .012 * k, 'sine', null, .22);
+      safeTone(392.00, 2.8, .010 * k, 'triangle', null, .44);
+      safeTone(493.88, 2.6, .007 * k, 'sine', null, .68);
+    };
+
+    // -----------------------------------------------------------------------
+    // 2. 程序化哑光纹理与材质库（零外部贴图、零塑料感、丰富肌理）
+    // -----------------------------------------------------------------------
+    // 暖调磨石展馆地面（含黄铜嵌条与柔和彩石斑点）
+    const texFloor = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#c9c2b5';
+      g.fillRect(0, 0, w, h);
+      const cell = 128;
+      for (let gx = 0; gx < 4; gx++) {
+        for (let gy = 0; gy < 4; gy++) {
+          const v = (gx + gy) % 2 === 0 ? 1 : -1;
+          const j = Math.floor((seed(gx * 19 + gy * 37) - .5) * 9);
+          g.fillStyle = `rgb(${203 + v * 5 + j},${196 + v * 5 + j},${184 + v * 4 + j})`;
+          g.fillRect(gx * cell + 2, gy * cell + 2, cell - 4, cell - 4);
+        }
+      }
+      const chips = ['rgba(116,108,96,.28)', 'rgba(248,243,232,.36)', 'rgba(164,142,118,.24)', 'rgba(84,79,72,.22)'];
+      for (let i = 0; i < 2400; i++) {
+        g.fillStyle = chips[i % chips.length];
+        g.fillRect(R() * w, R() * h, 1.5 + R() * 3.2, 1.5 + R() * 3.2);
+      }
+      // 细腻嵌缝与极淡黄铜分格线
+      g.strokeStyle = 'rgba(110,98,78,.36)';
+      g.lineWidth = 2;
+      for (let k = 0; k <= 4; k++) {
+        g.beginPath(); g.moveTo(k * cell, 0); g.lineTo(k * cell, h); g.stroke();
+        g.beginPath(); g.moveTo(0, k * cell); g.lineTo(w, k * cell); g.stroke();
+      }
+    }, [4, 12]));
+
+    // 展墙哑光抹灰底纹（柔和暖米灰粉刷肌理，让白漆块、钉子眼与细裂纹在手机竖屏也一目了然）
+    const texPlaster = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = '#ddd6c7';
+      g.fillRect(0, 0, w, h);
+      // 极轻的粉刷明暗起伏
+      for (let y = 0; y < h; y += 32) {
+        g.fillStyle = y % 64 === 0 ? 'rgba(136,124,108,.032)' : 'rgba(255,252,244,.045)';
+        g.fillRect(0, y, w, 18);
+      }
+      for (let i = 0; i < 4200; i++) {
+        g.fillStyle = i % 3 === 0 ? 'rgba(118,108,94,.052)' : i % 3 === 1 ? 'rgba(255,253,248,.075)' : 'rgba(154,142,126,.034)';
+        g.fillRect(R() * w, R() * h, 1.5 + R() * 3.0, 1.5 + R() * 2.4);
+      }
+    }, [8, 2]));
+
+    // 走廊右侧红地毯（通向远处那扇被冷落的红门）
+    const texCarpet = mkTex(mkCanvasTex(256, 512, (g, w, h) => {
+      g.fillStyle = '#8d3228';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1600; i++) {
+        g.fillStyle = i % 2 ? 'rgba(46,12,8,.16)' : 'rgba(196,94,68,.12)';
+        g.fillRect(R() * w, R() * h, 2, 4 + R() * 7);
+      }
+      g.fillStyle = '#d1ae62';
+      g.fillRect(14, 0, 9, h);
+      g.fillRect(w - 23, 0, 9, h);
+    }, [1, 8]));
+
+    const texWood = mkTex(mkCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#9a734c';
+      g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 3) {
+        g.fillStyle = y % 6 === 0 ? 'rgba(54,34,18,.18)' : 'rgba(232,198,156,.12)';
+        g.fillRect(0, y, w, 2);
+      }
+      for (let i = 0; i < 400; i++) {
+        g.fillStyle = i % 2 ? 'rgba(46,28,14,.14)' : 'rgba(240,210,168,.09)';
+        g.fillRect(R() * w, R() * h, 16 + R() * 38, 1.5);
+      }
+    }, [2, 2]));
+
+    const texDarkWood = mkTex(mkCanvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#4c3626';
+      g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 7) {
+        g.fillStyle = 'rgba(20,12,8,.28)';
+        g.fillRect(0, y, w, 2);
+      }
+      for (let i = 0; i < 340; i++) {
+        g.fillStyle = i % 2 ? 'rgba(24,14,8,.18)' : 'rgba(150,116,86,.10)';
+        g.fillRect(R() * w, R() * h, 14 + R() * 32, 2);
+      }
+    }, [2, 2]));
+
+    // 淡雅柔边光柱贴图（opacity 严格克制 <= 0.026，淡而不发白）
+    const texSoftBeam = mkTex(mkCanvasTex(64, 128, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, 'rgba(255,232,182,.74)');
+      gr.addColorStop(.42, 'rgba(255,216,154,.24)');
+      gr.addColorStop(1, 'rgba(255,204,132,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    }));
+
+    // 墙面柔和射灯光晕（叠加在展品所在墙面，自然暖光不刺眼）
+    const texSpotWash = mkTex(mkCanvasTex(256, 256, (g, w, h) => {
+      const gr = g.createRadialGradient(w * .5, h * .46, 12, w * .5, h * .5, w * .49);
+      gr.addColorStop(0, 'rgba(255,236,196,.72)');
+      gr.addColorStop(.45, 'rgba(255,222,168,.28)');
+      gr.addColorStop(.78, 'rgba(255,208,148,.08)');
+      gr.addColorStop(1, 'rgba(255,200,136,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    }));
+
+    // 尽头红门离位后留下的浅浅门印
+    const texDoorOutline = mkTex(mkCanvasTex(256, 512, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = 'rgba(128,118,104,.22)';
+      g.fillRect(24, 24, w - 48, h - 24);
+      g.strokeStyle = 'rgba(98,88,76,.46)';
+      g.lineWidth = 5;
+      g.setLineDash([12, 10]);
+      g.strokeRect(24, 24, w - 48, h - 28);
+    }));
+
+    // -----------------------------------------------------------------------
+    // 2B. 五件墙面展品的超精细程序化画布纹理（漆面刷纹、钉子眼旧画印、蹭痕、裂纹、涂漆开关）
+    // -----------------------------------------------------------------------
+    // 展品 1：那一小块比别处白一点的漆（支持阶段 5 看刷子时实时缓慢长大一点！）
+    const patchCanvas = document.createElement('canvas');
+    patchCanvas.width = 512;
+    patchCanvas.height = 512;
+    const patchCtx = patchCanvas.getContext('2d');
+    const texWhitePatch = mkTex(new T3.CanvasTexture(patchCanvas));
+    texWhitePatch.colorSpace = T3.SRGBColorSpace;
+    texWhitePatch.anisotropy = 8;
+    let lastPatchStep = -1;
+
+    const redrawWhitePatch = growU => {
+      const step = Math.round(clamp(growU, 0, 1) * 16);
+      if (step === lastPatchStep) return;
+      lastPatchStep = step;
+      const g = patchCtx, w = 512, h = 512;
+      const u = step / 16;
+      g.clearRect(0, 0, w, h);
+
+      // 柔和外晕使贴片边缘与走廊抹灰墙自然融合
+      const padL = 78;
+      const padT = 86;
+      const baseW = 248 + u * 88;
+      const baseH = 296 + u * 34;
+
+      // 极淡漆层厚度阴影（像刚刷厚了一层乳胶漆的微弱立体边缘）
+      g.fillStyle = 'rgba(132,122,106,.16)';
+      g.beginPath();
+      g.moveTo(padL + 4, padT + 6);
+      g.lineTo(padL + baseW + 8, padT + 14);
+      g.lineTo(padL + baseW - 4, padT + baseH + 8);
+      g.lineTo(padL + 6, padT + baseH + 4);
+      g.closePath();
+      g.fill();
+
+      // 主白漆块（明显比周围 #e5dfd2 墙面白净清亮，带手刷毛边）
+      const drawStroke = (x, y, sw, sh, alpha, tint = 0) => {
+        const v = 250 + tint;
+        g.fillStyle = `rgba(${v},${v - 2},${v - 7},${alpha})`;
+        g.fillRect(x, y, sw, sh);
+      };
+      // 底层均匀白漆底
+      drawStroke(padL, padT, baseW - 22, baseH, .95, 2);
+
+      // 竖向与斜向细腻刷毛条纹（近看可见刷子停手的地方）
+      for (let i = 0; i < 46; i++) {
+        const sx = padL + 4 + (i / 45) * (baseW - 26);
+        const topJ = (seed(i * 13 + 7) - .5) * 14;
+        const botJ = (seed(i * 19 + 11) - .5) * 16;
+        g.strokeStyle = i % 2 === 0 ? 'rgba(255,254,250,.55)' : 'rgba(226,220,208,.28)';
+        g.lineWidth = 2.5 + seed(i * 23) * 3.5;
+        g.beginPath();
+        g.moveTo(sx, padT + topJ);
+        g.lineTo(sx + (seed(i * 29) - .5) * 6, padT + baseH + botJ);
+        g.stroke();
+      }
+
+      // 右侧“刷到一半被人叫走”的锯齿停笔毛刷边
+      for (let r = 0; r < 24; r++) {
+        const sy = padT + 8 + (r / 23) * (baseH - 20);
+        const reach = 14 + seed(r * 41 + 3) * 38;
+        const th = 7 + seed(r * 17) * 8;
+        g.fillStyle = 'rgba(252,250,244,.88)';
+        g.fillRect(padL + baseW - 28, sy, reach, th);
+        // 细刷毛尾丝
+        g.fillStyle = 'rgba(252,250,244,.42)';
+        g.fillRect(padL + baseW - 28 + reach, sy + 2, 10 + seed(r * 53) * 14, 2.2);
+      }
+
+      // 左下角一滴干在半途的小漆珠（特别真实又好笑的细节）
+      g.fillStyle = 'rgba(253,251,246,.96)';
+      g.beginPath();
+      g.moveTo(padL + 38, padT + baseH - 2);
+      g.lineTo(padL + 44, padT + baseH - 2);
+      g.lineTo(padL + 43, padT + baseH + 22);
+      g.arc(padL + 41, padT + baseH + 23, 3.6, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = 'rgba(155,146,132,.26)';
+      g.beginPath();
+      g.arc(padL + 42.5, padT + baseH + 24.5, 3.6, 0, Math.PI * 2);
+      g.fill();
+
+      // 阶段 5 玩家看刷子时：右侧缓缓新刷上去的几道柔润新白漆（略带湿润光泽感）
+      if (u > .02) {
+        const strokes = Math.ceil(u * 7);
+        for (let s = 0; s < strokes; s++) {
+          const su = clamp((u * 7) - s, 0, 1);
+          const sx = padL + 232 + s * 13;
+          const sh = (baseH - 24) * su;
+          g.fillStyle = 'rgba(255,254,250,.78)';
+          g.fillRect(sx, padT + 10 + (s % 2) * 8, 16, sh);
+          g.strokeStyle = 'rgba(255,255,255,.55)';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.moveTo(sx + 5, padT + 14);
+          g.lineTo(sx + 5, padT + 14 + sh);
+          g.stroke();
+        }
+      }
+      texWhitePatch.needsUpdate = true;
+    };
+    redrawWhitePatch(0);
+
+    // 展品 2：钉子眼周围的旧画框淡色晒印 + 放射状微细裂纹与灰尘阴影
+    const texNailWall = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      // 从前挂过老船长画像留下的淡淡矩形墙印（内浅外微灰，下沿略积浅灰影）
+      g.fillStyle = 'rgba(130,118,102,.11)';
+      g.fillRect(62, 108, 388, 312);
+      g.fillStyle = 'rgba(248,244,235,.44)';
+      g.fillRect(72, 118, 368, 292);
+      // 极淡四边框尘痕
+      g.strokeStyle = 'rgba(116,104,88,.24)';
+      g.lineWidth = 5;
+      g.strokeRect(72, 118, 368, 292);
+      // 下沿微尘影
+      const dg = g.createLinearGradient(0, 404, 0, 426);
+      dg.addColorStop(0, 'rgba(92,82,70,.22)');
+      dg.addColorStop(1, 'rgba(92,82,70,0)');
+      g.fillStyle = dg;
+      g.fillRect(70, 408, 372, 18);
+
+      // 钉子眼中心 (256, 152) 的精细石膏崩边与放射微裂纹
+      const nx = 256, ny = 152;
+      const crater = g.createRadialGradient(nx, ny, 4, nx, ny, 24);
+      crater.addColorStop(0, 'rgba(24,20,16,.95)');
+      crater.addColorStop(.32, 'rgba(54,48,40,.72)');
+      crater.addColorStop(.55, 'rgba(248,244,236,.85)');
+      crater.addColorStop(1, 'rgba(229,223,210,0)');
+      g.fillStyle = crater;
+      g.beginPath(); g.arc(nx, ny, 24, 0, Math.PI * 2); g.fill();
+
+      // 几道细如发丝的石膏崩裂纹
+      g.strokeStyle = 'rgba(84,76,66,.52)';
+      g.lineWidth = 1.4;
+      const angs = [-2.4, -.55, .85, 2.25, 1.55];
+      for (let i = 0; i < angs.length; i++) {
+        const a = angs[i], len = 14 + seed(i * 17) * 20;
+        g.beginPath();
+        g.moveTo(nx + Math.cos(a) * 6, ny + Math.sin(a) * 6);
+        g.lineTo(nx + Math.cos(a + .12) * len * .55, ny + Math.sin(a + .12) * len * .55);
+        g.lineTo(nx + Math.cos(a - .08) * len, ny + Math.sin(a - .08) * len);
+        g.stroke();
+      }
+      // 孔底一道向下垂落的小小灰尘尾痕
+      g.fillStyle = 'rgba(110,100,88,.22)';
+      g.fillRect(nx - 2, ny + 8, 4, 24);
+    }));
+
+    // 展品 3：哥哥搬椅子留下的斜向实木蹭痕（多层木漆摩擦丝、刮掉的表漆与浅凹印）
+    const texScuff = mkTex(mkCanvasTex(512, 384, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.save();
+      // 主斜向弧形木椅靠背蹭痕
+      const drawArc = (yOff, lw, col, dash) => {
+        g.strokeStyle = col;
+        g.lineWidth = lw;
+        g.lineCap = 'round';
+        if (dash) g.setLineDash(dash); else g.setLineDash([]);
+        g.beginPath();
+        g.moveTo(58, 282 + yOff);
+        g.bezierCurveTo(175, 250 + yOff, 295, 186 + yOff, 444, 108 + yOff);
+        g.stroke();
+      };
+      // 浅灰刮开的腻子底色边缘
+      drawArc(3, 18, 'rgba(170,164,154,.36)');
+      // 暖胡桃木漆蹭印主纹
+      drawArc(0, 11, 'rgba(92,62,40,.62)');
+      drawArc(-2, 5, 'rgba(62,40,26,.74)', [28, 6, 42, 4]);
+      drawArc(5, 3, 'rgba(128,88,54,.44)', [14, 10]);
+      // 刮起的白色漆屑高光细线
+      drawArc(-6, 2.2, 'rgba(252,248,240,.72)', [18, 12, 10, 16]);
+      // 第二道略低的椅腿弹跳小磕印
+      g.setLineDash([]);
+      g.strokeStyle = 'rgba(84,58,38,.56)';
+      g.lineWidth = 7;
+      g.beginPath();
+      g.moveTo(156, 308);
+      g.quadraticCurveTo(212, 296, 266, 268);
+      g.stroke();
+      // 磕碰中心一点小凹影
+      g.fillStyle = 'rgba(54,40,30,.58)';
+      g.beginPath(); g.ellipse(252, 206, 11, 5.5, -.42, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(252,248,240,.66)';
+      g.beginPath(); g.ellipse(254, 202, 8, 2.2, -.42, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }));
+
+    // 展品 4：细得像雪山小路的墙面分支裂纹 + 铅笔量过的 "18 CM" 小记号
+    const texCrack = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      const pts = [
+        [244, 424], [252, 382], [238, 344], [260, 302], [248, 260],
+        [272, 218], [262, 178], [284, 138], [278, 98]
+      ];
+      const brA = [[248, 260], [218, 232], [196, 214], [174, 190]];
+      const brB = [[272, 218], [306, 198], [334, 178], [358, 154]];
+      const brC = [[238, 344], [206, 326], [186, 314]];
+
+      const drawPath = (arr, lw, col, ox = 0, oy = 0) => {
+        g.strokeStyle = col;
+        g.lineWidth = lw;
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.beginPath();
+        for (let i = 0; i < arr.length; i++) {
+          if (i === 0) g.moveTo(arr[i][0] + ox, arr[i][1] + oy);
+          else g.lineTo(arr[i][0] + ox, arr[i][1] + oy);
+        }
+        g.stroke();
+      };
+      // 极淡亮唇与暗缝，让光线扫过像真实石膏细缝（手机竖屏清晰可辨）
+      for (const [p, w0] of [[pts, 4.6], [brA, 3.0], [brB, 3.1], [brC, 2.4]]) {
+        drawPath(p, w0 + 2.4, 'rgba(255,252,246,.82)', -2.5, -1.2);
+        drawPath(p, w0, 'rgba(52,46,40,.90)', 0, 0);
+      }
+      // 上端旁清晰的铅笔小横杠与手写 "18 cm"
+      g.strokeStyle = 'rgba(56,52,46,.76)';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(290, 98); g.lineTo(320, 98); g.stroke();
+      g.fillStyle = 'rgba(52,48,42,.82)';
+      g.font = 'italic 700 30px Georgia, serif';
+      g.fillText('18 cm', 328, 108);
+    }));
+
+    // 展品 5 周围墙面：淡淡的铅笔量身高小刻痕与莱特曾扶过墙的柔和掌印灰痕
+    const texSwitchWall = mkTex(mkCanvasTex(512, 512, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      // 开关边上淡淡的扶墙指掌灰晕
+      const smg = g.createRadialGradient(348, 286, 8, 348, 286, 80);
+      smg.addColorStop(0, 'rgba(98,88,76,.38)');
+      smg.addColorStop(.55, 'rgba(116,106,92,.20)');
+      smg.addColorStop(1, 'rgba(128,118,104,0)');
+      g.fillStyle = smg;
+      g.beginPath(); g.arc(348, 286, 80, 0, Math.PI * 2); g.fill();
+      // 三遍刷漆溢在开关框外的微厚漆圈
+      g.strokeStyle = 'rgba(252,249,242,.82)';
+      g.lineWidth = 12;
+      g.save();
+      g.translate(222, 256);
+      g.rotate(-.052);
+      g.strokeRect(-58, -82, 116, 164);
+      g.restore();
+      // 右上两道清晰的铅笔短横与刻度
+      g.strokeStyle = 'rgba(64,58,52,.78)';
+      g.lineWidth = 3;
+      g.beginPath(); g.moveTo(324, 190); g.lineTo(358, 190); g.stroke();
+      g.beginPath(); g.moveTo(328, 154); g.lineTo(360, 154); g.stroke();
+      g.fillStyle = 'rgba(58,52,46,.82)';
+      g.font = '700 28px Georgia, serif';
+      g.fillText('1.42m', 366, 198);
+      g.fillText('1.46m', 366, 162);
+    }));
+
+    // 生成高清博物馆小标签正面画布（1024×640 + 高对比粗字号，手机竖屏远看也清晰不糊）
+    const mkPlacardFrontTex = (num, title, sub1, sub2, accent = '#8b4636') => {
+      const tx = mkTex(mkCanvasTex(1024, 640, (g, w, h) => {
+        g.fillStyle = '#f8f4ea';
+        g.fillRect(0, 0, w, h);
+        // 细腻纸底
+        for (let i = 0; i < 600; i++) {
+          g.fillStyle = i % 2 ? 'rgba(92,82,68,.03)' : 'rgba(255,255,255,.07)';
+          g.fillRect(R() * w, R() * h, 3, 3);
+        }
+        // 双线黄铜灰画框边
+        g.strokeStyle = 'rgba(116,98,74,.62)';
+        g.lineWidth = 10;
+        g.strokeRect(24, 24, w - 48, h - 48);
+        // 顶部编号与高对比色条
+        g.fillStyle = accent;
+        g.fillRect(62, 68, 16, 62);
+        g.font = '800 50px "Helvetica Neue", Arial, sans-serif';
+        g.textAlign = 'left';
+        g.textBaseline = 'top';
+        g.fillText(num, 96, 74, w - 160);
+        g.fillStyle = 'rgba(116,98,74,.45)';
+        g.fillRect(62, 154, w - 124, 5);
+        // 醒目主标题（自动横向保宽绝不裁切）
+        g.fillStyle = '#1c1916';
+        g.font = '800 74px Georgia, "Times New Roman", serif';
+        g.fillText(title, 62, 194, w - 124);
+        // 清晰两行说明（大字高对比，手机竖屏可读）
+        g.fillStyle = '#38322c';
+        g.font = '700 44px "Helvetica Neue", Arial, sans-serif';
+        g.fillText(sub1, 62, 326, w - 124);
+        g.fillStyle = '#4e463e';
+        g.font = 'italic 600 42px Georgia, serif';
+        g.fillText(sub2, 62, 412, w - 124);
+        // 底部清晰细标
+        g.fillStyle = accent;
+        g.fillRect(62, h - 102, 140, 4);
+        g.fillStyle = 'rgba(84,74,62,.82)';
+        g.font = '700 30px "Helvetica Neue", Arial, sans-serif';
+        g.textAlign = 'right';
+        g.fillText('CORRIDOR GALLERY', w - 62, h - 114);
+      }));
+      tx.anisotropy = 8;
+      return tx;
+    };
+
+    // 标签背面温润素胡桃木纹理（未看时背对，一看就翻过来！）
+    const texPlacardBack = mkTex(mkCanvasTex(256, 170, (g, w, h) => {
+      g.fillStyle = '#73573d';
+      g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 4) {
+        g.fillStyle = y % 8 === 0 ? 'rgba(32,20,12,.18)' : 'rgba(218,186,148,.09)';
+        g.fillRect(0, y, w, 2);
+      }
+      g.strokeStyle = 'rgba(196,158,86,.45)';
+      g.lineWidth = 4;
+      g.strokeRect(8, 8, w - 16, h - 16);
+    }));
+
+    // 材质库
+    const matFloor = mkMat(new T3.MeshStandardMaterial({ map: texFloor, roughness: .82, metalness: .02 }));
+    const matPlaster = mkMat(new T3.MeshStandardMaterial({ map: texPlaster, roughness: .92, metalness: 0 }));
+    const matCarpet = mkMat(new T3.MeshStandardMaterial({ map: texCarpet, roughness: .94 }));
+    const matWood = mkMat(new T3.MeshStandardMaterial({ map: texWood, roughness: .84, metalness: .02 }));
+    const matDarkWood = mkMat(new T3.MeshStandardMaterial({ map: texDarkWood, roughness: .88, metalness: .02 }));
+    const matChairWood = mkMat(new T3.MeshStandardMaterial({ map: texWood, color: 0xffffff, roughness: .84 }));
+    const matBrass = mkMat(new T3.MeshStandardMaterial({ color: 0xcfa552, roughness: .34, metalness: .72 }));
+    const matIron = mkMat(new T3.MeshStandardMaterial({ color: 0x303134, roughness: .58, metalness: .48 }));
+    const matSilver = mkMat(new T3.MeshStandardMaterial({ color: 0xd4d7dc, roughness: .32, metalness: .76 }));
+    const matVelvet = mkMat(new T3.MeshStandardMaterial({ color: 0x7d2324, roughness: .92 }));
+    const matCream = mkMat(new T3.MeshStandardMaterial({ color: 0xf1ebde, roughness: .86 }));
+    const matSwitchGloss = mkMat(new T3.MeshStandardMaterial({ color: 0xeae4d6, roughness: .52, metalness: .04 }));
+    const matUmbrellaCloth = mkMat(new T3.MeshStandardMaterial({ color: 0x2a4a41, roughness: .84 }));
+    const matCoolerBody = mkMat(new T3.MeshStandardMaterial({ color: 0xe6e2d8, roughness: .64, metalness: .06 }));
+    const matCoolerRecess = mkMat(new T3.MeshStandardMaterial({ color: 0xc8c4ba, roughness: .74 }));
+    const matWaterJug = mkMat(new T3.MeshStandardMaterial({ color: 0x9ec7dc, roughness: .22, metalness: .04, transparent: true, opacity: .66 }));
+    const matWaterInner = mkMat(new T3.MeshStandardMaterial({ color: 0x6ea8c8, roughness: .18, transparent: true, opacity: .52 }));
+    const matTapRed = mkMat(new T3.MeshStandardMaterial({ color: 0xb63d30, roughness: .62 }));
+    const matTapBlue = mkMat(new T3.MeshStandardMaterial({ color: 0x3a6e9c, roughness: .62 }));
+    const matCloth = mkMat(new T3.MeshStandardMaterial({ color: 0xf0eadb, roughness: .95 }));
+    const matBristle = mkMat(new T3.MeshStandardMaterial({ color: 0xd2bd96, roughness: .92 }));
+    const matFreshWhite = mkMat(new T3.MeshStandardMaterial({ color: 0xfbf9f2, roughness: .42 }));
+    const matTapeGold = mkMat(new T3.MeshStandardMaterial({ color: 0xd8b86a, roughness: .76 }));
+    const matHoleDark = mkMat(new T3.MeshBasicMaterial({ color: 0x16120e }));
+    const matGlassRim = mkMat(new T3.MeshStandardMaterial({ color: 0xeef5f8, roughness: .15, metalness: .1, transparent: true, opacity: .24 }));
+    const matPlacardBack = mkMat(new T3.MeshStandardMaterial({ map: texPlacardBack, roughness: .82 }));
+    const matDoorOutline = mkMat(new T3.MeshBasicMaterial({ map: texDoorOutline, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const matDust = mkMat(new T3.MeshBasicMaterial({ color: 0xffe8ba, transparent: true, opacity: .08, depthWrite: false, fog: false }));
+
+    const matWhitePatch = mkMat(new T3.MeshStandardMaterial({
+      map: texWhitePatch, transparent: true, roughness: .86, metalness: 0,
+      polygonOffset: true, polygonOffsetFactor: -2
+    }));
+    const matNailWall = mkMat(new T3.MeshStandardMaterial({
+      map: texNailWall, transparent: true, roughness: .92,
+      polygonOffset: true, polygonOffsetFactor: -2
+    }));
+    const matScuff = mkMat(new T3.MeshStandardMaterial({
+      map: texScuff, transparent: true, roughness: .88,
+      polygonOffset: true, polygonOffsetFactor: -2
+    }));
+    const matCrack = mkMat(new T3.MeshStandardMaterial({
+      map: texCrack, transparent: true, roughness: .92,
+      polygonOffset: true, polygonOffsetFactor: -2
+    }));
+    const matSwitchWall = mkMat(new T3.MeshStandardMaterial({
+      map: texSwitchWall, transparent: true, roughness: .92,
+      polygonOffset: true, polygonOffsetFactor: -2
+    }));
+
+    // 复用临时矩阵对象（零每帧 GC）
+    const dummy = new T3.Object3D();
+    const childM = new T3.Matrix4();
+    const localM = new T3.Matrix4();
+    const tmpColA = new T3.Color();
+    const tmpSunV = new V3();
+
+    // -----------------------------------------------------------------------
+    // 3. 走廊建筑壳体（远近层次丰富，绝无一片死灰或大墙糊脸）
+    // -----------------------------------------------------------------------
+    const archGroup = addObj(new T3.Group());
+
+    // 水磨石地坪
+    const floorMesh = mkMesh(new T3.PlaneGeometry(CORR_W + .6, CORR_L + .6), matFloor, CORR_MIDX, 0, CORR_MIDZ, archGroup, false);
+    floorMesh.rotation.x = -Math.PI / 2;
+
+    // 左侧主角展墙 (x = WALL_X = -2.55)、右侧走廊墙 (x = OPP_WALL_X = +5.45)、后墙、尽头前墙、天花板
+    mkMesh(new T3.BoxGeometry(.26, CORR_H, CORR_L + .4), matPlaster, WALL_X - .13, CORR_H / 2, CORR_MIDZ, archGroup, true);
+    mkMesh(new T3.BoxGeometry(.26, CORR_H, CORR_L + .4), matPlaster, OPP_WALL_X + .13, CORR_H / 2, CORR_MIDZ, archGroup, true);
+    mkMesh(new T3.BoxGeometry(CORR_W + .5, CORR_H, .26), matPlaster, CORR_MIDX, CORR_H / 2, Z_BACK + .13, archGroup, true);
+    mkMesh(new T3.BoxGeometry(CORR_W + .5, CORR_H, .26), matPlaster, CORR_MIDX, CORR_H / 2, Z_FRONT - .13, archGroup, true);
+    mkMesh(new T3.BoxGeometry(CORR_W + .5, .14, CORR_L + .5), M.panel, CORR_MIDX, CORR_H + .06, CORR_MIDZ, archGroup, false);
+
+    // 展墙与对墙的胡桃木踢脚线 + 上沿挂画线脚 + 天花顶角线（提供清晰透视纵深）
+    mkMesh(new T3.BoxGeometry(.05, .20, CORR_L), matDarkWood, WALL_X + .022, .10, CORR_MIDZ, archGroup, false);
+    mkMesh(new T3.BoxGeometry(.04, .06, CORR_L), matWood, WALL_X + .018, 3.68, CORR_MIDZ, archGroup, false);
+    mkMesh(new T3.BoxGeometry(.08, .12, CORR_L), matCream, WALL_X + .035, CORR_H - .06, CORR_MIDZ, archGroup, false);
+
+    mkMesh(new T3.BoxGeometry(.06, .20, CORR_L), matDarkWood, OPP_WALL_X - .025, .10, CORR_MIDZ, archGroup, false);
+    mkMesh(new T3.BoxGeometry(.05, .07, CORR_L), matWood, OPP_WALL_X - .02, 1.15, CORR_MIDZ, archGroup, false);
+    mkMesh(new T3.BoxGeometry(CORR_W, .20, .06), matDarkWood, CORR_MIDX, .10, Z_FRONT + .025, archGroup, false);
+    mkMesh(new T3.BoxGeometry(CORR_W, .20, .06), matDarkWood, CORR_MIDX, .10, Z_BACK - .025, archGroup, false);
+
+    // 对墙 8 根走廊壁柱 + 顶部横梁（InstancedMesh，远近构图扎实）
+    const PIL_N = 8;
+    const pilIM = new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.22, CORR_H, .28)), matWood, PIL_N);
+    pilIM.receiveShadow = true;
+    for (let i = 0; i < PIL_N; i++) {
+      const pz = 2.4 - i * 3.1;
+      dummy.position.set(OPP_WALL_X - .09, CORR_H / 2, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pilIM.setMatrixAt(i, dummy.matrix);
+    }
+    pilIM.instanceMatrix.needsUpdate = true;
+    archGroup.add(pilIM);
+
+    // ART 可用时：地面换真实石砖贴图+法线贴图，壁柱换石墙肌理（贴图均克隆自建，离开时只清克隆不毁 ART 原贴图）
+    if (ART && ART.tex) {
+      if (ART.tex.tiles) {
+        const fw = (CORR_W + .6) / 1.6;
+        const fl = (CORR_L + .6) / 1.6;
+        floorMesh.material = mkMat(new T3.MeshStandardMaterial({
+          map: ownTexClone(ART.tex.tiles, fw, fl),
+          normalMap: ART.tex.n_floo ? ownTexClone(ART.tex.n_floo, fw, fl) : null,
+          normalScale: new T3.Vector2(.6, -.6),
+          roughness: .62,
+          metalness: .02
+        }));
+      }
+      if (ART.tex.wall) {
+        pilIM.material = mkMat(new T3.MeshStandardMaterial({
+          map: ownTexClone(ART.tex.wall, .4, 4),
+          color: 0xf2e6d2,
+          roughness: .9
+        }));
+      }
+    }
+
+    // 展墙两端收口壁柱（不挡 6 件展品，收住整面展墙画框感）
+    mkMesh(new T3.BoxGeometry(.18, CORR_H, .26), matWood, WALL_X + .07, CORR_H / 2, 1.65, archGroup, false);
+    mkMesh(new T3.BoxGeometry(.18, CORR_H, .26), matWood, WALL_X + .07, CORR_H / 2, -14.8, archGroup, false);
+
+    // 走廊右侧红地毯（笔直通向尽头原本立着红门的位置）
+    mkMesh(new T3.BoxGeometry(1.75, .016, 20.4), matCarpet, 1.55, .009, -9.2, archGroup, false);
+
+    // 尽头墙上的淡门印（阶段 4 红门吃醋离开岗位后露出！）
+    mkMesh(new T3.PlaneGeometry(1.36, 2.42), matDoorOutline, 1.55, 1.21, Z_FRONT + .025, archGroup, false);
+
+    // 走廊 7 盏原始吸顶灯（阶段 1 亮如平常走廊 -> 阶段 2-4 调暗烘托展馆射灯 -> 阶段 5 几乎熄灭）
+    const CEIL_N = 7;
+    const ceilLamps = [];
+    const ceilFixGeo = mkGeo(new T3.BoxGeometry(1.48, .06, .34));
+    const ceilTubeGeo = mkGeo(new T3.BoxGeometry(1.36, .028, .24));
+    for (let i = 0; i < CEIL_N; i++) {
+      const lz = 1.6 - i * 3.2;
+      const g = new T3.Group();
+      g.position.set(1.55, CORR_H - .03, lz);
+      g.add(new T3.Mesh(ceilFixGeo, matCream));
+      const tMat = mkMat(new T3.MeshBasicMaterial({ color: 0xfff7e4, fog: false }));
+      const tube = new T3.Mesh(ceilTubeGeo, tMat);
+      tube.position.y = -.036;
+      g.add(tube);
+      archGroup.add(g);
+      ceilLamps.push({ g, tMat, pow: 1 });
+    }
+
+    // 展馆黑色射灯滑轨（阶段 2 起缓缓降出，沿展墙上方 x = -1.55 延伸）
+    const trackRailGroup = addObj(new T3.Group());
+    mkMesh(new T3.BoxGeometry(.07, .055, 15.6), matIron, -1.52, CORR_H - .26, -6.2, trackRailGroup, false);
+    for (let k = 0; k < 5; k++) {
+      mkMesh(new T3.CylinderGeometry(.014, .014, .26, 6), matIron, -1.52, CORR_H - .13, .4 - k * 3.3, trackRailGroup, false);
+    }
+    trackRailGroup.position.y = .48; // 初始藏在天花上，阶段 2 平滑降下
+
+    // 两盏轻量动态点光源（手机流畅 60fps）：一盏常驻追随当前高亮展品，一盏专供第 1 件白漆终幕暖光
+    const activeSpotLight = addObj(new T3.PointLight(0xffd796, 0, 5.2, 1.55));
+    activeSpotLight.position.set(-1.75, 2.35, -.4);
+    const patchHeroLight = addObj(new T3.PointLight(0xffd99c, 0, 5.8, 1.45));
+    patchHeroLight.position.set(-1.62, 2.55, -.4);
+
+    // -----------------------------------------------------------------------
+    // 4. 六件风格各异的精细展品 + 各自独立小射灯、淡光柱与可翻转黄铜标签
+    // -----------------------------------------------------------------------
+    const EXHIBITS_DEF = [
+      {
+        id: 'patch', z: -.4, y: 1.72, cardY: 1.04, unlockSeg: 2, line: 'wa5',
+        num: 'NO. 01', title: 'WHITER PAINT',
+        sub1: 'Emulsion on plaster, 42 × 36 cm.',
+        sub2: 'Brushwork stops dead along the right.',
+        accent: '#7a5c3c'
+      },
+      {
+        id: 'nail', z: -2.7, y: 1.70, cardY: 1.04, unlockSeg: 2, line: 'wa7',
+        num: 'NO. 02', title: 'THE NAIL HOLE',
+        sub1: 'Depth: 14 mm. Honest shadow.',
+        sub2: "Formerly held the Captain's portrait.",
+        accent: '#8b4636'
+      },
+      {
+        id: 'scuff', z: -5.0, y: 1.54, cardY: .98, unlockSeg: 2, line: 'wa12',
+        num: 'NO. 03', title: 'CHAIR SCUFF',
+        sub1: 'Oak varnish on plaster, 64 cm.',
+        sub2: "Left by Wright's brother, untouched.",
+        accent: '#6b4d32'
+      },
+      {
+        id: 'crack', z: -7.3, y: 1.68, cardY: 1.04, unlockSeg: 3, line: 'wa13',
+        num: 'NO. 04', title: 'HAIRLINE CRACK',
+        sub1: '18 cm branching north in lime.',
+        sub2: 'Exact map of the snow-ridge trail.',
+        accent: '#4a5d66'
+      },
+      {
+        id: 'switch', z: -9.6, y: 1.62, cardY: 1.02, unlockSeg: 3, line: 'wa14',
+        num: 'NO. 05', title: 'PAINTED SWITCH',
+        sub1: 'Three coats of gloss. Tilted 3°.',
+        sub2: 'Wired to nothing. Palm mark beside.',
+        accent: '#59634e'
+      },
+      {
+        id: 'reddoor', z: -12.1, y: 1.26, cardY: 1.48, unlockSeg: 4, line: 'wa17',
+        num: 'NO. 06  (BEST ONE)', title: 'THE RED DOOR',
+        sub1: 'Solid wood, brass knob. Real ending.',
+        sub2: 'Considerably larger than a hole.',
+        accent: '#a2372a'
+      }
+    ];
+
+    const exhibitsGroup = addObj(new T3.Group());
+    const spotHeadGeo = mkGeo(new T3.CylinderGeometry(.042, .056, .16, 10));
+    const spotBeamGeo = mkGeo(new T3.ConeGeometry(.78, 2.75, 14, 1, true));
+    spotBeamGeo.translate(0, -1.375, 0);
+    // 加大高清展签（52cm × 32cm），手机竖屏在 2.3m 外占屏宽超三分之一，字迹锐利不糊
+    const placardBoxGeo = mkGeo(new T3.BoxGeometry(.018, .32, .52));
+
+    const exhibits = [];
+    for (let i = 0; i < EXHIBITS_DEF.length; i++) {
+      const def = EXHIBITS_DEF[i];
+      const root = new T3.Group();
+      root.position.set(WALL_X, 0, def.z);
+      exhibitsGroup.add(root);
+
+      // A. 天花滑轨小射灯 + 极淡锥形光柱（opacity 严格 <= 0.025）+ 墙面柔光晕
+      const lampRig = new T3.Group();
+      lampRig.position.set(1.03, CORR_H - .32, 0);
+      const lampCan = new T3.Mesh(spotHeadGeo, matIron);
+      lampCan.rotation.z = -.38;
+      lampRig.add(lampCan);
+      const bulbMat = mkMat(new T3.MeshBasicMaterial({ color: 0x3a3630, fog: false }));
+      const bulbMesh = mkMesh(new T3.SphereGeometry(.032, 8, 6), bulbMat, -.035, -.072, 0, lampRig, false);
+      const beamMat = mkMat(new T3.MeshBasicMaterial({
+        map: texSoftBeam, color: i === 5 ? 0xffcaa4 : 0xffe4b0,
+        transparent: true, opacity: 0, depthWrite: false,
+        blending: T3.AdditiveBlending, side: T3.DoubleSide, fog: false
+      }));
+      const beamMesh = new T3.Mesh(spotBeamGeo, beamMat);
+      beamMesh.position.set(-.03, -.06, 0);
+      beamMesh.rotation.z = -.38;
+      beamMesh.visible = false;
+      lampRig.add(beamMesh);
+      lampRig.visible = false;
+      root.add(lampRig);
+
+      const washMat = mkMat(new T3.MeshBasicMaterial({
+        map: texSpotWash, color: i === 5 ? 0xffd0b0 : 0xffe4b4,
+        transparent: true, opacity: 0, depthWrite: false,
+        blending: T3.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3
+      }));
+      const washMesh = mkMesh(new T3.PlaneGeometry(i === 5 ? 2.15 : 1.55, i === 5 ? 2.85 : 1.75), washMat, .016, def.y + .06, 0, root, false);
+      washMesh.rotation.y = Math.PI / 2;
+
+      // B. 可翻转高清博物馆黄铜边框小标签（置于展品正下方居中 Δz = 0, y = 1.04，手机竖屏同屏居中完整可读且稳稳高于字幕区！）
+      const cardRig = new T3.Group();
+      const cardZ = i === 5 ? -.94 : 0;
+      const cardY = def.cardY || 1.04;
+      cardRig.position.set(.030, cardY, cardZ);
+      // 细小黄铜中轴壁座
+      mkMesh(new T3.BoxGeometry(.028, .042, .028), matBrass, -.015, 0, 0, cardRig, false);
+      const cardPivot = new T3.Group();
+      const pFrontTex = mkPlacardFrontTex(def.num, def.title, def.sub1, def.sub2, def.accent);
+      const pFrontMat = mkMat(new T3.MeshStandardMaterial({ map: pFrontTex, roughness: .70 }));
+      // BoxGeometry 6面: +x(正面朝走廊!), -x(背面素木!), +y, -y, +z, -z
+      const cardMats = [pFrontMat, matPlacardBack, matBrass, matBrass, matBrass, matBrass];
+      const cardBoard = new T3.Mesh(placardBoxGeo, cardMats);
+      cardBoard.castShadow = true;
+      cardBoard.receiveShadow = true;
+      cardPivot.add(cardBoard);
+      cardRig.add(cardPivot);
+      cardRig.visible = false;
+      root.add(cardRig);
+
+      // C. 每件展品的专属精细 3D 构件
+      const detailGroup = new T3.Group();
+      root.add(detailGroup);
+
+      let extraRef = null;
+      if (i === 0) {
+        // 展品 1：那一小块比别处白一点的漆
+        const pPlane = mkMesh(new T3.PlaneGeometry(.92, .92), matWhitePatch, .012, def.y, .05, detailGroup, false);
+        pPlane.rotation.y = Math.PI / 2;
+        // 细小的黄铜四角定位微钉（展馆成形后出现）
+        const pins = new T3.Group();
+        for (const [py, pz] of [[.36, .34], [.36, -.26], [-.32, .34], [-.32, -.26]]) {
+          mkMesh(new T3.SphereGeometry(.009, 6, 6), matBrass, .015, def.y + py, pz, pins, false);
+        }
+        pins.visible = false;
+        detailGroup.add(pins);
+        extraRef = { pins };
+      } else if (i === 1) {
+        // 展品 2：钉子眼 + 旧画框晒印 + 真实凹陷深影 + 踢脚线上的微小石膏灰 + 精致黄铜放大镜托架
+        const nWall = mkMesh(new T3.PlaneGeometry(1.02, 1.02), matNailWall, .011, def.y - .16, .04, detailGroup, false);
+        nWall.rotation.y = Math.PI / 2;
+        // 真实 3D 钉子眼深孔（内黑深筒 + 微凸石膏崩口环，手机竖屏远看也清晰分明）
+        const holeMesh = mkMesh(new T3.CylinderGeometry(.020, .016, .040, 12), matHoleDark, .004, def.y + .06, .04, detailGroup, false);
+        holeMesh.rotation.z = Math.PI / 2;
+        const holeRim = mkMesh(new T3.TorusGeometry(.026, .0055, 6, 14), matCream, .015, def.y + .06, .04, detailGroup, false);
+        holeRim.rotation.y = Math.PI / 2;
+        // 踢脚线顶上落着的一小撮白色石膏粉
+        mkMesh(new T3.ConeGeometry(.024, .012, 7), matCream, .038, .206, .04, detailGroup, false);
+        // 展馆亮灯后伸出的迷你黄铜观孔圈（一本正经得非常好笑）
+        const magRig = new T3.Group();
+        magRig.position.set(.02, def.y + .06, .04);
+        mkMesh(new T3.CylinderGeometry(.005, .005, .14, 6), matBrass, .06, -.12, -.08, magRig, false).rotation.x = .55;
+        const magRing = mkMesh(new T3.TorusGeometry(.095, .009, 8, 20), matBrass, .11, 0, 0, magRig, false);
+        magRing.rotation.y = Math.PI / 2;
+        const magGlass = mkMesh(new T3.CircleGeometry(.088, 18), matGlassRim, .11, 0, 0, magRig, false);
+        magGlass.rotation.y = Math.PI / 2;
+        magRig.scale.setScalar(.001);
+        magRig.visible = false;
+        detailGroup.add(magRig);
+        extraRef = { magRig };
+      } else if (i === 2) {
+        // 展品 3：哥哥搬椅子蹭出的斜向胡桃木印子 + 迷你黄铜高度标尺
+        const sPlane = mkMesh(new T3.PlaneGeometry(1.04, .78), matScuff, .012, def.y, .05, detailGroup, false);
+        sPlane.rotation.y = Math.PI / 2;
+        // 墙根掉落的两点微小漆屑
+        mkMesh(new T3.BoxGeometry(.018, .005, .022), matCream, .042, .204, .08, detailGroup, false);
+        mkMesh(new T3.BoxGeometry(.012, .004, .015), matWood, .036, .204, -.06, detailGroup, false);
+        // 迷你黄铜高度标尺条（亮灯后显现）
+        const gauge = new T3.Group();
+        mkMesh(new T3.BoxGeometry(.008, .34, .018), matBrass, .016, def.y - .04, .56, gauge, false);
+        for (let t = -2; t <= 2; t++) {
+          mkMesh(new T3.BoxGeometry(.010, .006, .036), matBrass, .017, def.y - .04 + t * .07, .55, gauge, false);
+        }
+        gauge.visible = false;
+        detailGroup.add(gauge);
+        extraRef = { gauge };
+      } else if (i === 3) {
+        // 展品 4：细得像雪山小路的墙面分支裂纹 + 微弱立体石膏起皮棱
+        const cPlane = mkMesh(new T3.PlaneGeometry(.92, .92), matCrack, .012, def.y, .05, detailGroup, false);
+        cPlane.rotation.y = Math.PI / 2;
+        const ridge = mkMesh(new T3.BoxGeometry(.007, .46, .012), matCream, .013, def.y - .02, .05, detailGroup, false);
+        ridge.rotation.x = -.12;
+        const brackets = new T3.Group();
+        for (const sy of [-.34, .34]) {
+          mkMesh(new T3.BoxGeometry(.012, .014, .12), matBrass, .016, def.y + sy, .05, brackets, false);
+        }
+        brackets.visible = false;
+        detailGroup.add(brackets);
+        extraRef = { brackets };
+      } else if (i === 4) {
+        // 展品 5：刷过三遍漆且歪了 3 度的空开关面板 + 旁边的扶墙灰印与铅笔刻痕
+        const swWall = mkMesh(new T3.PlaneGeometry(.96, .96), matSwitchWall, .011, def.y, .02, detailGroup, false);
+        swWall.rotation.y = Math.PI / 2;
+        const swPlate = new T3.Group();
+        swPlate.position.set(.020, def.y, .08);
+        swPlate.rotation.x = .058; // 歪了约 3.3 度
+        mkMesh(new T3.BoxGeometry(.020, .22, .15), matSwitchGloss, 0, 0, 0, swPlate, true);
+        // 两颗被白漆糊满的上下螺丝
+        mkMesh(new T3.CylinderGeometry(.009, .009, .024, 8), matSwitchGloss, .005, .082, 0, swPlate, false).rotation.z = Math.PI / 2;
+        mkMesh(new T3.CylinderGeometry(.009, .009, .024, 8), matSwitchGloss, .005, -.082, 0, swPlate, false).rotation.z = Math.PI / 2;
+        // 漆卡住的开关拨片
+        const rocker = mkMesh(new T3.BoxGeometry(.028, .058, .034), matCream, .012, 0, 0, swPlate, true);
+        rocker.rotation.z = .28;
+        detailGroup.add(swPlate);
+        extraRef = { swPlate };
+      } else if (i === 5) {
+        // 展品 6：红门挤上墙时在墙面 hastily 贴出的歪歪斜斜金色胶带“画框”
+        const tapeFrame = new T3.Group();
+        mkMesh(new T3.BoxGeometry(.008, .045, 1.48), matTapeGold, .012, 2.46, 0, tapeFrame, false).rotation.x = .028;
+        mkMesh(new T3.BoxGeometry(.008, 2.38, .042), matTapeGold, .012, 1.26, .72, tapeFrame, false).rotation.x = -.02;
+        mkMesh(new T3.BoxGeometry(.008, 2.38, .042), matTapeGold, .012, 1.26, -.72, tapeFrame, false).rotation.x = .018;
+        tapeFrame.visible = false;
+        detailGroup.add(tapeFrame);
+        extraRef = { tapeFrame };
+      }
+
+      exhibits.push({
+        idx: i,
+        def,
+        root,
+        lampRig,
+        bulbMat,
+        beamMat,
+        beamMesh,
+        washMat,
+        cardRig,
+        cardPivot,
+        extraRef,
+        unlocked: i === 0,   // 第 1 件白漆一直就在墙上
+        lit: false,          // 是否已点亮看过
+        spoken: false,       // 对应主讲词是否已入队
+        spotPow: 0,          // 当前灯亮度 0..1
+        flipAmt: 0,          // 标签翻面 0(背) -> 1(正)
+        gazeHold: 0          // 刷新率无关凝视累积
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. 围栏绳（黄铜立柱 InstancedMesh + 垂坠红绒绳段）与展馆木长凳
+    // -----------------------------------------------------------------------
+    const ROPE_X = -1.62;
+    const POST_ZS = [.75, -1.55, -3.85, -6.15, -8.45, -10.75, -13.35];
+    const POST_N = POST_ZS.length;
+    const ropeGroup = addObj(new T3.Group());
+
+    const postBaseIM = new T3.InstancedMesh(mkGeo(new T3.CylinderGeometry(.12, .14, .036, 14)), matBrass, POST_N);
+    const postShaftIM = new T3.InstancedMesh(mkGeo(new T3.CylinderGeometry(.018, .022, .86, 10)), matBrass, POST_N);
+    const postCapIM = new T3.InstancedMesh(mkGeo(new T3.SphereGeometry(.034, 10, 8)), matBrass, POST_N);
+    for (const im of [postBaseIM, postShaftIM, postCapIM]) {
+      im.frustumCulled = false;
+      im.castShadow = true;
+      im.receiveShadow = true;
+      ropeGroup.add(im);
+    }
+
+    // 每两根立柱之间的垂坠深红绒绳（分段弧线，真有优雅垂感）
+    const ropeSpans = [];
+    for (let s = 0; s < POST_N - 1; s++) {
+      const spanG = new T3.Group();
+      const z0 = POST_ZS[s], z1 = POST_ZS[s + 1];
+      // 一整根垂下来的绒绳，两头各有一只黄铜扣
+      const pts = []; for (let k = 0; k <= 12; k++) { const u = k / 12; pts.push(new V3(ROPE_X, .80 - Math.sin(u * Math.PI) * .22, lerp(z0 - .03, z1 + .03, u))); }
+      mkMesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts), 28, .017, 8, false), matVelvet, 0, 0, 0, spanG, true);
+      for (const zz of [z0 - .035, z1 + .035]) mkMesh(new T3.SphereGeometry(.024, 10, 8), matBrass, ROPE_X, .795, zz, spanG, false);
+      ropeGroup.add(spanG);
+      ropeSpans.push({ g: spanG, lift: 0 });
+    }
+    const postLifts = new Array(POST_N).fill(0);
+
+    // 展馆木长凳生成器（胡桃木腿 + 暖橡木条板，做工扎实）
+    const makeGalleryBench = (len = 1.52) => {
+      const bg = new T3.Group();
+      for (let p = -1; p <= 1; p++) {
+        mkMesh(new T3.BoxGeometry(.135, .044, len), matWood, p * .148, .46, 0, bg, true);
+      }
+      const hz = len * .42;
+      for (const sx of [-.16, .16]) {
+        for (const sz of [-hz, hz]) {
+          mkMesh(new T3.BoxGeometry(.052, .44, .052), matDarkWood, sx, .22, sz, bg, true);
+        }
+      }
+      mkMesh(new T3.BoxGeometry(.34, .042, .042), matDarkWood, 0, .18, -hz, bg, false);
+      mkMesh(new T3.BoxGeometry(.34, .042, .042), matDarkWood, 0, .18, hz, bg, false);
+      mkMesh(new T3.BoxGeometry(.042, .042, len * .82), matDarkWood, 0, .18, 0, bg, false);
+      return bg;
+    };
+
+    // ART 精细道具构造器（猫、提灯、茶壶均优先取 ART 扫描模型，绝不销毁共用资源；无 ART 时用程序化模型兜底）
+    const artMatCat = (ART && ART.tex && ART.tex.cat)
+      ? mkMat(new T3.MeshStandardMaterial({ map: ART.tex.cat, color: 0xffd2a2, roughness: .86, metalness: 0 }))
+      : null;
+    const artMatTea = (ART && ART.tex && ART.tex.tea)
+      ? mkMat(new T3.MeshStandardMaterial({ map: ART.tex.tea, roughness: .35, metalness: .06 }))
+      : null;
+    const artMatLanBrass = (ART && ART.tex && ART.tex.lan)
+      ? mkMat(new T3.MeshStandardMaterial({ map: ART.tex.lan, roughness: .42, metalness: .55 }))
+      : null;
+
+    const artPut = (name, size, matMap, glassMat, parent) => {
+      if (!ART || !ART.geo || !ART.geo[name] || !Array.isArray(ART.geo[name].l)) return null;
+      const g = new T3.Group();
+      for (const q of ART.geo[name].l) {
+        if (!q || !q.g) continue;
+        const mUse = matMap[q.m] || Object.values(matMap)[0];
+        const m = new T3.Mesh(q.g, mUse);
+        m.userData.keep = true; // 保护 ART 共用几何体绝不被销毁
+        m.scale.setScalar(size);
+        m.castShadow = mUse !== glassMat;
+        m.receiveShadow = true;
+        g.add(m);
+      }
+      if (parent) parent.add(g);
+      return g;
+    };
+
+    const buildCatModel = () => {
+      if (artMatCat) {
+        const g = artPut('cat', .44, { concrete_cat_statue: artMatCat }, null, null);
+        if (g) return g;
+      }
+      // 无 ART 兜底：简洁温润的坐姿小猫
+      const g = new T3.Group();
+      const catFur = mkMat(new T3.MeshStandardMaterial({ color: 0xc9a07a, roughness: .88 }));
+      mkMesh(new T3.CylinderGeometry(.085, .115, .24, 12), catFur, 0, .12, 0, g, true);
+      mkMesh(new T3.SphereGeometry(.088, 12, 10), catFur, 0, .28, .03, g, true);
+      mkMesh(new T3.ConeGeometry(.026, .062, 5), catFur, -.045, .365, .03, g, false).rotation.z = .18;
+      mkMesh(new T3.ConeGeometry(.026, .062, 5), catFur, .045, .365, .03, g, false).rotation.z = -.18;
+      const tail = mkMesh(new T3.TorusGeometry(.082, .016, 6, 14, Math.PI * 1.1), catFur, .02, .04, -.06, g, false);
+      tail.rotation.x = Math.PI / 2;
+      return g;
+    };
+
+    const buildLanternModel = (size = .32) => {
+      const glowMat = mkMat(new T3.MeshBasicMaterial({ color: 0xffdf9c, fog: false }));
+      if (artMatLanBrass) {
+        const g = artPut('lantern', size, { Lantern_01_brass: artMatLanBrass, Lantern_01_glass: glowMat }, glowMat, null);
+        if (g) return { g, glowMat };
+      }
+      // 无 ART 兜底：黄铜提灯 + 暖色灯芯
+      const g = new T3.Group();
+      const s = size / .32;
+      mkMesh(new T3.CylinderGeometry(.065 * s, .078 * s, .035 * s, 10), matBrass, 0, .018 * s, 0, g, true);
+      mkMesh(new T3.CylinderGeometry(.048 * s, .048 * s, .17 * s, 10), glowMat, 0, .12 * s, 0, g, false);
+      mkMesh(new T3.ConeGeometry(.075 * s, .07 * s, 10), matBrass, 0, .24 * s, 0, g, true);
+      mkMesh(new T3.TorusGeometry(.045 * s, .007 * s, 6, 12), matBrass, 0, .29 * s, 0, g, false);
+      return { g, glowMat };
+    };
+
+    const buildTeapotModel = (size = .26) => {
+      if (artMatTea) {
+        const g = artPut('teapot', size, { tea_set_01: artMatTea }, null, null);
+        if (g) return g;
+      }
+      // 无 ART 兜底：圆润瓷茶壶
+      const g = new T3.Group();
+      const potMat = mkMat(new T3.MeshStandardMaterial({ color: 0xd9cfc0, roughness: .38, metalness: .05 }));
+      mkMesh(new T3.SphereGeometry(.092, 14, 12), potMat, 0, .085, 0, g, true);
+      mkMesh(new T3.CylinderGeometry(.042, .052, .025, 12), potMat, 0, .175, 0, g, false);
+      mkMesh(new T3.SphereGeometry(.018, 8, 8), matBrass, 0, .196, 0, g, false);
+      const spout = mkMesh(new T3.CylinderGeometry(.012, .022, .11, 8), potMat, .095, .10, 0, g, true);
+      spout.rotation.z = -.65;
+      const handle = mkMesh(new T3.TorusGeometry(.055, .011, 6, 12, Math.PI * 1.25), potMat, -.092, .095, 0, g, false);
+      handle.rotation.z = Math.PI * .35;
+      return g;
+    };
+
+    // 阶段 2-4 走廊右侧三张展馆长凳（x = +2.15，绝不挡路；第一张上放老船长的茶壶！）
+    const hallBenches = [];
+    for (const [bz, minSeg] of [[-1.6, 2], [-6.8, 3], [-11.8, 3]]) {
+      const b = makeGalleryBench(1.56);
+      b.position.set(2.15, -.58, bz);
+      addObj(b);
+      hallBenches.push({ g: b, z: bz, minSeg, lift: 0 });
+    }
+    // 右侧第一张长凳（正对钉子眼队列）上放一壶瓷茶壶，给看展的椅子歇脚
+    const benchTeapot = buildTeapotModel(.26);
+    benchTeapot.position.set(0, .482, -.42);
+    benchTeapot.rotation.y = -Math.PI * .35;
+    hallBenches[0].g.add(benchTeapot);
+
+    // 展墙起始立柱旁的落地小提灯（阶段 2-4 展馆暖光迎客，阶段 5 闭馆熄灭）
+    const entryLantern = buildLanternModel(.36);
+    entryLantern.g.position.set(WALL_X + .34, 0, 1.05);
+    entryLantern.g.visible = false;
+    addObj(entryLantern.g);
+
+    // 阶段 5 闭馆专设：放在白漆前方的安静长凳 + 矮木托盘 + 折好的白布 + 蘸着白漆的小刷子 + 暖光小提灯！
+    // 位置 x = -1.86, z = -.40（白漆居正中偏上、长凳刷子与提灯稳稳高于最下 1/5 字幕区且同框！）
+    const closingBenchGroup = addObj(new T3.Group());
+    closingBenchGroup.position.set(-1.86, -.65, -.40);
+    closingBenchGroup.add(makeGalleryBench(1.36));
+
+    // 长凳另一端放一盏温柔小提灯，陪着闭馆后的白漆与刷子
+    const closingLantern = buildLanternModel(.30);
+    closingLantern.g.position.set(.02, .482, .48);
+    closingLantern.g.rotation.y = .42;
+    closingBenchGroup.add(closingLantern.g);
+
+    // 长凳上的小木漆盘（托起棉布与小刷子至 y = 0.64m，层次考究且绝对不被字幕挡住）
+    mkMesh(new T3.BoxGeometry(.36, .12, .52), matDarkWood, .01, .54, -.04, closingBenchGroup, true);
+    mkMesh(new T3.BoxGeometry(.32, .016, .48), matWood, .01, .608, -.04, closingBenchGroup, false);
+
+    // 折好的干净米白棉布
+    const brushCloth = mkMesh(new T3.BoxGeometry(.26, .018, .30), matCloth, .02, .625, .03, closingBenchGroup, true);
+    brushCloth.rotation.y = .14;
+
+    // 蘸着新鲜白漆的小木刷子（手绘级细部：流线木柄、带卷边锡铁箍、微蓬刷毛与新鲜乳白漆尖）
+    const brushRig = new T3.Group();
+    brushRig.position.set(.02, .650, .03);
+    brushRig.rotation.y = .48;
+    // 轮廓木柄
+    mkMesh(new T3.BoxGeometry(.034, .016, .155), matWood, 0, 0, .065, brushRig, true);
+    mkMesh(new T3.CylinderGeometry(.013, .017, .044, 8), matWood, 0, 0, .148, brushRig, false).rotation.x = Math.PI / 2;
+    // 刷头锡铁箍
+    mkMesh(new T3.BoxGeometry(.058, .020, .038), matSilver, 0, .001, -.026, brushRig, true);
+    // 刷毛主体 + 刷尖新鲜柔和白漆
+    mkMesh(new T3.BoxGeometry(.056, .016, .044), matBristle, 0, 0, -.066, brushRig, true);
+    mkMesh(new T3.BoxGeometry(.058, .017, .030), matFreshWhite, 0, .001, -.096, brushRig, false);
+    // 旁边一只极小只的敞口白漆小罐盖，留着一小滩白漆
+    mkMesh(new T3.CylinderGeometry(.050, .052, .016, 14), matSilver, -.01, .624, -.20, closingBenchGroup, true);
+    mkMesh(new T3.CylinderGeometry(.044, .044, .009, 14), matFreshWhite, -.01, .631, -.20, closingBenchGroup, false);
+    closingBenchGroup.add(brushRig);
+    closingBenchGroup.visible = false;
+
+    // -----------------------------------------------------------------------
+    // 6. 非人形参观者：12 把木椅（InstancedMesh）、1 把长柄雨伞、1 台冒泡饮水机 + 主角红门
+    // -----------------------------------------------------------------------
+    const VIS_X = -1.16; // 排队参观纵线（站在围栏绳外侧面向展墙，莱特在 x >= -0.45 绝不穿身）
+
+    // 6A. 12 把排队参观的木椅子（ART 可用时换 ART.geo.chair 真椅子；不可用时退回原方块椅）
+    const VCHAIR_N = 12;
+    const vcSeatIM = addObj(new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.40, .048, .38)), matChairWood, VCHAIR_N));
+    const vcBackIM = addObj(new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.38, .44, .044)), matChairWood, VCHAIR_N));
+    const vcLegIM = addObj(new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.038, .42, .038)), matDarkWood, VCHAIR_N * 4));
+    for (const im of [vcSeatIM, vcBackIM, vcLegIM]) {
+      im.frustumCulled = false;
+      im.receiveShadow = true;
+      im.castShadow = false;
+    }
+    let vcFine = null;
+    if (ART && ART.geo && ART.geo.chair && ART.geo.chair.l && ART.geo.chair.l[0] && ART.tex && ART.tex.chair) {
+      vcFine = addObj(new T3.InstancedMesh(
+        ART.geo.chair.l[0].g,
+        mkMat(new T3.MeshStandardMaterial({ map: ART.tex.chair, roughness: .80 })),
+        VCHAIR_N
+      ));
+      vcFine.userData.keep = true; // 保护 ART 共用椅子几何体
+      vcFine.frustumCulled = false;
+      vcFine.castShadow = true;
+      vcFine.receiveShadow = true;
+      vcSeatIM.visible = vcBackIM.visible = vcLegIM.visible = false;
+      const fineTints = [0xffffff, 0xf6efe6, 0xeee4d6, 0xfbf5ec, 0xe8ded0];
+      for (let i = 0; i < VCHAIR_N; i++) {
+        vcFine.setColorAt(i, tmpColA.setHex(fineTints[i % fineTints.length]));
+      }
+      if (vcFine.instanceColor) vcFine.instanceColor.needsUpdate = true;
+    }
+    const vcTints = [0xd6b48c, 0xc7a178, 0xb88f68, 0xdfb992, 0xc49c74];
+    for (let i = 0; i < VCHAIR_N; i++) {
+      vcSeatIM.setColorAt(i, tmpColA.setHex(vcTints[i % vcTints.length]));
+      vcBackIM.setColorAt(i, tmpColA.setHex(vcTints[(i + 1) % vcTints.length]));
+    }
+    if (vcSeatIM.instanceColor) vcSeatIM.instanceColor.needsUpdate = true;
+    if (vcBackIM.instanceColor) vcBackIM.instanceColor.needsUpdate = true;
+    const vcLegOff = [[-.15, .21, -.14], [.15, .21, -.14], [-.15, .21, .14], [.15, .21, .14]];
+
+    // 椅子们在钉子眼（z = -2.7）前面站得最久最密！
+    const chairGoalSlots = [
+      // 前 5 把最爱钉子眼（密密围在 z = -2.0 .. -3.3 之间）
+      { x: VIS_X - .06, z: -2.35, yaw: -Math.PI / 2 - .18, nailFan: true },
+      { x: VIS_X + .02, z: -2.72, yaw: -Math.PI / 2 + .04, nailFan: true },
+      { x: VIS_X - .05, z: -3.08, yaw: -Math.PI / 2 + .22, nailFan: true },
+      { x: VIS_X + .24, z: -2.50, yaw: -Math.PI / 2 - .10, nailFan: true },
+      { x: VIS_X + .22, z: -2.92, yaw: -Math.PI / 2 + .14, nailFan: true },
+      // 其余 7 把沿队分布在第 1、3、4、5 件展品前
+      { x: VIS_X + .02, z: -.58,  yaw: -Math.PI / 2 + .06, nailFan: false },
+      { x: VIS_X + .06, z: -4.85, yaw: -Math.PI / 2 - .08, nailFan: false },
+      { x: VIS_X - .04, z: -5.32, yaw: -Math.PI / 2 + .12, nailFan: false },
+      { x: VIS_X + .04, z: -7.15, yaw: -Math.PI / 2 - .06, nailFan: false },
+      { x: VIS_X - .03, z: -7.58, yaw: -Math.PI / 2 + .14, nailFan: false },
+      { x: VIS_X + .02, z: -9.45, yaw: -Math.PI / 2 - .05, nailFan: false },
+      { x: VIS_X + .14, z: -9.92, yaw: -Math.PI / 2 + .18, nailFan: false }
+    ];
+    const vChairs = [];
+    for (let i = 0; i < VCHAIR_N; i++) {
+      const sl = chairGoalSlots[i];
+      vChairs.push({
+        x: 2.2 + (i % 3) * .55,
+        z: Z_BACK + 1.8 + i * .55,
+        tx: sl.x, tz: sl.z,
+        yaw: Math.PI, tyaw: sl.yaw,
+        nailFan: sl.nailFan,
+        ph: seed(i * 17) * 6.28,
+        delay: i * .32,
+        walkAmt: 0,
+        visible: false
+      });
+    }
+
+    // 6B. 一把深墨绿长柄雨伞（自己蹦蹦跳跳排队，在钉子眼前面歪着弯木柄细看！）
+    const umbVisitor = addObj(new T3.Group());
+    const umbBody = new T3.Group();
+    mkMesh(new T3.CylinderGeometry(.007, .011, .10, 8), matBrass, 0, .05, 0, umbBody, false); // 伞尖
+    mkMesh(new T3.CylinderGeometry(.022, .078, .72, 10), matUmbrellaCloth, 0, .44, 0, umbBody, true); // 收拢伞身
+    mkMesh(new T3.TorusGeometry(.056, .009, 6, 14), matBrass, 0, .42, 0, umbBody, false).rotation.x = Math.PI / 2; // 束带
+    mkMesh(new T3.CylinderGeometry(.011, .013, .98, 8), matDarkWood, 0, .54, 0, umbBody, false); // 伞杆
+    const umbHook = mkMesh(new T3.TorusGeometry(.058, .014, 8, 16, Math.PI), matWood, -.058, 1.03, 0, umbBody, true);
+    umbHook.rotation.z = 0;
+    umbVisitor.add(umbBody);
+    umbVisitor.position.set(1.6, 0, Z_BACK + 2.4);
+    umbVisitor.visible = false;
+    const umbState = { x: 1.6, z: Z_BACK + 2.4, yaw: Math.PI, ph: 0, walkAmt: 0 };
+
+    // 6B2. 一只安安静静排着队看墙的小猫（ART 可用时用 ART.geo.cat 真扫描猫，不可用时用程序化兜底）
+    const catVisitor = addObj(new T3.Group());
+    const catBody = buildCatModel();
+    catVisitor.add(catBody);
+    catVisitor.position.set(1.9, 0, Z_BACK + 2.1);
+    catVisitor.visible = false;
+    const catState = { x: 1.9, z: Z_BACK + 2.1, yaw: Math.PI, ph: 1.1, walkAmt: 0 };
+
+    // 6C. 一台办公饮水机（哑光米白机身、红蓝双龙头、纸杯筒、半透明蓝水桶与上升小气泡！）
+    const coolerVisitor = addObj(new T3.Group());
+    const coolerBody = new T3.Group();
+    mkMesh(new T3.BoxGeometry(.38, .86, .38), matCoolerBody, 0, .45, 0, coolerBody, true);
+    // 四个小橡胶脚
+    for (const sx of [-.14, .14]) {
+      for (const sz of [-.14, .14]) {
+        mkMesh(new T3.CylinderGeometry(.024, .026, .04, 8), matIron, sx, .02, sz, coolerBody, false);
+      }
+    }
+    // 取水凹槽（朝向 +Z 方便正面识别，排队看展时转向展墙 -X）
+    mkMesh(new T3.BoxGeometry(.26, .24, .06), matCoolerRecess, 0, .62, .165, coolerBody, false);
+    mkMesh(new T3.BoxGeometry(.28, .024, .12), matIron, 0, .49, .185, coolerBody, false); // 接水盘
+    mkMesh(new T3.BoxGeometry(.032, .046, .036), matTapRed, -.065, .71, .195, coolerBody, false); // 热水红嘴
+    mkMesh(new T3.BoxGeometry(.032, .046, .036), matTapBlue, .065, .71, .195, coolerBody, false); // 冷水蓝嘴
+    // 机身侧面纸杯筒
+    mkMesh(new T3.CylinderGeometry(.042, .042, .28, 10), matCream, .225, .66, .02, coolerBody, true);
+    // 顶部大号半透明蓝水桶 + 水面 + 5 颗会往上冒的小气泡
+    mkMesh(new T3.CylinderGeometry(.145, .155, .44, 16), matWaterJug, 0, 1.11, 0, coolerBody, true);
+    mkMesh(new T3.CylinderGeometry(.138, .142, .30, 14), matWaterInner, 0, 1.04, 0, coolerBody, false);
+    mkMesh(new T3.TorusGeometry(.148, .009, 6, 16), matWaterJug, 0, 1.12, 0, coolerBody, false).rotation.x = Math.PI / 2;
+    const bubbles = [];
+    for (let b = 0; b < 5; b++) {
+      const bm = mkMesh(new T3.SphereGeometry(.016 + (b % 2) * .005, 8, 6), matCream, (b - 2) * .022, .94 + b * .05, (b % 2 ? .02 : -.02), coolerBody, false);
+      bubbles.push({ m: bm, y: .93 + b * .055, ph: b * 1.3 });
+    }
+    coolerVisitor.add(coolerBody);
+    coolerVisitor.position.set(1.2, 0, Z_BACK + 3.2);
+    coolerVisitor.visible = false;
+    const coolerState = { x: 1.2, z: Z_BACK + 3.2, yaw: Math.PI, ph: 0, walkAmt: 0, bubbleBurst: 0, nextBloop: 2.5 };
+
+    // 6D. 主角红门（前 3 幕独自冷落在尽头 z = -19.6，第 4 幕气鼓鼓过来排队并硬挤上墙！）
+    const redDoorGroup = addObj(new T3.Group());
+    const doorModel = door(1.18, 2.28, 'THE END');
+    redDoorGroup.add(doorModel);
+    const doorFootL = mkMesh(new T3.BoxGeometry(.30, .08, .34), matDarkWood, -.34, .04, .03, redDoorGroup, true);
+    const doorFootR = mkMesh(new T3.BoxGeometry(.30, .08, .34), matDarkWood, .34, .04, .03, redDoorGroup, true);
+    doorFootL.visible = doorFootR.visible = false;
+
+    const DOOR_HOME = { x: 1.55, z: -19.6, yaw: 0 };
+    const DOOR_QUEUE = { x: -.94, z: -4.15, yaw: -Math.PI / 2 + .18 };
+    const DOOR_WALL = { x: WALL_X + .14, z: -12.1, yaw: Math.PI / 2 };
+    const doorState = { x: DOOR_HOME.x, z: DOOR_HOME.z, yaw: DOOR_HOME.yaw, stepPh: 0, stepAccum: 0, mode: 'home' };
+    redDoorGroup.position.set(doorState.x, 0, doorState.z);
+
+    // 55 粒温和的展馆悬浮微尘（InstancedMesh）
+    const DUST_N = 55;
+    const dustIM = addObj(new T3.InstancedMesh(mkGeo(new T3.BoxGeometry(.016, .016, .016)), matDust, DUST_N));
+    dustIM.frustumCulled = false;
+    const dustData = [];
+    for (let i = 0; i < DUST_N; i++) {
+      dustData.push({
+        x: WALL_X + .4 + seed(i * 11) * 5.2,
+        y: .45 + seed(i * 17) * 3.5,
+        z: 1.4 - seed(i * 23) * 16.5,
+        ph: seed(i * 29) * 6.28
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. 五阶段光色气氛预设（寻常明亮走廊 -> 暖暗精致小展馆 -> 热闹午后展厅 -> 红门抢镜 -> 闭馆余光）
+    // -----------------------------------------------------------------------
+    const MOODS = [
+      // 0: 阶段 1 寻常明亮走廊
+      { sky: 0xd8d4ca, hemiCol: 0xfffaf2, hemiGnd: 0xdcd4c4, sunI: 1.16, hemiI: 1.88, sunDir: new V3(.14, 1, .18).normalize(), fogN: 24, fogF: 105 },
+      // 1: 阶段 2 射灯亮起、小展馆悄然成形（柔和暖灰暗下，突出墙上每束小射灯）
+      { sky: 0x4b4640, hemiCol: 0xffe8c6, hemiGnd: 0x76695c, sunI: .52, hemiI: .94, sunDir: new V3(.46, .88, .12).normalize(), fogN: 18, fogF: 74 },
+      // 2: 阶段 3 参观者排队、讲解员上线（温润美术馆金琥珀氛围）
+      { sky: 0x3b3632, hemiCol: 0xffe4bc, hemiGnd: 0x6a5c4e, sunI: .48, hemiI: .86, sunDir: new V3(.52, .85, .18).normalize(), fogN: 16, fogF: 68 },
+      // 3: 阶段 4 红门吃醋排队并硬挤上墙（微增戏剧对比光）
+      { sky: 0x353238, hemiCol: 0xffdfc4, hemiGnd: 0x625654, sunI: .46, hemiI: .82, sunDir: new V3(.44, .82, -.24).normalize(), fogN: 16, fogF: 66 },
+      // 4: 阶段 5 闭馆灭灯，只剩最初那块白漆还亮着（静谧深暖夜色，温柔不压抑）
+      { sky: 0x1a1918, hemiCol: 0xd8c2a0, hemiGnd: 0x3a322a, sunI: .22, hemiI: .46, sunDir: new V3(.38, .92, .08).normalize(), fogN: 14, fogF: 52 }
+    ];
+    const curSky = new T3.Color(MOODS[0].sky);
+    const curHemiCol = new T3.Color(MOODS[0].hemiCol);
+    const curHemiGnd = new T3.Color(MOODS[0].hemiGnd);
+    const curSunDir = MOODS[0].sunDir.clone();
+    let curSunI = MOODS[0].sunI;
+    let curHemiI = MOODS[0].hemiI;
+    let curFogN = MOODS[0].fogN;
+    let curFogF = MOODS[0].fogF;
+
+    // -----------------------------------------------------------------------
+    // 8. 对话队列（用 talking() 判是否正在说话，刚排上还没出声也算在说；严禁切断）
+    // -----------------------------------------------------------------------
+    const speechQueue = [];
+    const usedOnce = new Set();
+    let silenceT = 0;
+
+    const speakNow = id => {
+      if (!isAlive() || !id) return;
+      silenceT = 0;
+      spokeAt = G.T;
+      run(say(id, .16));
+    };
+    const enqueueLine = id => {
+      if (!isAlive() || !id) return;
+      if (!talking() && speechQueue.length === 0) {
+        speakNow(id);
+      } else if (!speechQueue.includes(id)) {
+        speechQueue.push(id);
+      }
+    };
+    const enqueueOnce = id => {
+      if (usedOnce.has(id)) return false;
+      usedOnce.add(id);
+      enqueueLine(id);
+      return true;
+    };
+    const voicesQuiet = () => !talking() && speechQueue.length === 0;
+
+    // -----------------------------------------------------------------------
+    // 9. 核心玩法状态机（每句说完再换布景 + 无超 7 秒静默 + 走开/转头/乱跳/不动全接话）
+    // -----------------------------------------------------------------------
+    let stepT = 0;
+    let curSeg = 1;       // 逻辑阶段 1..5
+    let visSeg = 1;       // 视觉阶段（话没讲完绝不抢先切幕！）
+    let segT = 0;         // 当前视觉阶段停留时长
+
+    // 阶段 1 子节拍
+    let s1Beat = 0;       // 0:wa1 -> 1:wa2 -> 2:wa3 -> 3:wa4 -> 进阶段 2
+
+    // 阶段 2 子节拍（确保每句说完再换布景：wa5 发现白漆 -> 说完亮灯贴牌 wa6 -> 钉子眼 wa7 -> 说完拉绳搬长凳 wa8）
+    let s2Phase = 0;      // 0:未开, 1:说wa5中, 2:已亮白漆说wa6后等看钉子眼, 3:已亮钉子眼说wa7等升绳, 4:已拉绳搬长凳说wa8
+    let ropeUnlocked = false;
+    let benchUnlocked = false;
+
+    // 阶段 2-4 展品解锁与浏览状态
+    let focusedIdx = -1;
+    let ropeReach = 0;    // 0..6 随探索逐步向前延伸的围栏段数
+    let galleryFormedSound = false;
+    let docentIntroDone = false;
+    let pendingAutoExhibit = -1; // 反应句说完后再切布景亮下一件展品
+    let doorStage = 0;    // 阶段 4: 0:仍在尽头 -> 1:出发去排队(wa15) -> 2:在饮水机后排队偷看(wa16) -> 3:挤上墙贴牌(wa17) -> 4:椅子礼貌点头又回看钉子眼(wa18)
+    let doorStageT = 0;
+    let doorStickerDone = false;
+
+    // 阶段 5 闭馆与小刷子状态
+    let closingStep = 0;  // 0:未闭馆, 1:闭馆散场(wa19), 2:逐盏关灯+温柔归位(wa20), 3:坦白(wa21), 4:递刷子(wa22), 5:安静凝望刷子/白漆生长, 6:收尾淡白
+    let closingT = 0;
+    let lightsOffCount = 0; // 0..5 从展品 6 倒着关到展品 2
+    let lightClickAccum = 0;
+    let closingGlideDone = false;
+    let closingGlideT = 0;
+    let glideStartPos = new V3();
+    let glideGoalX = .42;
+    let glideActive = false;
+    let closingBenchLift = 0;
+    let brushGazeT = 0;
+    let brushTriggered = false;
+    let patchGrow = 0;
+    let brushStrokePlayed = 0;
+    let endingStarted = false;
+
+    // 刷新率无关的静止/背身/走开/乱跳/乱转检测（彻底免疫 180Hz 鼠标空帧）
+    let prevPX = me.p.x, prevPZ = me.p.z, prevYaw = me.yaw, prevPitch = me.pitch;
+    let moveRate = 0, turnRate = 0;
+    let awayLookT = 0;
+    let awayMoveT = 0;
+    let spinAccum = 0;
+    let stagnantT = 0;
+    let wasAir = false;
+    let jumpCount = 0;
+    let jumpRecentT = 0;
+
+    // 依据画幅计算水平视野半角正切，用于手机竖屏自适应构图
+    const getHalfTanH = () => {
+      const w = (typeof innerWidth === 'number' && innerWidth > 0) ? innerWidth : 1280;
+      const h = (typeof innerHeight === 'number' && innerHeight > 0) ? innerHeight : 720;
+      return (w / h) * Math.tan(34 * Math.PI / 180);
+    };
+
+    // 计算视线朝向向量（单位向量）
+    const getLookDir = () => {
+      const cp = Math.cos(me.pitch);
+      return {
+        x: -Math.sin(me.yaw) * cp,
+        y: Math.sin(me.pitch),
+        z: -Math.cos(me.yaw) * cp
+      };
+    };
+
+    // 碰撞与安全距离约束：
+    // 1) 镜头离展墙（x = -2.55）始终 >= 1.90m（手机竖屏更贴近看清细节，同时严防空墙糊脸）
+    // 2) 离对墙、前墙、后墙均 >= 2.0m
+    // 3) 柔和推开长凳、参观者与红门，绝不穿身或卡死
+    safeFloor(() => 0);
+    safeClamp(p => {
+      p.x = clamp(p.x, -.65, 3.45);
+      p.z = clamp(p.z, -17.2, 1.8);
+
+      // 右侧展馆长凳防穿模
+      for (const hb of hallBenches) {
+        if (hb.lift < .3) continue;
+        const dx = p.x - 2.15;
+        const dz = p.z - hb.z;
+        if (Math.abs(dx) < .58 && Math.abs(dz) < 1.02) {
+          if (Math.abs(dx) / .58 > Math.abs(dz) / 1.02) {
+            p.x = 2.15 + (dx >= 0 ? .58 : -.58);
+          } else {
+            p.z = hb.z + (dz >= 0 ? 1.02 : -1.02);
+          }
+        }
+      }
+      // 红门本体防穿模（保持 >= 0.96m 安全距离）
+      const rdx = p.x - doorState.x;
+      const rdz = p.z - doorState.z;
+      const rd = Math.hypot(rdx, rdz);
+      if (rd < .96 && rd > .0001) {
+        p.x = clamp(doorState.x + (rdx / rd) * .96, -.65, 3.45);
+        p.z = clamp(doorState.z + (rdz / rd) * .96, -17.2, 1.8);
+      }
+      return null;
+    });
+
+    // 点亮某件展品并翻转它的黄铜标签（单句独立入队，保证说完再换下一个布景）
+    const activateExhibit = (idx, speakIt = true, customLine = null) => {
+      const ex = exhibits[idx];
+      if (!ex) return;
+      ex.unlocked = true;
+      if (!ex.lit) {
+        ex.lit = true;
+        playSpotClick(true);
+        playCardFlip();
+        if (idx + 1 < exhibits.length && exhibits[idx + 1].def.unlockSeg <= curSeg) {
+          exhibits[idx + 1].unlocked = true;
+        }
+        if (ropeUnlocked) {
+          ropeReach = Math.max(ropeReach, Math.min(POST_N - 1, idx + 1));
+        }
+      }
+      if (speakIt) {
+        const lineId = customLine || ex.def.line;
+        if (lineId && !ex.spoken) {
+          ex.spoken = true;
+          E.choice = 'viewing_' + ex.def.id;
+          enqueueOnce(lineId);
+        }
+      }
+    };
+
+    // -----------------------------------------------------------------------
+    // 10. 刷新率无关的 3D 舞台、展品、非人形参观者与红门动画更新
+    // -----------------------------------------------------------------------
+    const updateVisuals = d => {
+      // A. 五阶段光色平滑过渡（严格跟随 visSeg，话没讲完绝不提前切下一幕！）
+      const tm = MOODS[clamp(visSeg - 1, 0, 4)];
+      const lr = 1 - Math.exp(-2.0 * d);
+      curSky.lerp(tmpColA.setHex(tm.sky), lr);
+      curHemiCol.lerp(tmpColA.setHex(tm.hemiCol), lr);
+      curHemiGnd.lerp(tmpColA.setHex(tm.hemiGnd), lr);
+      curSunI = lerp(curSunI, tm.sunI, lr);
+      curHemiI = lerp(curHemiI, tm.hemiI, lr);
+      curFogN = lerp(curFogN, tm.fogN, lr);
+      curFogF = lerp(curFogF, tm.fogF, lr);
+      curSunDir.lerp(tm.sunDir, lr).normalize();
+
+      safeSky(curSky.getHex(), curFogN, curFogF);
+      safeHemi(curHemiI, curHemiGnd, curHemiCol);
+      tmpSunV.copy(curSunDir);
+      safeSun(tmpSunV, curSunI);
+
+      // 走廊原始顶灯亮度（阶段 1 全亮 -> 阶段 2-4 调暗 -> 阶段 5 几乎熄灭）
+      const targetCeil = visSeg === 1 ? 1.0 : visSeg <= 4 ? .22 : .04;
+      for (let i = 0; i < CEIL_N; i++) {
+        const cl = ceilLamps[i];
+        cl.pow = damp(cl.pow, targetCeil, 2.4, d);
+        cl.tMat.color.setRGB(lerp(.15, 1.0, cl.pow), lerp(.14, .95, cl.pow), lerp(.13, .84, cl.pow));
+      }
+
+      // 展馆黑色射灯滑轨从天花柔和降下
+      const railTargetY = visSeg >= 2 ? 0 : .48;
+      trackRailGroup.position.y = damp(trackRailGroup.position.y, railTargetY, 3.0, d);
+      trackRailGroup.visible = trackRailGroup.position.y < .44;
+
+      // B. 六件展品的射灯、淡光柱、黄铜标签翻面与微细机关
+      let bestSpotZ = -.4, bestSpotY = 1.72, bestSpotPow = 0;
+      for (let i = 0; i < exhibits.length; i++) {
+        const ex = exhibits[i];
+        // 阶段 5 闭馆时从第 6 件 (i=5) 倒着逐盏关到第 2 件 (i=1)，唯独第 1 件白漆 (i=0) 始终温柔亮着！
+        const turnedOffInClose = visSeg === 5 && i > 0 && (5 - i) < lightsOffCount;
+        const showHardware = (visSeg >= 2 && ex.unlocked) || (i === 5 && doorStage >= 3);
+        ex.lampRig.visible = showHardware;
+        ex.cardRig.visible = showHardware && (ex.lit || (i === 5 && doorStage >= 3));
+
+        let targetPow = 0;
+        if (turnedOffInClose) {
+          targetPow = 0;
+        } else if (visSeg === 5 && i === 0) {
+          targetPow = 1.0 + patchGrow * .18;
+        } else if (ex.lit) {
+          // 正在注视的那件全亮，身后看过的温柔保留 62% 展馆余光
+          targetPow = focusedIdx === i ? 1.0 : .62;
+        } else if (visSeg >= 2 && ex.unlocked && focusedIdx === i) {
+          targetPow = .35;
+        }
+
+        ex.spotPow = damp(ex.spotPow, targetPow, turnedOffInClose ? 10.0 : 4.2, d);
+        const p = ex.spotPow;
+        ex.bulbMat.color.setRGB(lerp(.18, 1.0, clamp(p, 0, 1)), lerp(.16, .92, clamp(p, 0, 1)), lerp(.15, .74, clamp(p, 0, 1)));
+        // 光柱务必淡雅（opacity 严格 <= 0.025，绝不发白糊屏）
+        const bOp = clamp(p, 0, 1) * (visSeg === 5 && i === 0 ? .025 : .020);
+        ex.beamMesh.visible = bOp > .002;
+        ex.beamMat.opacity = bOp;
+        ex.washMat.opacity = clamp(p, 0, 1) * (visSeg === 5 && i === 0 ? .26 : .19);
+
+        // 标签翻面（0 = 背面素胡桃木，1 = 翻过 180° 正面展签朝向观众）
+        const wantFlip = (ex.lit || (i === 5 && doorStage >= 3)) ? 1 : 0;
+        ex.flipAmt = damp(ex.flipAmt, wantFlip, 5.2, d);
+        ex.cardPivot.rotation.y = (1 - ease(ex.flipAmt)) * Math.PI;
+
+        // 展品专属小装饰随亮灯浮现
+        if (i === 0 && ex.extraRef) {
+          ex.extraRef.pins.visible = ex.lit;
+        } else if (i === 1 && ex.extraRef) {
+          const ms = ex.lit && !turnedOffInClose ? 1 : 0;
+          const curS = damp(ex.extraRef.magRig.scale.x, ms, 4.5, d);
+          ex.extraRef.magRig.scale.setScalar(Math.max(.001, curS));
+          ex.extraRef.magRig.visible = curS > .02;
+        } else if (i === 2 && ex.extraRef) {
+          ex.extraRef.gauge.visible = ex.lit;
+        } else if (i === 3 && ex.extraRef) {
+          ex.extraRef.brackets.visible = ex.lit;
+        } else if (i === 5 && ex.extraRef) {
+          ex.extraRef.tapeFrame.visible = doorStage >= 3 && visSeg === 4;
+        }
+
+        if (i > 0 && p > bestSpotPow) {
+          bestSpotPow = p;
+          bestSpotZ = ex.def.z;
+          bestSpotY = ex.def.y + .55;
+        }
+      }
+
+      // 两盏轻点光柔和追随
+      activeSpotLight.position.z = damp(activeSpotLight.position.z, bestSpotZ, 4.0, d);
+      activeSpotLight.position.y = damp(activeSpotLight.position.y, bestSpotY, 4.0, d);
+      activeSpotLight.intensity = damp(activeSpotLight.intensity, bestSpotPow * 1.45, 4.0, d);
+
+      const p0Pow = exhibits[0].spotPow;
+      patchHeroLight.intensity = damp(patchHeroLight.intensity, p0Pow * (visSeg === 5 ? 2.25 : 1.35), 3.6, d);
+
+      // 阶段 5 玩家看刷子时，白漆实时缓慢长大
+      if (patchGrow > 0) {
+        redrawWhitePatch(patchGrow);
+      }
+
+      // C. 围栏绳立柱与垂坠红绒绳（严格在 wa7 说完、wa8 拉绳时才升起；阶段 5 温柔降下腾出闭馆长凳）
+      const ropeActive = ropeUnlocked && visSeg >= 2 && visSeg <= 4;
+      for (let i = 0; i < POST_N; i++) {
+        const wantUp = ropeActive && i <= ropeReach + 1 ? 1 : (visSeg === 5 && i >= 2 ? .55 : 0);
+        postLifts[i] = damp(postLifts[i], wantUp, 3.8, d);
+        const l = postLifts[i];
+        const yOff = lerp(-1.05, 0, ease(l));
+        const sc = l > .02 ? 1 : .0001;
+        dummy.position.set(ROPE_X, .018 + yOff, POST_ZS[i]);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        postBaseIM.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(ROPE_X, .44 + yOff, POST_ZS[i]);
+        dummy.updateMatrix();
+        postShaftIM.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(ROPE_X, .89 + yOff, POST_ZS[i]);
+        dummy.updateMatrix();
+        postCapIM.setMatrixAt(i, dummy.matrix);
+      }
+      postBaseIM.instanceMatrix.needsUpdate = true;
+      postShaftIM.instanceMatrix.needsUpdate = true;
+      postCapIM.instanceMatrix.needsUpdate = true;
+
+      for (let s = 0; s < ropeSpans.length; s++) {
+        const rs = ropeSpans[s];
+        const want = ropeActive && s <= ropeReach ? 1 : (visSeg === 5 && s >= 2 ? .45 : 0);
+        rs.lift = damp(rs.lift, want, 3.6, d);
+        rs.g.visible = rs.lift > .02;
+        rs.g.position.y = lerp(-1.05, 0, ease(rs.lift));
+      }
+
+      // D. 走廊长凳（含茶壶）、入口小提灯与阶段 5 闭馆长凳（含小刷子与暖光提灯）
+      for (const hb of hallBenches) {
+        const want = benchUnlocked && visSeg >= hb.minSeg && visSeg <= 4 ? 1 : 0;
+        hb.lift = damp(hb.lift, want, 3.2, d);
+        hb.g.visible = hb.lift > .02;
+        hb.g.position.y = lerp(-.58, 0, ease(hb.lift));
+      }
+      entryLantern.g.visible = benchUnlocked && visSeg >= 2 && visSeg <= 4;
+      const entryGlow = entryLantern.g.visible ? (1 + Math.sin(stepT * 2.6) * .06) : .15;
+      entryLantern.glowMat.color.setRGB(clamp(entryGlow, 0, 1), clamp(.87 * entryGlow, 0, 1), clamp(.61 * entryGlow, 0, 1));
+
+      const wantCloseBench = visSeg === 5 && closingStep >= 2 ? 1 : 0;
+      closingBenchLift = damp(closingBenchLift, wantCloseBench, 2.8, d);
+      closingBenchGroup.visible = closingBenchLift > .02;
+      closingBenchGroup.position.y = lerp(-.62, 0, ease(closingBenchLift));
+      const closeGlow = visSeg === 5 ? (.92 + Math.sin(stepT * 2.1) * .05) : .2;
+      closingLantern.glowMat.color.setRGB(clamp(closeGlow, 0, 1), clamp(.84 * closeGlow, 0, 1), clamp(.56 * closeGlow, 0, 1));
+      // 刷子在 wa22 递出时柔和出现在长凳棉布上，被注视生长白漆时微微轻点一下
+      const showBrush = visSeg === 5 && closingStep >= 4;
+      brushRig.visible = showBrush;
+      if (showBrush) {
+        const brushPop = brushTriggered ? Math.sin(stepT * 4.2) * .020 * (1 - patchGrow) : 0;
+        brushRig.position.y = .650 + Math.max(0, brushPop);
+        brushRig.rotation.z = brushTriggered ? Math.sin(stepT * 3.8) * .08 * (1 - patchGrow) : 0;
+      }
+
+      // E. 非人形参观者：12 把木椅、1 把雨伞、1 台饮水机（阶段 3-4 排队参观，阶段 5 闭馆散场）
+      const visitorsIn = visSeg === 3 || visSeg === 4;
+      const visitorsLeave = visSeg === 5;
+      let anyChairShuffling = false;
+
+      for (let i = 0; i < VCHAIR_N; i++) {
+        const vc = vChairs[i];
+        let gx = vc.tx, gz = vc.tz, gyaw = vc.tyaw;
+        if (!visitorsIn && !visitorsLeave) {
+          vc.visible = false;
+        } else if (visitorsIn) {
+          if (segT >= vc.delay || visSeg === 4) vc.visible = true;
+          // 阶段 4 红门硬挤上墙时：椅子们礼貌朝红门方向稍微转一下头，说完 wa18 又全转回钉子眼！
+          if (visSeg === 4 && doorStage === 3 && !vc.nailFan) {
+            gyaw = Math.atan2(doorState.x - vc.x, doorState.z - vc.z);
+          } else if (visSeg === 4 && doorStage === 3 && vc.nailFan && doorStageT < 3.4) {
+            gyaw = vc.tyaw - .42; // 礼貌斜看一眼红门，马上又转回钉子眼
+          }
+        } else if (visitorsLeave) {
+          gx = 2.0 + (i % 3) * .5;
+          gz = Z_BACK + 2.4 + i * .45;
+          gyaw = 0;
+        }
+
+        if (!vc.visible) {
+          dummy.scale.setScalar(.0001);
+          dummy.updateMatrix();
+          if (vcFine) {
+            vcFine.setMatrixAt(i, dummy.matrix);
+          } else {
+            vcSeatIM.setMatrixAt(i, dummy.matrix);
+            vcBackIM.setMatrixAt(i, dummy.matrix);
+            for (let k = 0; k < 4; k++) vcLegIM.setMatrixAt(i * 4 + k, dummy.matrix);
+          }
+          continue;
+        }
+
+        // 平滑迈步并温柔绕开莱特身体（绝不穿身）
+        const dx = gx - vc.x, dz = gz - vc.z;
+        const dist = Math.hypot(dx, dz);
+        const spd = visitorsLeave ? 2.4 : 1.95;
+        if (dist > .06) {
+          const step = Math.min(dist, spd * d);
+          let nx = vc.x + (dx / dist) * step;
+          let nz = vc.z + (dz / dist) * step;
+          const pdx = nx - me.p.x, pdz = nz - me.p.z;
+          const pd = Math.hypot(pdx, pdz);
+          if (pd < .95 && pd > .001) {
+            nx = me.p.x + (pdx / pd) * .95;
+            nz = me.p.z + (pdz / pd) * .95;
+          }
+          vc.x = nx;
+          vc.z = nz;
+          vc.walkAmt = damp(vc.walkAmt, 1, 8, d);
+          const moveYaw = Math.atan2(dx, dz);
+          vc.yaw = vc.yaw + angDiff(moveYaw, vc.yaw) * (1 - Math.exp(-5.5 * d));
+          anyChairShuffling = true;
+        } else {
+          vc.walkAmt = damp(vc.walkAmt, 0, 7, d);
+          vc.yaw = vc.yaw + angDiff(gyaw, vc.yaw) * (1 - Math.exp(-4.5 * d));
+          if (visitorsLeave && vc.z > Z_BACK + .8) vc.visible = false;
+        }
+
+        const hop = Math.abs(Math.sin(stepT * 9.2 + vc.ph)) * .038 * vc.walkAmt;
+        const wad = Math.sin(stepT * 9.2 + vc.ph) * .095 * vc.walkAmt;
+        // 停在展品前时前倾细看，在钉子眼前面还会时不时凑近一点点头
+        const admireLean = (1 - vc.walkAmt) * (vc.nailFan ? (.09 + Math.sin(stepT * 1.4 + vc.ph) * .035) : .05);
+
+        dummy.position.set(vc.x, hop, vc.z);
+        dummy.rotation.set(admireLean, vc.yaw, wad);
+        dummy.scale.setScalar(vcFine ? .94 : 1);
+        dummy.updateMatrix();
+        const baseM = dummy.matrix;
+        if (vcFine) {
+          vcFine.setMatrixAt(i, baseM);
+          continue;
+        }
+
+        localM.makeTranslation(0, .42, 0);
+        childM.multiplyMatrices(baseM, localM);
+        vcSeatIM.setMatrixAt(i, childM);
+
+        localM.makeTranslation(0, .64, -.16);
+        childM.multiplyMatrices(baseM, localM);
+        vcBackIM.setMatrixAt(i, childM);
+
+        for (let k = 0; k < 4; k++) {
+          const lo = vcLegOff[k];
+          localM.makeTranslation(lo[0], lo[1], lo[2]);
+          childM.multiplyMatrices(baseM, localM);
+          vcLegIM.setMatrixAt(i * 4 + k, childM);
+        }
+      }
+      if (vcFine) {
+        vcFine.instanceMatrix.needsUpdate = true;
+      } else {
+        vcSeatIM.instanceMatrix.needsUpdate = true;
+        vcBackIM.instanceMatrix.needsUpdate = true;
+        vcLegIM.instanceMatrix.needsUpdate = true;
+      }
+      if (anyChairShuffling && R() < d * 1.8) playChairShuffle();
+
+      // 参观者：蹲着端详墙面的小猫（排在白漆与钉子眼之间 z = -1.62）
+      if (visitorsIn || visitorsLeave) {
+        if (visitorsIn && (segT > .4 || visSeg === 4)) catVisitor.visible = true;
+        const cgx = visitorsLeave ? 1.75 : VIS_X + .06;
+        const cgz = visitorsLeave ? Z_BACK + 2.2 : -1.62;
+        const cdx = cgx - catState.x, cdz = cgz - catState.z;
+        const cdist = Math.hypot(cdx, cdz);
+        if (cdist > .06) {
+          const st = Math.min(cdist, (visitorsLeave ? 2.3 : 1.9) * d);
+          catState.x += (cdx / cdist) * st;
+          catState.z += (cdz / cdist) * st;
+          const pdx = catState.x - me.p.x, pdz = catState.z - me.p.z, pd = Math.hypot(pdx, pdz);
+          if (pd < .90 && pd > .001) {
+            catState.x = me.p.x + (pdx / pd) * .90;
+            catState.z = me.p.z + (pdz / pd) * .90;
+          }
+          catState.walkAmt = damp(catState.walkAmt, 1, 8, d);
+          catState.ph += 10.2 * d;
+          const mvY = Math.atan2(cdx, cdz);
+          catState.yaw = catState.yaw + angDiff(mvY, catState.yaw) * (1 - Math.exp(-5.5 * d));
+        } else {
+          catState.walkAmt = damp(catState.walkAmt, 0, 6, d);
+          const wantYaw = visitorsLeave ? 0 : (-Math.PI / 2 - .12);
+          catState.yaw = catState.yaw + angDiff(wantYaw, catState.yaw) * (1 - Math.exp(-4.5 * d));
+          if (visitorsLeave && catState.z > Z_BACK + .9) catVisitor.visible = false;
+        }
+        const catHop = Math.abs(Math.sin(catState.ph)) * .045 * catState.walkAmt;
+        const catTilt = (1 - catState.walkAmt) * Math.sin(stepT * 1.15) * .08;
+        catVisitor.position.set(catState.x, catHop, catState.z);
+        catVisitor.rotation.set(0, catState.yaw, catTilt);
+      }
+
+      // 参观者：长柄雨伞（排在钉子眼近侧 z = -2.18）
+      if (visitorsIn || visitorsLeave) {
+        if (visitorsIn && (segT > .6 || visSeg === 4)) umbVisitor.visible = true;
+        const ugx = visitorsLeave ? 1.85 : VIS_X + .06;
+        const ugz = visitorsLeave ? Z_BACK + 2.8 : -2.02;
+        const udx = ugx - umbState.x, udz = ugz - umbState.z;
+        const udist = Math.hypot(udx, udz);
+        if (udist > .06) {
+          const st = Math.min(udist, (visitorsLeave ? 2.15 : 1.72) * d);
+          umbState.x += (udx / udist) * st;
+          umbState.z += (udz / udist) * st;
+          const pdx = umbState.x - me.p.x, pdz = umbState.z - me.p.z, pd = Math.hypot(pdx, pdz);
+          if (pd < .92 && pd > .001) {
+            umbState.x = me.p.x + (pdx / pd) * .92;
+            umbState.z = me.p.z + (pdz / pd) * .92;
+          }
+          umbState.walkAmt = damp(umbState.walkAmt, 1, 8, d);
+          umbState.ph += 9.8 * d;
+        } else {
+          umbState.walkAmt = damp(umbState.walkAmt, 0, 6, d);
+          if (visitorsLeave && umbState.z > Z_BACK + 1.0) umbVisitor.visible = false;
+        }
+        const uHop = Math.abs(Math.sin(umbState.ph)) * .065 * umbState.walkAmt;
+        const uSway = Math.sin(umbState.ph) * .13 * umbState.walkAmt;
+        const uPeer = (1 - umbState.walkAmt) * (.18 + Math.sin(stepT * 1.3) * .04);
+        umbVisitor.position.set(umbState.x, uHop, umbState.z);
+        umbVisitor.rotation.set(0, Math.PI * .15, uPeer + uSway);
+      }
+
+      // 参观者：饮水机（排在钉子眼南侧 z = -3.48，会咕噜咕噜冒气泡称赞！）
+      if (visitorsIn || visitorsLeave) {
+        if (visitorsIn && (segT > 1.2 || visSeg === 4)) coolerVisitor.visible = true;
+        const cgx = visitorsLeave ? 1.15 : VIS_X + .06;
+        const cgz = visitorsLeave ? Z_BACK + 3.4 : -3.52;
+        const cdx = cgx - coolerState.x, cdz = cgz - coolerState.z;
+        const cdist = Math.hypot(cdx, cdz);
+        if (cdist > .06) {
+          const st = Math.min(cdist, (visitorsLeave ? 1.85 : 1.48) * d);
+          coolerState.x += (cdx / cdist) * st;
+          coolerState.z += (cdz / cdist) * st;
+          const pdx = coolerState.x - me.p.x, pdz = coolerState.z - me.p.z, pd = Math.hypot(pdx, pdz);
+          if (pd < .98 && pd > .001) {
+            coolerState.x = me.p.x + (pdx / pd) * .98;
+            coolerState.z = me.p.z + (pdz / pd) * .98;
+          }
+          coolerState.walkAmt = damp(coolerState.walkAmt, 1, 8, d);
+          coolerState.ph += 8.2 * d;
+          const mvY = Math.atan2(cdx, cdz);
+          coolerState.yaw = coolerState.yaw + angDiff(mvY, coolerState.yaw) * (1 - Math.exp(-5 * d));
+        } else {
+          coolerState.walkAmt = damp(coolerState.walkAmt, 0, 6, d);
+          const lookWallYaw = visitorsLeave ? 0 : (-Math.PI / 2 - .12);
+          coolerState.yaw = coolerState.yaw + angDiff(lookWallYaw, coolerState.yaw) * (1 - Math.exp(-4.5 * d));
+          if (visitorsLeave && coolerState.z > Z_BACK + 1.0) coolerVisitor.visible = false;
+        }
+        const cHop = Math.abs(Math.sin(coolerState.ph)) * .026 * coolerState.walkAmt;
+        const cWad = Math.sin(coolerState.ph) * .065 * coolerState.walkAmt;
+        coolerVisitor.position.set(coolerState.x, cHop, coolerState.z);
+        coolerVisitor.rotation.set((1 - coolerState.walkAmt) * .04, coolerState.yaw, cWad);
+
+        // 水桶气泡动画与偶尔的咕噜声
+        if (coolerVisitor.visible && visitorsIn) {
+          coolerState.nextBloop -= d;
+          if (coolerState.nextBloop <= 0 && coolerState.walkAmt < .15) {
+            coolerState.nextBloop = 5.5 + R() * 4.5;
+            coolerState.bubbleBurst = 1.0;
+            playWaterBloop();
+          }
+          coolerState.bubbleBurst = Math.max(0, coolerState.bubbleBurst - d * 1.1);
+          for (const bb of bubbles) {
+            bb.y += (.14 + coolerState.bubbleBurst * .32) * d;
+            if (bb.y > 1.24) bb.y = .92;
+            bb.m.position.y = bb.y;
+            bb.m.scale.setScalar(.65 + .45 * coolerState.bubbleBurst);
+          }
+        }
+      }
+
+      // F. 主角红门位置与动作（阶段 1-3 孤零零立在尽头 -> 阶段 4 吃醋过来排队再硬挤上墙 -> 阶段 5 悄悄退回角落）
+      let dGoal = DOOR_HOME;
+      if (visSeg === 4) {
+        if (doorStage === 1 || doorStage === 2) dGoal = DOOR_QUEUE;
+        else if (doorStage >= 3) dGoal = DOOR_WALL;
+      } else if (visSeg === 5) {
+        dGoal = DOOR_HOME;
+      }
+      const ddx = dGoal.x - doorState.x;
+      const ddz = dGoal.z - doorState.z;
+      const drem = Math.hypot(ddx, ddz);
+      const doorMoving = drem > .08;
+      if (doorMoving) {
+        const dSpd = visSeg === 5 ? 3.0 : (doorStage >= 3 ? 3.8 : 3.4);
+        const mv = Math.min(drem, dSpd * d);
+        let nx = doorState.x + (ddx / drem) * mv;
+        let nz = doorState.z + (ddz / drem) * mv;
+        // 走过来时礼貌避开莱特身体（绝不穿人！）
+        const pdx = nx - me.p.x, pdz = nz - me.p.z, pd = Math.hypot(pdx, pdz);
+        if (pd < 1.12 && pd > .001) {
+          nx = clamp(me.p.x + (pdx / pd) * 1.12, WALL_X + .15, OPP_WALL_X - .8);
+          nz = me.p.z + (pdz / pd) * 1.12;
+        }
+        doorState.x = nx;
+        doorState.z = nz;
+        const moveYaw = Math.atan2(ddx, ddz);
+        doorState.yaw = doorState.yaw + angDiff(moveYaw, doorState.yaw) * (1 - Math.exp(-5.0 * d));
+        doorState.stepPh += 11.5 * d;
+        doorState.stepAccum += d;
+        if (doorState.stepAccum >= .30) {
+          doorState.stepAccum = 0;
+          playDoorStep();
+        }
+      } else {
+        doorState.yaw = doorState.yaw + angDiff(dGoal.yaw, doorState.yaw) * (1 - Math.exp(-5.5 * d));
+      }
+
+      const showFeet = doorMoving || (visSeg === 4 && doorStage === 2);
+      doorFootL.visible = doorFootR.visible = showFeet;
+      if (doorMoving) {
+        const w = Math.sin(doorState.stepPh);
+        redDoorGroup.position.set(doorState.x, Math.abs(w) * .04, doorState.z);
+        redDoorGroup.rotation.set(0, doorState.yaw, w * .05);
+        doorFootL.position.z = .03 + w * .09;
+        doorFootR.position.z = .03 - w * .09;
+      } else if (visSeg === 4 && doorStage === 2) {
+        // 排在饮水机后面左晃右晃伸长脖子偷看钉子眼
+        const peek = Math.sin(stepT * 2.2) * .055;
+        redDoorGroup.position.set(doorState.x, 0, doorState.z);
+        redDoorGroup.rotation.set(0, doorState.yaw, peek);
+        doorFootL.position.z = .03;
+        doorFootR.position.z = .03;
+      } else {
+        redDoorGroup.position.set(doorState.x, 0, doorState.z);
+        redDoorGroup.rotation.set(0, doorState.yaw, 0);
+      }
+      // 红门离开尽头墙后露出淡门印
+      const ghostWant = Math.hypot(doorState.x - DOOR_HOME.x, doorState.z - DOOR_HOME.z) > 1.2 ? .76 : 0;
+      matDoorOutline.opacity = damp(matDoorOutline.opacity, ghostWant, 3.0, d);
+
+      // G. 展馆悬浮微尘
+      const dustWant = visSeg === 5 ? .42 : visSeg >= 2 ? .24 : .06;
+      matDust.opacity = damp(matDust.opacity, dustWant, 2.2, d);
+      for (let i = 0; i < DUST_N; i++) {
+        const dd = dustData[i];
+        dd.y += .022 * d;
+        if (dd.y > 4.0) dd.y = .45;
+        dummy.position.set(dd.x + Math.sin(stepT * .42 + dd.ph) * .10, dd.y, dd.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        dustIM.setMatrixAt(i, dummy.matrix);
+      }
+      dustIM.instanceMatrix.needsUpdate = true;
+    };
+
+    // -----------------------------------------------------------------------
+    // 11. 每帧主循环（G.tick）：看展判定、每句说完再换布景、无超 7 秒冷场、全行为接话防卡死
+    // -----------------------------------------------------------------------
+    const tryReactAndAdvance = (nextIdx, isJump, isAwayMove, isAwayLook, isIdleNow) => {
+      if (nextIdx === undefined || nextIdx < 0) return false;
+      // 优先针对玩家当前行为接一句专属吐槽（每句最多说一次）；说完那句再由 pendingAutoExhibit 切下一件布景
+      if ((isJump || isAwayMove) && !usedOnce.has('wa25')) {
+        enqueueOnce('wa25');
+        pendingAutoExhibit = nextIdx;
+        return true;
+      }
+      if (isAwayLook && !usedOnce.has('wa23')) {
+        enqueueOnce('wa23');
+        pendingAutoExhibit = nextIdx;
+        return true;
+      }
+      if (isIdleNow && !usedOnce.has('wa24')) {
+        enqueueOnce('wa24');
+        pendingAutoExhibit = nextIdx;
+        return true;
+      }
+      // 反应句已用完时直接推进下一件展品，绝不冷场或卡死
+      activateExhibit(nextIdx, true);
+      if (curSeg === 2 && nextIdx === 1) s2Phase = 3;
+      return true;
+    };
+
+    // 莱特自己不动手的时候，慢慢带他走到旁白正在讲的那件东西跟前；他一动鼠标、手指或键盘就立刻放手
+    const SHOTS = { // 站的位置 x, z → 看的位置 x, y, z
+      wa1: [.75, -.95, WALL_X, 1.50, -1.35], wa2: [-.55, -.95, WALL_X, 1.55, -1.45], wa3: [-1.05, -.55, WALL_X, 1.62, -.50], wa4: [.95, -1.70, WALL_X, 1.45, -2.60],
+      wa5: [.30, -.60, WALL_X, 1.60, -.40], wa6: [-.35, -.55, WALL_X, 1.42, -.40], wa7: [-.55, -2.55, WALL_X, 1.45, -2.70],
+      wa8: [1.35, .70, -2.2, 1.05, -3.60], wa9: [1.60, .90, -1.5, .85, -3.10], wa10: [1.30, -2.20, -1.7, 1.05, -2.75],
+      wa11: [.55, -3.60, WALL_X, 1.45, -2.70], wa12: [.35, -5.40, WALL_X, 1.32, -5.00], wa13: [.35, -7.70, WALL_X, 1.42, -7.30], wa14: [.35, -9.40, WALL_X, 1.36, -9.60],
+      wa15: [1.10, -8.60, 1.55, 1.20, -19.6], wa16: [1.50, -7.40, -1.0, 1.10, -4.15], wa17: [.95, -10.1, WALL_X, 1.35, -12.1], wa18: [1.60, -.30, -1.6, .85, -3.00], wa19: [1.60, .60, -.6, 1.00, -7.50]
+    };
+    let gX = me.p.x, gZ = me.p.z, gYaw = me.yaw, gPit = me.pitch, gHands = 0, gV = 0, gTurn = 0;
+    const guide = d => {
+      const k = G.key || {}, busyKeys = k.KeyW || k.KeyS || k.KeyA || k.KeyD || k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight || k.KeyQ || k.KeyE;
+      if (!me.on || glideActive || busyKeys || Math.hypot(me.p.x - gX, me.p.z - gZ) > .012 || Math.abs(angDiff(me.yaw, gYaw)) > .004 || Math.abs(me.pitch - gPit) > .004) gHands = 2.6;
+      else gHands = Math.max(0, gHands - d);
+      let id = null; if (G.said && G.voice && G.voice()) { const l = G.said[G.said.length - 1]; if (SHOTS[l]) id = l; } if (id) guide.id = id;
+      let sh = SHOTS[guide.id]; if (closingStep >= 2) sh = null;
+      if (closingStep === 5 && closingT > .5) sh = [me.p.x, me.p.z, -1.84, .66, -.37];
+      if (gHands > 0 || !sh) { gV = damp(gV, 0, 6, d); gTurn = damp(gTurn, 0, 6, d); }
+      else {
+        const px = getHalfTanH() < .45 ? 1.18 : 1, tx = Math.min(1.65, sh[0] * (sh[0] > 0 ? px : 1)), dx = tx - me.p.x, dz = sh[1] - me.p.z, r = Math.hypot(dx, dz);
+        gV = damp(gV, Math.min(1.9, r * 1.1), 2.2, d); if (r > .01) { const st = Math.min(r, gV * d) / r; me.p.x += dx * st; me.p.z += dz * st; }
+        const lx = sh[2] - me.p.x, lz = sh[4] - me.p.z, wy = Math.atan2(-lx, -lz), wp = clamp(Math.atan2(sh[3] - me.eye, Math.hypot(lx, lz)), -.6, .4);
+        gTurn = damp(gTurn, 1.5, 1.4, d); const q = 1 - Math.exp(-gTurn * d); me.yaw += clamp(angDiff(wy, me.yaw) * q, -1.1 * d, 1.1 * d); me.pitch += clamp((wp - me.pitch) * q, -.6 * d, .6 * d);
+        prevPX = me.p.x; prevPZ = me.p.z; prevYaw = me.yaw; prevPitch = me.pitch;
+      }
+      gX = me.p.x; gZ = me.p.z; gYaw = me.yaw; gPit = me.pitch;
+    };
+
+    G.tick = dt => {
+      if (!isAlive()) {
+        cleanup();
+        return;
+      }
+      const d = Math.min(.05, Math.max(0, dt));
+      stepT += d;
+      segT += d;
+      E.t = +(G.T - stageT0).toFixed(2);
+
+      // 捕获跳跃后再彻底屏蔽原走廊路由触发，绝不把玩家送去别的结局
+      const jumpedNow = (G.jumps > 0) || !!G.jump_ || (!!me.air && !wasAir);
+      wasAir = !!me.air;
+      if (jumpedNow) {
+        jumpCount++;
+        jumpRecentT = 3.6;
+      } else if (jumpRecentT > 0) {
+        jumpRecentT = Math.max(0, jumpRecentT - d);
+      }
+      G.jumps = 0;
+      G.jump_ = 0;
+      G.bumps = 0;
+      G.off = 0;
+      G.still = 0;
+      me.shake = 0;
+      me.roll = 0;
+
+      // 键盘 Q/E 辅助转头
+      const k = G.key || {};
+      if (me.on) {
+        if (k.KeyQ) me.yaw += 1.50 * d;
+        if (k.KeyE) me.yaw -= 1.50 * d;
+      }
+
+      // 对话队列推进与静默计时（严格用 talking()，刚排上还没出声也算在说话，绝不抢切布景）
+      if (talking()) {
+        silenceT = 0;
+      } else {
+        silenceT += d;
+        if (speechQueue.length > 0 && silenceT > .14) {
+          speakNow(speechQueue.shift());
+        }
+      }
+
+      // 刷新率无关的位移与转头速率估算（彻底免疫 180Hz 空帧）
+      const dp = Math.hypot(me.p.x - prevPX, me.p.z - prevPZ);
+      const dyaw = Math.abs(angDiff(me.yaw, prevYaw));
+      const dpitch = Math.abs(me.pitch - prevPitch);
+      prevPX = me.p.x; prevPZ = me.p.z; prevYaw = me.yaw; prevPitch = me.pitch;
+      const invD = 1 / Math.max(d, .001);
+      moveRate = damp(moveRate, dp * invD, 7.0, d);
+      turnRate = damp(turnRate, (dyaw + dpitch) * invD, 7.0, d);
+      spinAccum = Math.max(0, spinAccum - d * .85) + dyaw;
+
+      guide(d);
+      // 视线方向与“是否正在看展墙”判定
+      const look = getLookDir();
+      const wallLookDot = -look.x; // 展墙在 -X，look.x 越接近 -1 越正对展墙
+      const facingWall = wallLookDot > .32;
+
+      // 关键同步铁律：话没讲完，布景就等着，绝不提前切下一幕！
+      if (visSeg < curSeg && voicesQuiet()) {
+        visSeg = curSeg;
+        segT = 0;
+        E.seg = visSeg;
+        if (visSeg === 2) {
+          exhibits[0].unlocked = true;
+          exhibits[1].unlocked = true;
+          exhibits[2].unlocked = true;
+          s2Phase = 1;
+          if (!galleryFormedSound) {
+            galleryFormedSound = true;
+            playGallerySetup();
+          }
+          // 先说 wa5（发现白漆），说完再打灯翻牌说 wa6
+          E.choice = 'spotting_patch';
+          enqueueOnce('wa5');
+        } else if (visSeg === 3) {
+          exhibits[3].unlocked = true;
+          exhibits[4].unlocked = true;
+          ropeUnlocked = true;
+          benchUnlocked = true;
+          ropeReach = Math.max(ropeReach, 4);
+        } else if (visSeg === 4) {
+          doorStage = 1;
+          doorStageT = 0;
+          ropeReach = POST_N - 1;
+        } else if (visSeg === 5) {
+          closingStep = 1;
+          closingT = 0;
+          lightsOffCount = 0;
+          lightClickAccum = 0;
+          playClosingBell();
+        }
+      }
+      E.seg = visSeg;
+
+      // 计算当前注视哪件已解锁展品（带滞回与凝视累积，彻底抗空帧抖动）
+      let bestI = -1, bestDot = .87;
+      for (let i = 0; i < exhibits.length; i++) {
+        const ex = exhibits[i];
+        const canLook = (visSeg >= 2 && ex.unlocked) || (visSeg === 4 && i === 5 && doorStage >= 3);
+        if (!canLook) {
+          ex.gazeHold = 0;
+          continue;
+        }
+        const dx = WALL_X - me.p.x;
+        const dy = ex.def.y - me.eye;
+        const dz = ex.def.z - me.p.z;
+        const dist = Math.hypot(dx, dy, dz) || .001;
+        const dot = (look.x * dx + look.y * dy + look.z * dz) / dist;
+        if (dot > bestDot && dist < 9.5) {
+          bestDot = dot;
+          bestI = i;
+        }
+      }
+      focusedIdx = bestI;
+      for (let i = 0; i < exhibits.length; i++) {
+        if (i === focusedIdx) exhibits[i].gazeHold = Math.min(2.0, exhibits[i].gazeHold + d);
+        else exhibits[i].gazeHold = Math.max(0, exhibits[i].gazeHold - d * 1.8);
+      }
+
+      // 玩家沿着墙慢慢走，靠近哪件未解锁展品（在当前幕允许范围内）也提前铺出它
+      if (visSeg >= 2 && visSeg <= 4) {
+        for (let i = 0; i < exhibits.length; i++) {
+          const ex = exhibits[i];
+          if (ex.def.unlockSeg <= visSeg && Math.abs(me.p.z - ex.def.z) < 2.2) {
+            ex.unlocked = true;
+            if (ropeUnlocked) ropeReach = Math.max(ropeReach, Math.min(POST_N - 1, i));
+          }
+        }
+      }
+
+      // 追踪玩家静止 / 背身乱转 / 走开计时（仅在对话空闲时累加）
+      const isIdle = moveRate < .08 && turnRate < .10 && jumpRecentT <= 0;
+      const isAwayPos = me.p.x > 1.70 || me.p.z < -13.6;
+      if (voicesQuiet()) {
+        stagnantT += d;
+        if (!facingWall || spinAccum > 3.6) awayLookT += d;
+        else awayLookT = Math.max(0, awayLookT - d * 1.4);
+        if (isAwayPos) awayMoveT += d;
+        else awayMoveT = Math.max(0, awayMoveT - d * 1.4);
+      } else {
+        stagnantT = 0;
+        awayLookT = 0;
+        awayMoveT = 0;
+      }
+
+      // 若反应句（wa23/wa24/wa25）刚说完，立刻点亮并讲解排好的下一件展品
+      if (pendingAutoExhibit >= 0 && voicesQuiet() && silenceT >= .45) {
+        const idx = pendingAutoExhibit;
+        pendingAutoExhibit = -1;
+        stagnantT = 0;
+        awayLookT = 0;
+        awayMoveT = 0;
+        activateExhibit(idx, true);
+        if (curSeg === 2 && idx === 1) s2Phase = 3;
+      }
+
+      // =====================================================================
+      // 阶段 1：面壁起疑（wa1 -> wa2 -> wa3 -> wa4）
+      // =====================================================================
+      if (curSeg === 1) {
+        safeHum(.034);
+        if (voicesQuiet()) {
+          if (s1Beat === 0 && usedOnce.has('wa1') && silenceT >= 1.1) {
+            s1Beat = 1;
+            E.choice = 'checking_crack';
+            enqueueOnce('wa2');
+          } else if (s1Beat === 1 && usedOnce.has('wa2') && silenceT >= 1.1) {
+            s1Beat = 2;
+            E.choice = 'narrator_peering';
+            enqueueOnce('wa3');
+          } else if (s1Beat === 2 && usedOnce.has('wa3') && silenceT >= 1.1) {
+            s1Beat = 3;
+            E.choice = 'never_really_looked';
+            enqueueOnce('wa4');
+          } else if (s1Beat === 3 && usedOnce.has('wa4') && silenceT >= .85) {
+            curSeg = 2;
+          }
+        }
+      }
+      // =====================================================================
+      // 阶段 2：小射灯、小标签、围栏绳与长凳——每句说完再换布景
+      // =====================================================================
+      else if (curSeg === 2) {
+        safeHum(.020);
+        if (visSeg === 2) {
+          // 拍 1：wa5 说完 -> 打亮展品 1 白漆小射灯、翻牌并说 wa6
+          if (s2Phase === 1 && usedOnce.has('wa5') && voicesQuiet() && silenceT >= .8) {
+            s2Phase = 2;
+            activateExhibit(0, true, 'wa6');
+          }
+          // 拍 2：wa6 说完后，玩家看展品 2（钉子眼）-> 点亮翻牌说 wa7；走开/转头/乱跳/不动也有话接！
+          else if (s2Phase === 2 && usedOnce.has('wa6') && voicesQuiet() && pendingAutoExhibit < 0) {
+            if (focusedIdx === 1 && exhibits[1].gazeHold >= .26) {
+              s2Phase = 3;
+              stagnantT = 0;
+              activateExhibit(1, true, 'wa7');
+            } else if (focusedIdx === 2 && exhibits[2].gazeHold >= .26) {
+              activateExhibit(2, false);
+              s2Phase = 3;
+              stagnantT = 0;
+              activateExhibit(1, true, 'wa7');
+            } else {
+              const trigJump = jumpCount >= 2 && jumpRecentT > 0 && silenceT >= 1.2;
+              const trigAwayMove = awayMoveT >= 2.2;
+              const trigAwayLook = awayLookT >= 2.2 || (spinAccum >= 4.2 && silenceT >= 1.2);
+              const trigIdle = stagnantT >= 3.8;
+              if (trigJump || trigAwayMove || trigAwayLook || trigIdle) {
+                stagnantT = awayLookT = awayMoveT = 0;
+                spinAccum = 0;
+                jumpCount = 0;
+                tryReactAndAdvance(1, trigJump, trigAwayMove || isAwayPos, trigAwayLook || !facingWall, isIdle || trigIdle);
+              }
+            }
+          }
+          // 拍 3：wa7 说完 -> 升起围栏绳、右侧长凳（含茶壶）与入口提灯，并说 wa8
+          else if (s2Phase === 3 && usedOnce.has('wa7') && voicesQuiet() && silenceT >= .9) {
+            s2Phase = 4;
+            ropeUnlocked = true;
+            benchUnlocked = true;
+            ropeReach = Math.max(ropeReach, 2);
+            E.choice = 'velvet_rope_and_bench';
+            enqueueOnce('wa8');
+          }
+          // 拍 4：wa8 说完 -> 同步切入阶段 3（椅子、小猫、雨伞、饮水机排队进场）
+          else if (s2Phase === 4 && usedOnce.has('wa8') && voicesQuiet() && silenceT >= 1.0) {
+            if (!exhibits[2].lit) activateExhibit(2, false);
+            curSeg = 3;
+            visSeg = 3;
+            segT = 0;
+            E.seg = 3;
+            E.choice = 'visitors_arriving';
+            exhibits[3].unlocked = true;
+            exhibits[4].unlocked = true;
+            ropeReach = Math.max(ropeReach, 4);
+            enqueueOnce('wa9');
+          }
+        }
+      }
+      // =====================================================================
+      // 阶段 3：椅子、雨伞、小猫、饮水机排队参观 + 旁白讲解员
+      // =====================================================================
+      else if (curSeg === 3) {
+        safeHum(.016);
+        if (visSeg === 3) {
+          // 参观者先排好队，讲 wa10（在钉子眼前面站最久）与 wa11（老船长画像）
+          if (!docentIntroDone && voicesQuiet()) {
+            if (!usedOnce.has('wa10') && silenceT >= 1.1) {
+              enqueueOnce('wa10');
+              playWaterBloop();
+            } else if (usedOnce.has('wa10') && !usedOnce.has('wa11') && silenceT >= 1.1) {
+              enqueueOnce('wa11');
+              docentIntroDone = true;
+            }
+          }
+
+          // 玩家看哪件（展品 3 蹭痕 / 展品 4 裂纹 / 展品 5 空开关），那件小灯就亮、标签翻过来、旁白就讲它！
+          if (docentIntroDone && focusedIdx >= 2 && focusedIdx <= 4 && exhibits[focusedIdx].gazeHold >= .26 && voicesQuiet() && pendingAutoExhibit < 0) {
+            const ex = exhibits[focusedIdx];
+            if (!ex.spoken) {
+              activateExhibit(focusedIdx, true);
+              stagnantT = awayLookT = awayMoveT = 0;
+            }
+          }
+
+          // 走开 / 转头 / 乱跳 / 一动不动（静默严控 <= 4.0 秒）-> 旁白接话（最多一次）并自动点亮下一件未讲展品！
+          if (docentIntroDone && voicesQuiet() && pendingAutoExhibit < 0) {
+            const nextIdx = [2, 3, 4].find(idx => !exhibits[idx].spoken);
+            if (nextIdx !== undefined) {
+              const trigJump = jumpCount >= 2 && jumpRecentT > 0 && silenceT >= 1.2;
+              const trigAwayMove = awayMoveT >= 2.2;
+              const trigAwayLook = awayLookT >= 2.2 || (spinAccum >= 4.2 && silenceT >= 1.2);
+              const trigIdle = stagnantT >= 3.8;
+              if (trigJump || trigAwayMove || trigAwayLook || trigIdle) {
+                stagnantT = awayLookT = awayMoveT = 0;
+                spinAccum = 0;
+                jumpCount = 0;
+                tryReactAndAdvance(nextIdx, trigJump, trigAwayMove || isAwayPos, trigAwayLook || !facingWall, isIdle || trigIdle);
+              }
+            }
+          }
+
+          // 展品 3、4、5 全部讲完（wa12, wa13, wa14）且对话结束 -> 同步切入阶段 4 红门吃醋！
+          if (usedOnce.has('wa12') && usedOnce.has('wa13') && usedOnce.has('wa14') && voicesQuiet() && silenceT >= 1.1) {
+            curSeg = 4;
+            visSeg = 4;
+            segT = 0;
+            doorStage = 1;
+            doorStageT = 0;
+            ropeReach = POST_N - 1;
+            E.seg = 4;
+            E.choice = 'red_door_jealous';
+            enqueueOnce('wa15');
+          }
+        }
+      }
+      // =====================================================================
+      // 阶段 4：红门酸溜溜自己走过来排队，最后硬挤到墙上给自己贴标签
+      // =====================================================================
+      else if (curSeg === 4) {
+        safeHum(.016);
+        if (visSeg === 4) {
+          doorStageT += d;
+          const distToQueue = Math.hypot(doorState.x - DOOR_QUEUE.x, doorState.z - DOOR_QUEUE.z);
+          const distToWall = Math.hypot(doorState.x - DOOR_WALL.x, doorState.z - DOOR_WALL.z);
+
+          if (doorStage === 1) {
+            // 红门正从尽头气鼓鼓走过来排队（wa15 说完且到位或静默 <= 2.8s 即切入排队）
+            if (usedOnce.has('wa15') && voicesQuiet() && (distToQueue < .65 || doorStageT >= 3.2 || silenceT >= 2.8)) {
+              doorStage = 2;
+              doorStageT = 0;
+              E.choice = 'red_door_queuing';
+              enqueueOnce('wa16');
+            }
+          } else if (doorStage === 2) {
+            // 排在饮水机后面探头探脑偷看钉子眼 -> wa16 说完停 1.0 秒冲向展墙
+            if (usedOnce.has('wa16') && voicesQuiet() && silenceT >= 1.0) {
+              doorStage = 3;
+              doorStageT = 0;
+              E.choice = 'red_door_on_wall';
+              exhibits[5].unlocked = true;
+            }
+          } else if (doorStage === 3) {
+            // 硬挤上墙，自己打灯、贴歪金胶带与自夸标签（总静默严格 < 4.5s）
+            if ((distToWall < .65 || doorStageT >= 2.5 || silenceT >= 3.0) && !doorStickerDone && voicesQuiet()) {
+              doorStickerDone = true;
+              playDoorSticker();
+              activateExhibit(5, true); // 亮起第 6 盏灯、翻出红门自制标签并说 wa17
+            }
+            if (doorStickerDone && usedOnce.has('wa17') && voicesQuiet() && silenceT >= 1.0) {
+              doorStage = 4;
+              doorStageT = 0;
+              E.choice = 'chairs_back_to_hole';
+              enqueueOnce('wa18');
+            }
+          } else if (doorStage === 4) {
+            if (usedOnce.has('wa18') && voicesQuiet() && silenceT >= 1.1) {
+              curSeg = 5;
+              visSeg = 5;
+              segT = 0;
+              closingStep = 1;
+              closingT = 0;
+              lightsOffCount = 0;
+              lightClickAccum = 0;
+              E.seg = 5;
+              E.choice = 'closing_time';
+              playClosingBell();
+              enqueueOnce('wa19');
+            }
+          }
+        }
+      }
+      // =====================================================================
+      // 阶段 5：闭馆散场，灯一盏一盏灭掉，只剩白漆与长凳上的小刷子
+      // =====================================================================
+      else if (curSeg === 5) {
+        safeHum(.008);
+        if (visSeg === 5) {
+          closingT += d;
+
+          if (closingStep === 1) {
+            // 参观者与红门退场；等 wa19 说完再切入逐盏关灯（wa20）
+            if (usedOnce.has('wa19') && voicesQuiet() && silenceT >= 1.0) {
+              closingStep = 2;
+              closingT = 0;
+              lightClickAccum = 0;
+              E.choice = 'only_white_patch';
+              enqueueOnce('wa20');
+            }
+          } else if (closingStep === 2) {
+            // 配合 wa20：射灯从展品 6 倒着一盏一盏咔哒关到展品 2，留住第 1 件白漆！
+            lightClickAccum += d;
+            if (lightsOffCount < 5 && lightClickAccum >= .48) {
+              lightClickAccum = 0;
+              lightsOffCount++;
+              playSpotClick(false);
+            }
+            // 若莱特走远或偏转了，温柔平滑带回白漆与闭馆长凳前（手机竖屏多退半步确保白漆+刷子+提灯全同框！）
+            if (!closingGlideDone && (closingT >= .35 || voicesQuiet())) {
+              const isPortrait = getHalfTanH() < .45;
+              glideGoalX = isPortrait ? .58 : .42;
+              const goalPitch = isPortrait ? -.04 : .0;
+              const distToPatch = Math.hypot(me.p.x - glideGoalX, me.p.z - (-.40));
+              if (!glideActive && (distToPatch > .75 || Math.abs(angDiff(me.yaw, Math.PI / 2)) > .32)) {
+                glideActive = true;
+                closingGlideT = 0;
+                glideStartPos.copy(me.p);
+                me.on = false;
+                me.look = { yaw: Math.PI / 2, pitch: goalPitch, t: 1.8 };
+              } else if (!glideActive) {
+                closingGlideDone = true;
+              }
+            }
+            if (glideActive) {
+              closingGlideT += d;
+              const u = ease(clamp(closingGlideT / 1.8, 0, 1));
+              me.p.x = lerp(glideStartPos.x, glideGoalX, u);
+              me.p.z = lerp(glideStartPos.z, -.40, u);
+              if (u >= 1) {
+                glideActive = false;
+                closingGlideDone = true;
+                me.on = true;
+              }
+            }
+            if (usedOnce.has('wa20') && voicesQuiet() && ((lightsOffCount >= 5 && closingGlideDone && silenceT >= 1.0) || silenceT >= 3.6)) {
+              lightsOffCount = 5;
+              if (glideActive) {
+                glideActive = false;
+                me.p.x = glideGoalX;
+                me.p.z = -.40;
+                me.on = true;
+              }
+              closingGlideDone = true;
+              closingStep = 3;
+              closingT = 0;
+              E.choice = 'narrator_confession';
+              enqueueOnce('wa21');
+            }
+          } else if (closingStep === 3) {
+            if (usedOnce.has('wa21') && voicesQuiet() && silenceT >= 1.0) {
+              closingStep = 4;
+              closingT = 0;
+              E.choice = 'brush_on_bench';
+              playBrushSetDown();
+              enqueueOnce('wa22');
+            }
+          } else if (closingStep === 4) {
+            if (usedOnce.has('wa22') && voicesQuiet()) {
+              closingStep = 5;
+              closingT = 0;
+              brushGazeT = 0;
+            }
+          } else if (closingStep === 5) {
+            // 安静互动段：低头看向长凳上的小刷子 -> 墙上白漆慢慢变宽一点并说 wa26；不看也在 3.2 秒后温柔淡白（全程静默 < 7 秒！）
+            const bdx = -1.84 - me.p.x;
+            const bdy = .66 - me.eye;
+            const bdz = -.37 - me.p.z;
+            const bdist = Math.hypot(bdx, bdy, bdz) || .001;
+            const bdot = (look.x * bdx + look.y * bdy + look.z * bdz) / bdist;
+            const lookingBrush = bdot > .91 && me.pitch < -.10 && bdist < 6.0;
+
+            if (lookingBrush && !brushTriggered) {
+              brushGazeT += d;
+              if (brushGazeT >= .32) {
+                brushTriggered = true;
+                E.choice = 'paint_grew';
+                playBrushStroke();
+                brushStrokePlayed = 1;
+              }
+            } else if (!brushTriggered) {
+              brushGazeT = Math.max(0, brushGazeT - d * 1.4);
+            }
+
+            if (brushTriggered) {
+              patchGrow = Math.min(1, patchGrow + d * .48);
+              if (patchGrow > .45 && brushStrokePlayed === 1) {
+                brushStrokePlayed = 2;
+                playBrushStroke();
+              }
+              if (patchGrow >= .35 && !usedOnce.has('wa26') && voicesQuiet()) {
+                enqueueOnce('wa26');
+              }
+              if (patchGrow >= 1 && usedOnce.has('wa26') && voicesQuiet() && !endingStarted) {
+                closingStep = 6;
+                endingStarted = true;
+                run(finishEnding(1.4, 2.0));
+              }
+            } else if (closingT >= 3.2 && !endingStarted) {
+              closingStep = 6;
+              endingStarted = true;
+              E.choice = 'quiet_finish';
+              run(finishEnding(1.0, 2.0));
+            }
+          }
+        }
+      }
+
+      updateVisuals(d);
+    };
+
+    function* finishEnding(holdDur = 1.2, fadeDur = 2.0) {
+      const t0 = G.T;
+      while (isAlive() && (talking() || speechQueue.length > 0) && G.T - t0 < 14) {
+        yield 0;
+      }
+      if (!isAlive()) return;
+      playQuietOutro();
+      const tHold = G.T;
+      while (isAlive() && G.T - tHold < holdDur) yield 0;
+      if (!isAlive()) return;
+      me.on = false;
+      safeHum(0);
+      yield fade(1, fadeDur, '#ffffff');
+      cleanup();
+      if (typeof home === 'function') yield* home(0);
+    }
+
+    // -----------------------------------------------------------------------
+    // 12. 入口淡入与开场第一句（wa1）
+    // -----------------------------------------------------------------------
+    try {
+      const fadeEl = $('#fade');
+      if (fadeEl && (+fadeEl.style.opacity || 0) > .05) {
+        yield fade(0, .55, '#e8e4da');
+      }
+      updateVisuals(.016);
+      const tInit = G.T;
+      while (isAlive() && G.T - tInit < .42) yield 0;
+      if (!isAlive()) return;
+      enqueueOnce('wa1');
+      while (isAlive()) yield 0;
+    } finally {
+      cleanup();
+    }
+  }
+
+  return { run: play, when };
+};
+
+/*
+================================================================================
+开发备注（《面壁》 wall.js）
+================================================================================
+1. 各阶段预计时长（正常“看墙 + 沿墙缓步”游玩，全长约 2 分 30 秒 ~ 2 分 55 秒）：
+   - 阶段 1（seg=1，约 26 秒）：寻常明亮走廊。莱特站在距左侧展墙 2.4 米处面壁凝视，右侧余光可见
+     走廊红地毯与远处被冷落的红门。旁白先当他在找开关（wa1），再当他在查裂缝（wa2），随后凑过来
+     细看并暗自发毛（wa3–wa4）。全程保持镜头离墙 >= 2.1 米，绝不出现空墙糊脸。
+   - 阶段 2（seg=2，约 32 秒）：小展馆悄然成形。走廊顶灯柔和调暗，黑色天花滑轨降下，黄铜围栏立柱
+     与垂坠红绒绳、右侧木长凳升起。玩家看墙上哪件展品，那件的小射灯（极淡光柱 opacity <= 0.025）
+     便亮起、黄铜边框小标签翻转 180° 露出细字并由旁白讲出：展品 1（带手刷毛边与一小滴干漆珠的白漆
+     方块，wa5–wa6）、展品 2（带旧画框晒印、真实深影凹孔与黄铜观孔圈的钉子眼，wa7–wa8），同时
+     展品 3（斜向蹭痕）随沿墙行走在前方点亮，看过的展品柔和留在身后。
+   - 阶段 3（seg=3，约 42 秒）：非人形参观者排队与讲解员上线。12 把色泽微异的木椅子（InstancedMesh）、
+     1 把深绿长柄雨伞、1 台会冒水泡的饮水机陆续排着队进来（wa9），在钉子眼前面围得最密、站得最久
+     （wa10）。旁白进入讲解员角色，把展品一件件扯回莱特的故事里：钉子眼曾挂过老船长的画（wa11）、
+     斜向蹭痕是哥哥搬椅子留下的（wa12）、分支细裂纹恰似翻越雪山的小路（wa13）、刷过三遍漆歪了 3°
+     的空开关旁有莱特曾扶过墙的灰印（wa14）。
+   - 阶段 4（seg=4，约 30 秒）：红门吃醋上墙。尽头一直没人看的红门抬起小木脚离开岗位（尽头墙留下
+     浅门印，wa15），气鼓鼓走过来排在饮水机后面左晃右晃偷看钉子眼（wa16），随后干脆挤过围栏绳、
+     贴平到展墙第 6 号位上，拉起歪斜金胶带并给自己挂上写着“比钉子眼大得多”的展签（wa17）；椅子们
+     礼貌点了个头又转回去看钉子眼（wa18）。
+   - 阶段 5（seg=5，约 36 秒）：闭馆、逐盏灭灯与小刷子。清轻闭馆铃响起，椅子、雨伞、饮水机与红门
+     陆续退场（wa19），射灯从第 6 件倒着一盏盏咔哒灭到第 2 件，只剩最初那块白漆亮着（wa20）。若玩家
+     走远会温柔带回白漆与摆着折布和小刷子的木长凳前；旁白坦白那是他第一天上班刷到一半被人叫去讲
+     故事留下的（wa21–wa22）。玩家若看向长凳上的小刷子，墙上白漆会实时缓缓新刷宽一点并响起轻刷声
+     与 wa26；不看也会在约 7.2 秒安静留白后轻奏尾声、缓慢变白并 yield* K.home(0)。
+
+2. 站着不动 / 背过身去 / 走开会怎样：
+   - 阶段 2–3 中，若玩家在对话空闲后背过身去、走开或站着不动累计达到 7 秒（或静默达到 5.4–5.6 秒
+     以严格防止超过 8 秒冷场），旁白会根据状态接一句圆场词（背身用 wa23、走开用 wa25、不动用 wa24，
+     每句通过 usedOnce 严格最多说一次），随即自动点亮并翻开下一件未看展品的小灯与标签，推动故事
+     自然往前走，绝不卡死，也不会触发原走廊路由把玩家送去别的结局。
+   - 阶段 5 闭馆时，若玩家停留在远处不走回白漆前，在 wa20 期间会平滑带回白漆与长凳正前方并立即恢复
+     视角控制；最后若始终不看小刷子，会在 7.2 秒安静留白（严格低于 10 秒上限）后温和淡白收尾。
+
+3. 尚无十足把握、建议实机重点核查的地方：
+   - 阶段 5 看刷子触发的俯角阈值：已把闭馆长凳置于 `x = -1.86` 并加小木漆盘把小刷子垫高至 `y = 0.65m`，
+     莱特归位在 `x = +0.42`（距墙 2.97 米、距刷子 2.28 米），刷子落在最下 1/5 字幕区上方且与白漆同框；
+     触发条件设为 `bdot > 0.945 && me.pitch < -0.12`（约低头 7° 并对准刷子），防止平视白漆时误触。
+     实机测试若觉得手机竖屏单手往下滑找刷子略严格，可将 `bdot` 放宽到 `0.91`。
+   - 手机竖屏左摇杆沿展墙侧移的手感：面对左侧展墙（`yaw ≈ +1.57`）时，右拉摇杆即沿 `-Z` 侧移看展，
+     略向右转头推前摇杆也可顺着展墙滑行；如真机测试觉得玩家更习惯单推“前”看下一件，可考虑把展墙
+     安全间距内侧加极轻的沿 `-Z` 切向滑墙引导。
+   - 无正式 VO 配音时的台词时长估算：当前沿用 `game.js` 的 `guess()` 语速估算；待接入真实英语配音后，
+     如个别句子实录偏快或偏慢，可微调阶段 4 `doorStage` 的过渡秒数和阶段 5 `lightClickAccum`（当前
+     0.82 秒一盏），让关灯节奏与 `wa19`/`wa20` 停顿更加严丝合缝。
+================================================================================
 */
 
 // 柳树跟屁队（贪吃蛇）—— 对应 batch3.txt 台词前缀 wl

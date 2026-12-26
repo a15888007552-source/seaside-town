@@ -23993,6 +23993,291 @@ window.PLAY_nc = K => {
 3. 触发条件与后续“空衣代步 / 旁白盲区”效果的跨模块耦合：本文件只写 play_nc.js 且不改 chapters.js、loose.js 与 game.js，when(L) 依赖宿主在 40 章坐满十秒并绕椅三圈或连点大衣三次后写入 G.L.ncSat / ncOrbit / ncPokes（或 ncReady）；同样，破局写入的 G.L.ncProxy 与 G.L.ncBlind = 5 也需要宿主在 hall() 与 pages() 中读取，才能真正把空大衣实体带回主走廊并延迟偷撬牌匾时的旁白察觉。
 */
 
+// 长结局：莱特把手按进没干的墙，掉进画里。旁白一路想借一桶米白回去补墙，每到一处都借不到。
+// 十处地方在 open/ 里，各是各的画法；M 抽出铅笔地图，点哪里，眼前的画就按那一派的动法散开、重画成那里。
+window.PLAY_paint = K => {
+  const { T3, M, box, door, label, FX, me, run, tween, fade, say, busy, G, home, X } = K;
+  const V3 = T3.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, sm = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  const BASE = 'open/', NINE = ['bauhaus', 'ink', 'wave', 'dots', 'cube', 'gold', 'lily', 'cut', 'pop'];
+  // f 文件，g 全局名，p 起点 x z 朝向 俯仰，sky 字幕按它定深浅
+  const PL = {
+    star: { f: 'world', g: 'OPEN', p: [-3, 6, 0, .10], sky: 0x101a34 }, bauhaus: { f: 'bauhaus', g: 'BAUHAUS', p: [0, 30, 0, .06], sky: 0xe9e4d8 }, ink: { f: 'ink', g: 'INK', p: [0, 14, 0, .06], sky: 0xeee9dc },
+    wave: { f: 'wave', g: 'WAVE', p: [0, 21, 0, .14], sky: 0xe6dcc0 }, dots: { f: 'dots', g: 'DOTS', p: [0, 5, .12, 0], sky: 0xcfd8c4 }, cube: { f: 'cube', g: 'CUBE', p: [0, 4.6, 0, -.08], sky: 0x3a2f22 },
+    gold: { f: 'gold', g: 'GOLD', p: [0, 17, 0, .04], sky: 0x4a3414 }, lily: { f: 'lily', g: 'LILY', p: [0, 3, 0, -.26], sky: 0xb8c6cc }, cut: { f: 'cut', g: 'CUT', p: [0, 8, 0, .02], sky: 0xefe8d8 }, pop: { f: 'pop', g: 'POP', p: [0, 1, 0, 0], sky: 0xf0e6d8 },
+  };
+
+  // ------------------------------------------------------------- 搭地方：每次只占几毫秒，走着路也不顿
+  const Ws = {}, done = {}, js = {}; let t0 = 0, R = null, cancel = 0;
+  const nap = () => performance.now() - t0 < 6 ? 0 : new Promise(r => setTimeout(() => { t0 = performance.now(); r(); }, 4));
+  const script = f => js[f] || (js[f] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = BASE + f + '.js?' + (window.OV || ''); s.onload = ok; s.onerror = () => { delete js[f]; s.remove(); no(Error('no ' + f)); }; document.head.appendChild(s); }));
+  const make = id => Ws[id] || (Ws[id] = (async () => {
+    const q = PL[id], mine = cancel; await script(q.f); if (id === 'star') { await script('map'); await script('pass'); } t0 = performance.now(); let w;
+    if (id === 'star') { w = window.OPEN(T3, R); await w.load(BASE); await new Promise(r => setTimeout(r, 0)); await w.night(nap); } else w = await window[q.g](T3, R, nap);
+    if (mine !== cancel) { trash(w); throw Error('left'); }
+    w.id = id; const tm = R.toneMapping, c = new T3.PerspectiveCamera(62, G.cam.aspect, .2, 1600); c.rotation.order = 'YXZ'; c.position.set(q.p[0], (w.h ? w.h(q.p[0], q.p[1]) : 0) + 1.62, q.p[1]); c.updateMatrixWorld();
+    R.toneMapping = T3.NoToneMapping; let p = 0; try { p = R.compileAsync ? R.compileAsync(w.S, c) : 0; } catch (e) { } R.toneMapping = tm; await Promise.race([p, new Promise(r => setTimeout(r, 6000))]);
+    return done[id] = w;
+  })().catch(e => { delete Ws[id]; if (e.message !== 'left') console.warn('paint', id, e.message); throw e; }));
+  const trash = w => { const seen = new Set(), kill = m => { if (!m || seen.has(m)) return; seen.add(m); for (const k in m.uniforms || {}) { const v = m.uniforms[k].value; if (v && v.isTexture) v.dispose(); } for (const k of ['map', 'alphaMap']) m[k] && m[k].dispose(); m.dispose(); }; w.S.traverse(o => { o.geometry && o.geometry.dispose(); o.shadow && o.shadow.map && o.shadow.map.dispose(); o.customDepthMaterial && kill(o.customDepthMaterial); for (const m of [].concat(o.material || [])) kill(m); }); w.dispose && w.dispose(); };
+
+  // ------------------------------------------------------------- 换地方：k 从 0 到 1，旧画 tA，新画 tB
+  const HEAD = `uniform sampler2D tA,tB;uniform float k,as;uniform vec2 res;varying vec2 u;
+float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}vec2 mir(vec2 q){return 1.-abs(1.-mod(q,2.));}
+vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(tB,mir(q)).rgb;}float ez(float x){x=clamp(x,0.,1.);return x*x*(3.-2.*x);}mat2 ro(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}`;
+  const FXS = {
+    // 一笔一笔，顺着旋涡卷过去
+    star: `vec3 go(){vec2 p=(u-.5)*vec2(as,1.);float t=floor(k*22.)/22.;vec3 c=A(u);for(int L=0;L<4;L++){float l=float(L);vec2 o=vec2(sin(l*2.1),cos(l*1.7))*.33;vec2 d=p-o;float r=length(d),a=atan(d.y,d.x)+1.571+vn(p*3.+l)*1.4;vec2 q=ro(-floor(a*5.)/5.)*(p+l*.37)*vec2(8.,46.)*(.8+l*.22);q.x+=h1(vec2(floor(q.y),l))*5.;vec2 i=floor(q),f=fract(q)-.5;float h=h1(i+l*13.);float on=step(h*.55+r*.42+.02,t*1.25-.05*l);float e=smoothstep(.5,.34,abs(f.y))*smoothstep(.5,.40,abs(f.x)+.12*vn(q*vec2(1.,6.)));vec2 cc=u-(ro(floor(a*5.)/5.)*(f/vec2(8.,46.)))*.7/vec2(as,1.);vec3 n=mix(A(cc),B(cc),step(h*.5+r*.4+.16,t*1.3));n*=.86+.28*vn(q*vec2(.6,9.));c=mix(c,n,on*e);}return mix(c,B(u),smoothstep(.80,1.,k));}`,
+    // 横的横着滑，竖的竖着滑，到位就停
+    bauhaus: `vec3 go(){vec2 n=vec2(8.,5.),g=u*n;float w=step(.62,h1(floor(g*.5)+3.));g=w>.5?u*n*.5:g;n=w>.5?n*.5:n;vec2 i=floor(g),f=fract(g);float h=h1(i*1.7+w*9.),d=h1(i*3.1+5.);float s=ez((k*1.55-h*.55)*1.02);vec2 v=d<.25?vec2(1,0):d<.5?vec2(-1,0):d<.75?vec2(0,1):vec2(0,-1);vec2 q=f+v*s;bool nw=q.x>1.||q.x<0.||q.y>1.||q.y<0.;vec2 z=nw?q-v:q;vec3 c=nw?B((i+z)/n):A((i+z)/n);vec2 b=min(z,1.-z)/n*res;float L=1.-smoothstep(.5,1.6,min(b.x,b.y));float m=step(.002,s)*step(s,.998);if(nw&&s<.94&&h1(i+21.)>.72){float q3=h1(i+2.);c=q3<.33?vec3(.80,.13,.07):q3<.66?vec3(.94,.71,.07):vec3(.09,.25,.58);}return mix(c,vec3(.07),L*m);}`,
+    // 先褪成白纸，墨再洇出来
+    ink: `vec3 go(){vec2 p=u*vec2(as,1.);float f=fb(p*2.4)*.7+.3*fb(p*9.+4.);float w=smoothstep(0.,.20,k*2.1-f*1.1);vec3 P=vec3(.925,.905,.855)*(.975+.05*vn(p*260.));vec3 a=A(u);float g=dot(a,vec3(.3,.59,.11));a=mix(a,vec3(g)*vec3(.98,.97,.93),smoothstep(0.,.3,k));vec3 c=mix(a,P,w);float d=9.;for(int i=0;i<7;i++){float n=float(i);vec2 o=vec2((.08+.86*h1(vec2(n,2.)))*as,.1+.8*h1(vec2(n,7.)));d=min(d,distance(p,o)+h1(vec2(n,4.))*.12);}d+=(fb(p*5.+9.)-.5)*.34+(fb(p*21.)-.5)*.06;float t=(k-.38)*2.1-d,on=smoothstep(0.,.05,t);float e=smoothstep(-.012,.006,t)*(1.-smoothstep(.0,.085,t));c=mix(c,B(u),on);return c*(1.-.62*e*(1.-smoothstep(.85,1.,k)));}`,
+    // 一道浪从右边一格一格推过来
+    wave: `float fr(vec2 p,float x,float o){float s=p.y*4.2+o;return x+.13*sin(s*1.3+o*3.)+.075*abs(sin(s*3.1+o*2.))+.03*abs(sin(s*9.+o*5.));}vec3 go(){vec2 p=u*vec2(as,1.);float t=floor(k*14.)/14.;float x=mix(as+.62,-.62,t);float o=floor(k*14.)*.7;float d0=p.x-fr(p,x-.10,o),d1=p.x-fr(p,x+.05,o+1.3),d2=p.x-fr(p,x+.20,o+2.9),d3=p.x-fr(p,x+.34,o+4.1);vec3 I=vec3(.055,.12,.24),F=vec3(.93,.90,.80);vec3 c=A(u+vec2(.03,0.)*step(-.15,d0)*step(d0,0.));float ln=.0042;if(d0>0.)c=F;if(d0>0.&&abs(fract(p.y*17.+sin(p.x*30.)*.2)-.5)<.05&&d1<0.)c=mix(F,I,.8);if(d1>0.){float s=fract((d1*7.)+sin(p.y*20.)*.12);c=s<.55?vec3(.13,.31,.50):vec3(.40,.58,.68);}if(d2>0.)c=vec3(.10,.22,.40);if(d3>0.)c=B(u);if(abs(d0)<ln||abs(d1)<ln*.8||abs(d2)<ln*.8||abs(d3)<ln)c=I;return c;}`,
+    // 网点先冒出来，长大，满了
+    dots: `vec3 go(){vec2 p=u*vec2(as,1.);vec3 c=A(u);for(int L=0;L<3;L++){float l=float(L),n=46.+l*17.;mat2 m=ro(.4+l*.9);vec2 q=m*p*n,i=floor(q);float h=h1(i+l*31.);vec2 e=vec2(h1(i+3.)-.5,h1(i+8.)-.5)*.3,o=(i+.5+e)*m/n;vec2 uv=o/vec2(as,1.);float t=k*2.1-h*.55-length(uv-.5)*.35-l*.13;float r=.62*ez(t);vec3 b=B(uv);b=mix(b,b.brg*1.1+.05,.22*step(.8,h));if(length(q-(i+.5+e))<r)c=b;}return mix(c,B(u),smoothstep(.78,.98,k));}`,
+    // 睡莲：下一处先在水里倒着，天地翻个个儿，水里的成了真的
+    flip: `uniform float h;vec3 go(){float e=ez((k-.5)*2.),r=ez(k*2.);vec2 p=(u-.5)*vec2(as,1.),q=ro(3.14159*e)*p;float hh=mix(h-.5,0.,e),l=e*1.7,y=hh+l-q.y;vec2 a=q/vec2(as,1.)+.5,s=vec2(-q.x,2.*hh-q.y);float dp=max(hh-q.y,0.);s.x+=(1.-e)*(.010*sin(q.y*(150.-dp*120.)+k*60.)+.016*(vn(vec2(q.x*7.,q.y*70.))-.5))*(.4+dp*2.);if(y<0.)return A(a);float st=vn(vec2(q.x*8.,q.y*62.))*.7+vn(vec2(q.x*2.6,q.y*9.))*.5;float m=smoothstep(0.,.10,r*1.45-st);vec3 b=B(s/vec2(as,1.)+.5);b=mix(b*vec3(.78,.90,1.)*.92,b,e);float ln=(1.-smoothstep(0.,.012,y))*step(.01,e)*(1.-step(.99,e));return mix(A(a),b,m)+ln*.25;}`,
+    // 碎成面，一面一面折过去
+    cube: `vec3 go(){vec2 p=(u-.5)*vec2(as,1.);p+=(vn(p*7.)-.5)*.004;float e1=9.,e2=9.;vec2 id=vec2(0),ce=vec2(0);vec2 g=p*4.6;g.x+=.4*step(1.,mod(floor(g.y),2.));vec2 b=floor(g);for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){vec2 c=b+vec2(i,j),o=c+vec2(h1(c),h1(c+7.))*.9;vec2 d=g-o;float a=h1(c+3.)*3.1;d=ro(a)*d;float L=max(abs(d.x)*1.0+abs(d.y)*.42,abs(d.y)*1.05);if(L<e1){e2=e1;e1=L;id=c;ce=o;}else if(L<e2)e2=L;}float h=h1(id+11.),t=ez(k*2.-h*.9-.05);t=floor(t*10.)/10.;float m=4.*t*(1.-t);vec2 q=(g-ce)/4.6;q=ro((h-.5)*2.6*m)*q*(1.-.45*m)+ce/4.6;q=q-(g-p*4.6)/4.6;vec2 uv=mix(p,q,step(.001,m))/vec2(as,1.)+.5;vec3 c=t<.5?A(uv):B(uv);c=mix(c,vec3(dot(c,vec3(.33)))*vec3(1.12,.92,.62),m*.7);c*=1.-m*(.35*h-.12);return mix(c,vec3(.05,.035,.025),step(e2-e1,.035)*step(.01,m));}`,
+    // 一片片金箔翻过来
+    gold: `vec3 go(){vec2 n=vec2(26.,26./as),g=u*n;g.x+=.5*step(1.,mod(floor(g.y),2.));vec2 i=floor(g),f=fract(g)-.5;float h=h1(i),t=clamp((k*1.7-h*.35-abs(i.y/n.y-.5)*.2-abs(i.x/n.x-.5)*.45)*2.2,0.,1.);float a=t*3.1416,s=abs(cos(a));vec2 q=vec2(f.x/max(s,.02),f.y);if(t<=0.)return A(u);if(t>=1.)return B(u);if(abs(q.x)>.5)return t<.5?B(u)*.35:B(u)*.7;float sh=pow(1.-s,1.4);vec2 w=(i-vec2(.5*step(1.,mod(i.y,2.)),0.)+q+.5)/n;vec3 c=t<.5?A(w):B(w),G=mix(vec3(.72,.47,.12),vec3(1.,.87,.50),vn(g*3.)*.6+.5*sin(a*2.+h*5.)*.5+.2);return mix(c,G,clamp(sh*2.2,0.,1.));}`,
+    // 水面漫上来，水里是另一处
+    lily: `vec3 go(){float y=ez(k)*1.34-.12;float w=.010*sin(u.x*21.+k*26.)+.006*sin(u.x*57.-k*41.);float d=y+w-u.y;if(d<0.){vec2 q=u;q.x+=.004*sin(u.y*60.+k*30.)*smoothstep(-.25,0.,d);return A(q);}float z=exp(-d*3.2)*(1.-smoothstep(.7,1.,k));float s=floor(u.y*150.);float o=(h1(vec2(s,floor(k*18.)))-.5)*.05+.02*sin(u.y*90.-k*50.);vec2 q=vec2(u.x+o*z*1.7,u.y);vec3 r=A(vec2(u.x+o*1.3,2.*y-u.y)),b=B(q);vec3 c=mix(b,r*vec3(.82,.95,1.02),clamp(z*1.15-.1,0.,1.)*step(h1(vec2(s,3.)),.35+z*.7));return mix(c,vec3(.95,.97,.96),(1.-smoothstep(0.,.005,d))*.7);}`,
+    // 一刀剪开，两半各自滑走
+    cut: `vec3 go(){vec2 p=u*vec2(as,1.);float l=.52+.10*sin(p.x*3.1+.6)+.05*sin(p.x*8.3+2.)+.02*sin(p.x*19.);float s=clamp(k/.44,0.,1.),o=ez((k-.42)/.58),hd=s*as;float cutn=step(p.x,hd);if(o<=0.){float d=abs(p.y-l);vec3 c=A(u);c=mix(c,c*.55,cutn*(1.-smoothstep(.004,.022,abs(p.y-l+.012))));return mix(c,vec3(.98,.96,.91),cutn*(1.-smoothstep(.0035,.0050,d)));}vec3 c=B(u);for(int j=0;j<2;j++){float g=j==0?1.:-1.;vec2 pv=vec2(as*(j==0?.25:.72),g>0.?1.2:-.2);vec2 q=ro(g*.42*o)*(p-pv-vec2(0.,g*o*1.35))+pv;vec2 q2=q+vec2(-.022,.030);float a=(q.y-l)*0.;float L=.52+.10*sin(q.x*3.1+.6)+.05*sin(q.x*8.3+2.)+.02*sin(q.x*19.),L2=.52+.10*sin(q2.x*3.1+.6)+.05*sin(q2.x*8.3+2.)+.02*sin(q2.x*19.);float in2=smoothstep(-.02,.02,(q2.y-L2)*g)*step(0.,q2.x)*step(q2.x,as);c*=1.-.42*in2*(1.-.5*o);float d=(q.y-L)*g;bool ok=d>0.&&q.x>0.&&q.x<as&&(g>0.?q.y<1.:q.y>0.);if(ok){c=A(q/vec2(as,1.));c=mix(vec3(.98,.96,.91),c,smoothstep(.0035,.0048,d));}}return c;}`,
+    // 印成四张，一张一张换版
+    pop: `vec3 ink3(vec3 c,float q){float l=dot(c,vec3(.3,.59,.11));vec3 a=q<.5?vec3(.93,.13,.33):q<1.5?vec3(.05,.55,.80):q<2.5?vec3(.97,.80,.05):vec3(.16,.62,.36),b=q<.5?vec3(1.,.86,.12):q<1.5?vec3(1.,.55,.70):q<2.5?vec3(.90,.18,.13):vec3(.98,.93,.84);vec2 g=ro(.6)*u*vec2(as,1.)*110.;float d=length(fract(g)-.5);return l<.26?vec3(.05):l<.58?mix(b,a,step(d,.20+.42*(.58-l)*2.2)):b;}vec3 go(){float t=floor(k*12.);if(t<1.)return A(u);if(t>=11.)return B(u);vec2 g=u*2.,i=floor(g),f=fract(g);float n=i.x+i.y*2.,on=step(n*1.1+1.,t),nw=step(n*1.1+5.5,t);vec3 c=on>.5?ink3(nw>.5?B(f):A(f),mod(n+t,4.)):A(u);vec2 e=min(f,1.-f)*res*.5;if(on>.5&&min(e.x,e.y)<3.)c=vec3(.04);return c;}`,
+    // 颜料自己往下淌，底下是走廊
+    hall: `vec3 go(){float x=u.x*as,v=.55*vn(vec2(x*5.,1.))+.30*vn(vec2(x*17.,4.))+.15*vn(vec2(x*46.,9.));float t=pow(k,1.7)*2.3*(.45+v),y=1.-t;float d=u.y-y;if(d>0.)return B(u);float h=smoothstep(-.09,0.,d);vec2 q=vec2(u.x+(vn(vec2(x*20.,u.y*4.+t*3.))-.5)*.02*k,u.y+t*.86);vec3 c=A(q);c*=1.+.35*h*(vn(vec2(x*70.,2.))-.35);return mix(c,c*.55,smoothstep(-.012,0.,d)*.8);}`,
+  };
+  const LEN = { star: 3.0, bauhaus: 2.7, ink: 3.6, wave: 2.6, dots: 2.8, cube: 2.8, gold: 2.8, lily: 3.4, cut: 3.0, pop: 2.6, hall: 3.4 };
+  const lens = () => {
+    const Q = new T3.Scene(), C = new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1), P = { tA: null, tB: null, mode: null, shot: 0, k: 0 }, U = { tA: { value: null }, tB: { value: null }, k: { value: 0 }, h: { value: .5 }, as: { value: 1 }, res: { value: new T3.Vector2(1, 1) } }, z = new T3.Vector2(), ms = {};
+    const m = new T3.Mesh(new T3.PlaneGeometry(2, 2)); m.frustumCulled = false; Q.add(m);
+    const mat = n => ms[n] || (ms[n] = new T3.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: HEAD + FXS[n] + 'void main(){gl_FragColor=vec4(k<=0.?texture2D(tA,u).rgb:go(),1.);}' }));
+    const tex = o => { if (o && o.image.width === z.x && o.image.height === z.y) return o; o && o.dispose(); const t = new T3.FramebufferTexture(z.x, z.y); t.minFilter = t.magFilter = T3.LinearFilter; return t; };
+    P.warm = () => { for (const n in FXS) { m.material = mat(n); R.compileAsync ? R.compileAsync(Q, C).catch(() => 0) : R.compile(Q, C); } };
+    P.after = () => { R.getDrawingBufferSize(z); if (P.shot) { P.tA = tex(P.tA); R.copyFramebufferToTexture(P.tA); P.shot = 0; P.have = 1; } if (P.mode) { P.tB = tex(P.tB); R.copyFramebufferToTexture(P.tB); U.tA.value = P.tA; U.tB.value = P.tB; U.k.value = P.k; U.as.value = z.x / z.y; U.res.value.copy(z); m.material = mat(P.mode); R.render(Q, C); } };
+    P.U = U; P.grab = s => { R.getDrawingBufferSize(z); U.res.value.copy(z); P[s] = tex(P[s]); R.copyFramebufferToTexture(P[s]); return P[s]; };
+    P.still = () => { U.tA.value = P.tA; U.k.value = 0; m.material = mat(P.mode || 'star'); R.render(Q, C); };
+    P.dispose = () => { for (const n in ms) ms[n].dispose(); P.tA && P.tA.dispose(); P.tB && P.tB.dispose(); m.geometry.dispose(); };
+    return P;
+  };
+
+  // ------------------------------------------------------------- 每处能走到哪儿
+  const rad = {}; const near2 = (x, z, L, q) => { for (const o of L) if (Math.hypot(x - o[0], z - o[1]) < o[2] + q) return true; return false; };
+  const FREE = {
+    star: (x, z, w) => { if (!rad.star) rad.star = w.S.children.filter(m => m.userData.nm).map(m => { const n = m.userData.nm, r = (m.userData.lod || [0, 3])[1]; return [m.position.x, m.position.z, n[0] === 't' ? .35 : r * .56]; }); return Math.hypot(x / 1.15, z + 26) < 66 && !near2(x, z, rad.star, .3); },
+    bauhaus: (x, z, w) => z < 36 && z > -560 && Math.abs(x) < (z > -24 ? 10 : 58) && !w.blocked(x, z, me.p.y),
+    ink: (x, z, w) => w.lim(x, z) && z < 24 && z > -430,
+    wave: (x, z) => Math.abs(x) < .5 && z < 22.6 && z > -208,
+    cube: (x, z) => { const d = Math.hypot(x, z); return d > 2.2 && d < 5.1; },
+    dots: (x, z, w) => !w.blocked(x, z) && x < 40 && z < 46 && z > -122,
+    lily: (x, z, w) => Math.abs(x) < 8.5 && z < 5 && z > -112,
+    gold: (x, z, w) => !w.blocked(x, z) && Math.abs(x - w.path(z)) < 12 && !w.trees.some(q => Math.hypot(x - q.x, z - q.z) < 1.5) && z > -108,
+    cut: (x, z, w) => !w.blocked(x, z),
+    pop: (x, z, w) => !w.blocked(x, z),
+  };
+
+  function* play() {
+    R = G.R; const P = lens(), cam = G.cam; make('star').catch(() => 0); P.warm(); G.route = 'paint'; if (G.open) G.drop(G.open); me.on = false; G.warm('wp', 74);
+    // 手按上去，墙软了，人往里走
+    const z0 = me.p.z, x0 = me.p.x; me.look = { yaw: Math.PI / 2, pitch: -.03, t: .7 }; FX.bump(); X.noise(700, 1.2, .12, 'lowpass', 160); const re = !!G.painting; if (!re) { run(say('wp2', .3)); yield () => { const v = X.voice(); return v && v.id === 'wp2'; }; } yield tween(re ? 1.1 : .8, k => { me.p.x = lerp(x0, -X.HX + (re ? 1.05 : .62), k); me.p.z = lerp(z0, re ? -13 : -11.5, k); }); let bad = 0; const lim = G.T + 25; yield () => done.star || (bad = G.T > lim); if (bad) { yield () => !busy(); yield* home(0); return; }
+    G.post = (r, S, c) => { r.render(S, c); P.after(); }; P.shot = 1; yield () => P.have;
+    G.keepV = 1; X.clearWorld(); run(stage(P, cam)); // 话接着说，不被换场掐断；clearWorld 会清空任务，所以先清再开
+  }
+
+  function* stage(P, cam) {
+    G.stage = 'paint'; G.route = 'paint'; G.quiet = false; G.hold0 = 0; const W = X.W; X.H = { solid: false, walls: [], Ln: 0 };
+    let cur = null, id = '', sec = 0, tickA = null, prev = [0, 0], visits = 0, tell = null, moved = 0, walked = 0, live = null, MP = null, mscene = null, mcam = null, clock = 0, lastSaid = 0, going = false, gating = false, gate = null, gateN = 0; const re = !!G.painting, seen = G.paintSeen || (G.paintSeen = {}), spoke = {}, near0 = cam.near, far0 = cam.far, fov0 = cam.fov;
+    cam.near = .2; cam.far = 1600; cam.fov = 62; cam.updateProjectionMatrix(); X.hum(0);
+    // —— 口子：下一处就开在这一处里，自己走进去。dc 是站在那边的眼睛，跟这边的人一步不差
+    const GP = window.PASS(T3), dc = new T3.PerspectiveCamera(62, cam.aspect, .2, 1600); dc.rotation.order = 'YXZ'; GP.warm(R, cam);
+    const GOES = { star: 55, bauhaus: 56, ink: 57, wave: 58, dots: 59, cube: 60, gold: 61, lily: 62, cut: 63, pop: 64 };
+    const see = c => { const g = gate, a = g.phi - g.yaw, s = Math.sin(a), k = Math.cos(a), x = (c.position.x - g.O.x) * g.sc, z = (c.position.z - g.O.z) * g.sc; c.updateMatrixWorld(); dc.position.set(g.D.x + x * k + z * s, g.D.y + c.position.y - g.O.y, g.D.z - x * s + z * k); dc.rotation.set(c.rotation.x, c.rotation.y + a, 0); dc.fov = c.fov; dc.aspect = c.aspect; dc.near = c.near; dc.far = c.far; dc.updateProjectionMatrix(); dc.updateMatrixWorld(); };
+    const spot = () => { const f = FREE[id], K = GP.fit(id), y0 = me.yaw, A = [0, .18, -.18, .4, -.4].map(a => y0 + a).concat([0, Math.PI].sort((a, b) => Math.cos(b - y0) - Math.cos(a - y0)), [.8, -.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, 3.1].map(a => y0 + a)); for (const lim of [K[Math.max(0, K.length - 3)], 0]) for (const t of A) for (const d of K) { if (d < lim) break; let ok = true; for (let s = .3; s <= d + .2 && ok; s += .3) ok = f(me.p.x - Math.sin(t) * s, me.p.z - Math.cos(t) * s, cur); if (ok) return { t, d }; } return null; };
+    const put = () => { const g = gate, q = spot(); if (!q) return false; const x = me.p.x - Math.sin(q.t) * q.d, z = me.p.z - Math.cos(q.t) * q.d; g.O.set(x, cur.h ? cur.h(x, z) : 0, z); g.yaw = q.t; GP.start(id, g.O, q.t, q.d); if (Math.abs(Math.atan2(Math.sin(q.t - me.yaw), Math.cos(q.t - me.yaw))) > .3 || Math.abs(me.pitch) > .35) me.look = { yaw: q.t, pitch: .03, t: .9 }; X.noise({ star: 420, bauhaus: 300, ink: 520, wave: 240, dots: 1800, gold: 3000, cut: 3600, pop: 1500 }[id], 1.4, .13, id === 'gold' || id === 'dots' || id === 'cut' ? 'bandpass' : 'lowpass', 200); return true; };
+    const shut = () => { gate = null; GP.stop(); P.mode = null; };
+    // —— 怪办法：每幅画一件怪事，做成了才穿得过去。返回做到几成
+    let ts = {}, tp = 0; const HINT = { star: 65, bauhaus: 66, ink: 67, wave: 68, dots: 69, cube: 70, gold: 71, lily: 72, cut: 73, pop: 74 }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fwd = () => [-Math.sin(me.yaw), -Math.cos(me.yaw)];
+    const TRICK = {
+      // 原地跟着风转
+      star: (s, dt, v) => { const d = wrap(me.yaw - (s.y ?? me.yaw)); s.y = me.yaw; s.a = s.a || 0; if (v > .6) s.a *= Math.exp(-dt * 3); if (Math.abs(d) > .002) { s.q = 0; if (d * s.a < 0) s.a *= Math.exp(-Math.abs(d) * 2.5); s.a += d; } else if ((s.q = (s.q || 0) + dt) > 1) s.a *= Math.exp(-dt * 1.4); return Math.abs(s.a) / 14.5; },
+      // 在最守规矩的街上蹦
+      bauhaus: (s, dt) => { s.n = s.n || 0; s.j ??= G.jumps; if (G.jumps > s.j) { s.n++; s.q = 0; me.shake = Math.max(me.shake, .012 * s.n); X.noise(1400 - s.n * 120, .06, .10, 'bandpass'); } s.j = G.jumps; if ((s.q = (s.q || 0) + dt) > 2.6) s.n = 0; return s.n >= 6 && !me.air ? 1 : s.n / 6.01; },
+      // 走出一个圈，首尾接上
+      ink: s => { const L = s.L || (s.L = []), e = L[L.length - 1], x = me.p.x, z = me.p.z; if (e && Math.hypot(e[0] - x, e[1] - z) < .35) return s.p || 0; L.push([x, z]); if (L.length > 240) L.shift(); const n = L.length; let tn = 0; for (let i = Math.max(2, n - 110); i < n; i++) tn += wrap(Math.atan2(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]) - Math.atan2(L[i - 1][0] - L[i - 2][0], L[i - 1][1] - L[i - 2][1])); s.p = Math.min(.85, Math.abs(tn) / 7.4); for (let i = n - 22; i >= 0; i--) if (Math.hypot(L[i][0] - x, L[i][1] - z) < 2.1) { let A = 0; for (let j = i; j < n - 1; j++) A += L[j][0] * L[j + 1][1] - L[j + 1][0] * L[j][1]; A += x * L[i][1] - L[i][0] * z; if (Math.abs(A) / 2 > 5) return 1; } if (Math.abs(tn) > 7.6) return 1; return s.p; },
+      // 站着，跟浪比谁先沉不住气
+      wave: () => { const k = G.still / 15; if (k > .4) me.shake = Math.max(me.shake, (k - .4) * .035); return k; },
+      // 连着撞散三个人
+      dots: (s, dt) => { s.T = (s.T || 0) + dt; s.H = s.H || {}; s.o = s.o || []; cur.cast.forEach((q, i) => { const n = Math.hypot(q[0] - me.p.x, q[1] - me.p.z) < 1.25; if (n && !s.o[i]) s.H[i] = s.T; s.o[i] = n; }); return Object.values(s.H).filter(t => s.T - t < 22).length / 3; },
+      // 朝一个方向绕桌子一圈半
+      cube: (s, dt, v) => { const a = Math.atan2(me.p.x, me.p.z), d = wrap(a - (s.y ?? a)); s.y = a; s.a = (s.a || 0); if (d * s.a < 0) s.a *= Math.exp(-Math.abs(d) * 3); s.a += d; return Math.abs(s.a) / 9.4; },
+      // 到那两个人跟前，转过身去不看
+      gold: (s, dt, v) => { const f = fwd(), dx = cur.path(-124) - me.p.x, dz = -124 - me.p.z, l = Math.hypot(dx, dz); s.k = me.p.z < -80 && (f[0] * dx + f[1] * dz) / l < -.45 && v < .5 ? (s.k || 0) + dt : 0; return s.k / 5; },
+      // 一直往回走，退到天亮之前
+      lily: s => { s.m = Math.min(s.m ?? 9, me.p.z); return s.m > -28 ? 0 : clamp((me.p.z - s.m) / (2.4 - s.m), 0, 1); },
+      // 剪到一半，扭头就走
+      cut: (s, dt, v) => { const f = fwd(), q = cur.sheets.find(o => o.st === 1), aw = q && f[1] * Math.sign(q.z - me.p.z) < -.25; cur.off = !!aw; s.k = aw && v > .5 ? (s.k || 0) + dt : aw ? s.k || 0 : 0; return s.k / 1.7; },
+      // 倒着走
+      pop: (s, dt, v) => { const f = fwd(), b = me.v.x * f[0] + me.v.z * f[1]; s.k = b < -.9 ? (s.k || 0) + dt : b > .5 ? 0 : s.k || 0; return s.k / 4.6; },
+    };
+    const trick = (dt, v) => { if (gate || gating || going || !me.on || (MP && MP.on) || sec < 4 || !TRICK[id]) return; const k = TRICK[id](ts, dt, v), n = Math.floor(Math.min(k, 1) * 6), o = Math.floor(tp * 6); if (n > o && n > 1) K.tone(196 * Math.pow(2, n / 6), .5, .03 + n * .006, 'sine'); tp = Math.min(k, 1); if (k < 1) return; ts = {}; tp = 0; if (cur) cur.off = false; FX.bump(); const L = NINE.filter(q => q !== id && !seen[q]), a = MP && MP.aim !== id && MP.aim, B = L.length ? L : NINE.filter(q => q !== id), C = B.filter(q => done[q]), E = C.length ? C : B, to = a || E[Math.random() * E.length | 0]; if (MP) MP.aim = null; run(gateTo(to)); };
+    function* gateTo(n) {
+      if (going || n === id) return; const my = ++gateN; gating = true;
+      try {
+        make(n).catch(() => 0); const lim = G.T + 20; yield () => done[n] || G.T > lim || my !== gateN || going; const w = done[n]; if (!w || my !== gateN || going) return; map(false); yield () => !MP || MP.k <= 0 || my !== gateN || going; if (my !== gateN || going || id === 'hall') return;
+        const scr = { cube: 'cube', lily: 'flip' }[id] || '';
+        if (!scr && id !== 'wave') { let y0 = me.yaw, t0 = G.T, q = 0; const T9 = G.T + 2.5; yield () => { if (my !== gateN || going) return true; const d = Math.abs(wrap(me.yaw - y0)), e = Math.max(.001, G.T - t0); y0 = me.yaw; t0 = G.T; q = d / e < 1.2 ? q + e : 0; return q > .15 || G.T > T9; }; }
+        if (my !== gateN || going || id === 'hall') return; if (gate) shut();
+        const q = PL[n]; if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } const y = me.p.y;
+        gate = { n, w, O: new V3(me.p.x, y, me.p.z), D: new V3(q.p[0], w.h ? w.h(q.p[0], q.p[1]) : 0, q.p[1]), yaw: me.yaw, phi: q.p[2], sc: 1, k: 0, w0: walked, scr };
+        if (n === 'cube' || id === 'wave') gate.sc = .25;
+        if (gate.scr) { gate.sc = .3; X.noise(gate.scr === 'cube' ? 1300 : 480, 1.2, .12, 'lowpass', 200); } else if (!put()) { gate = null; run(go(n)); return; }
+        const ln = GOES[id]; if (!told(ln)) want.unshift(ln);
+      } finally { if (my === gateN) gating = false; }
+    }
+    const step = (dt, v) => {
+      const g = gate; g.w.tick(dt, dc);
+      if (g.scr) { if (g.down) { g.k = Math.min(1, g.k + dt / 4.2); if (g.k >= 1) cross(); return; } g.k = Math.min(g.scr === 'flip' ? .5 : 1, g.k + v * dt * (g.scr === 'flip' ? .10 : .09) + dt * .085); if (g.scr === 'flip' && g.k >= .5) { g.down = 1; me.on = false; X.noise(900, 1.6, .22, 'lowpass', 120); X.noise(2600, .5, .06, 'highpass'); } else if (g.k >= 1) cross(); return; }
+      if (GP.k.walk && GP.o > .6 && GP.d > -.5) { const s = (2.6 + .6 * v) * dt; g.O.x += Math.sin(g.yaw) * s; g.O.z += Math.cos(g.yaw) * s; GP.O.copy(g.O); }
+      const q = GP.tick(dt, me.p.x, me.p.z, () => X.noise(1400, .05, .07, 'bandpass')), f = FREE[id], ready = GP.o >= 1 && (id !== 'cut' || GP.U.fl.value >= .8), s = Math.sin(g.yaw), c = Math.cos(g.yaw), mv = (x, z) => { if (f(x, z, cur)) { me.p.x = x; me.p.z = z; prev = [x, z]; } };
+      g.near = q.d > 0 && q.d < 40 && Math.abs(q.l) < 4; if (q.d < 3.2 && q.d > 0 && Math.abs(q.l) < GP.k.half + .6 && v > .3 && (me.v.x * s + me.v.z * c) < -.3) { const a = Math.min(1, dt * v * (Math.abs(q.l) > 3 ? .1 : .6)), t = Math.atan2(Math.sin(g.yaw - me.yaw), Math.cos(g.yaw - me.yaw)); mv(me.p.x - c * q.l * a, me.p.z + s * q.l * a); if (q.d < 2.4 && !me.look) me.yaw += t * Math.min(1, dt * v * .8); if (GP.k.pull && ready && q.d < 2.6 && v > .3) { const u = dt * 2.6 * (1 - q.d / 5); mv(me.p.x - s * u, me.p.z - c * u); } }
+      if (!ready && q.d < 1.5 && q.d > -.5) { const u = 1.5 - q.d; me.p.x += s * u; me.p.z += c * u; prev = [me.p.x, me.p.z]; }
+      else if (q.d < .42 && q.d > -.6 && Math.abs(q.l) < GP.k.half) cross();
+      else if (Math.hypot(q.d, q.l) > 70) { gateN++; shut(); }
+    };
+    // 迈过去：人还在走，脚底下已经是那边了
+    const cross = () => {
+      const g = gate, a = g.phi - g.yaw, s = Math.sin(a), k = Math.cos(a), f = FREE[g.n]; cam.updateMatrixWorld(); see(cam); let x = dc.position.x, z = dc.position.z; for (let i = 0; i < 20 && !f(x, z, g.w); i++) { x += (g.D.x - x) * .2; z += (g.D.z - z) * .2; } if (!f(x, z, g.w)) { x = g.D.x; z = g.D.z; }
+      const vx = me.v.x * k + me.v.z * s, vz = -me.v.x * s + me.v.z * k, yaw = me.yaw + a, pt = me.pitch, dn = g.down; gateN++; shut(); land(g.n, g.w, [x, z, yaw, pt]); me.v.set(vx, 0, vz); const t = Math.atan2(Math.sin(g.phi - yaw), Math.cos(g.phi - yaw)); if (Math.abs(t) > .5) me.look = { yaw: yaw + t, pitch: PL[g.n].p[3], t: 1.2 }; if (dn) me.on = true; visits++; const first = !seen[g.n]; seen[g.n] = 1; run(talk(first)); ahead();
+    };
+    const post = (r, S, c) => {
+      const tm = r.toneMapping; if (live) live();
+      const draw = (w, c) => { if (w.render) w.render(c); else r.render(w.S, c); }; r.toneMapping = T3.NoToneMapping;
+      if (gate) see(c);
+      if (gate && gate.scr) { draw(cur, c); P.grab('tA'); draw(gate.w, dc); P.mode = gate.scr; P.k = Math.max(.0001, gate.k); P.U.h.value = clamp(.5 - .5 * Math.tan(c.rotation.x) / Math.tan(c.fov * Math.PI / 360), .02, .98); P.after(); P.mode = null; }
+      else if (gate) { draw(gate.w, dc); GP.U.tB.value = P.grab('tB'); draw(cur, c); GP.U.res.value.copy(P.U.res.value); if (GP.need) { GP.need = false; GP.U.tA.value = P.grab('tA'); GP.U.VP.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); } const a = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(GP.S, c); r.autoClear = a; P.after(); }
+      else { if (cur) draw(cur, c); else { r.toneMapping = tm; r.render(S, c); } r.toneMapping = T3.NoToneMapping; P.after(); }
+      if (MP && MP.mesh.visible) { const a = r.autoClear; r.autoClear = false; r.clearDepth(); r.render(mscene, mcam); r.autoClear = a; } r.toneMapping = tm;
+    };
+    G.post = post;
+    const blockers = p => { if (!cur) return null; if (id === 'cube') { const d = Math.hypot(p.x, p.z); if (d === 0) { p.x = prev[0]; p.z = prev[1]; } else if (d <= 2.2 || d >= 5.1) { const r = clamp(d, 2.21, 5.09); p.x *= r / d; p.z *= r / d; } prev[0] = p.x; prev[1] = p.z; return null; } const f = FREE[id]; let hit = null; if (!f(p.x, p.z, cur)) { hit = 'W'; const a = f(p.x, prev[1], cur), b = f(prev[0], p.z, cur); if (a) p.z = prev[1]; else if (b) p.x = prev[0]; else { const c = cur.path ? cur.path(p.z) : null, e = c === null ? 0 : [.03, .07, .14, .25].find(e => f(prev[0] + Math.sign(c - prev[0]) * e, p.z, cur)), q = e ? prev[0] + Math.sign(c - prev[0]) * e : 0; if (e) { p.x = q; hit = null; } else { p.x = prev[0]; p.z = prev[1]; } } if (a || b) hit = null; } prev[0] = p.x; prev[1] = p.z; return hit; };
+    const sit = (x, z, yaw, pitch) => { me.p.set(x, cur && cur.h ? cur.h(x, z) : 0, z); me.v.set(0, 0, 0); me.yaw = yaw; me.pitch = pitch; me.look = null; prev = [x, z]; cam.position.set(x, me.p.y + me.eye, z); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld(); };
+    G.tick = dt => {
+      clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; if (busy()) lastSaid = clock;
+      if (cur) { cam.updateMatrixWorld(); cur.tick(dt, cam); if (tickA) tickA(dt, v); if (gate) step(dt, v); else trick(dt, v); }
+      if (MP) { mcam.position.copy(cam.position); mcam.rotation.copy(cam.rotation); mcam.fov = cam.fov; mcam.aspect = cam.aspect; mcam.updateProjectionMatrix(); const q = done.star; if (id !== 'star' && MP.on) { } MP.tick(dt, clock); }
+    };
+    // —— 地图
+    const map = v => { if (!MP || going) return; if (v === undefined) v = !MP.on; if (v === MP.on) return; MP.open(v); X.noise(v ? 2600 : 1800, .28, .10, 'highpass'); me.on = !v; if (v) { me.v.set(0, 0, 0); G.grab = (x, y) => MP.move(x * 1.15, y * 1.15); const n = NINE.filter(k => seen[k]).length; MP.door = n >= 3; if (n >= 3 && !spoke.door) { spoke.door = 1; want.push(46); } else if (n >= 2 && !spoke.ring) { spoke.ring = 1; want.push(44); } } else G.grab = null; };
+    const pick = () => { if (!MP || !MP.on) return false; const h = MP.hov; if (h === 'hall') { FX.tick(); run(go(h)); } else if (h && h !== id) { FX.tick(); MP.aim = h; ahead(); const m = gateN; run(function* () { yield .55; if (m === gateN && MP && MP.on) map(false); }()); } else if (h === id) map(false); return true; };
+    // —— 说话：到了先说两句，做了什么说什么，没人说话了就往下讲
+    const want = []; const told = n => !!spoke['l' + n]; const speak = function* (n, gap = .5) { spoke['l' + n] = 1; yield* say('wp' + n, gap); };
+    // q：按顺序讲；LONG：「待了很久」那句，得真待够了才讲；e：碰上了才讲
+    const LONG = { 6: 1, 10: 1, 23: 1, 26: 1, 29: 1, 38: 1, 43: 1 }, TALK = {
+      star: { q: [4, 5, 7, 6] }, bauhaus: { q: [8, 9, 10] }, ink: { q: [12], e: [[13, () => told(12) && walked > 2.5], [14, () => told(13) && G.still > 2.6 && walked > 6], [15, () => told(13) && walked > 22]] },
+      wave: { q: [16, 18], e: [[17, () => told(16) && walked > 3 && G.still > 1.6], [19, () => told(17) && G.still > 4.5]] },
+      dots: { q: [20, 23], e: [[21, () => told(20) && cur.st.some(s => s.n)], [22, () => told(21) && !cur.st.some(s => s.n)]] }, cube: { q: [24, 26], e: [[25, () => told(24) && walked > 3.4]] },
+      gold: { q: [28, 29], e: [[30, () => told(28) && me.p.z < -52]] }, lily: { q: [32, 35], e: [[33, () => told(32) && walked - far.at > 0 && me.p.z > far.z + 5 && far.z < -34], [34, () => told(33) && sec > 60 && walked > 70]] },
+      cut: { q: [36, 38], e: [[37, () => told(36) && cur.sheets.some(s => s.st >= 2)], [39, () => told(37) && me.p.z < cur.sheets[cur.sheets.length - 1].z + 8.5]] }, pop: { q: [40, 41, 43], e: [[42, () => told(41) && Math.hypot(me.v.x, me.v.z) > 3.6]] },
+    }; const far = { z: 0, at: 0 };
+    let talkN = 0; function* talk(first) {
+      const my = ++talkN;
+      const T = TALK[id], q = first ? T.q.slice() : [], e = (T.e || []).filter(x => !told(x[0])); if (!first) { yield* speak(47); if (my !== talkN) return; if (re && visits < 2) { yield .3; map(true); } } let last = clock, idle = 0;
+      for (;;) {
+        yield 0; if (going || my !== talkN) return; if (busy()) { last = clock; continue; }
+        if (want.length) { yield* speak(want.shift()); last = clock; continue; } if (MP && MP.on) { continue; }
+        if (!first && !told(48) && G.still > 9) { yield* speak(48); continue; }
+        const x = e.find(x => x[1]()); if (x) { e.splice(e.indexOf(x), 1); yield* speak(x[0]); last = clock; continue; }
+        if (q.length && clock - last > (q.length === T.q.length ? .8 : 5) && (q[0] !== 7 || (walked > 45 && sec > 50)) && (!LONG[q[0]] || sec > 42)) { const n = q.shift(); yield* speak(n); last = clock; if (n === 7) { yield .3; if (!going && my === talkN) map(true); } continue; }
+        if (q.length && q[0] !== 7 && !LONG[q[0]]) continue; idle = clock - last;
+        if (!gate && first && tp < .5 && idle > 9) { const h = HINT[id]; if (!told(h) && sec > 75) { yield* speak(h); last = clock; continue; } }
+        if (first && visits > 3 && !told(44) && idle > 7) { yield* speak(44); last = clock; continue; }
+        if (visits > 1 && !told(46) && idle > 11) { yield* speak(46); last = clock; continue; }
+      }
+    }
+    // —— 每处自己的小事：颜色、声音
+    const EACH = {
+      star: () => { let a = 0, w = 0; return dt => { a += dt; w -= dt; if (a > .08) { a = 0; const x = me.p.x, z = me.p.z, fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), y = clamp(z, -78, 20); cur.paint(x, z, 15, .11); cur.paint(x + fx * 14, z + fz * 14, 22, .034); if (z > y) y; cur.U.uAll.value = Math.min(1, cur.U.uAll.value + .0032 * (Math.hypot(me.v.x, me.v.z) > .3 ? 1 : .35)); } if (w < 0) { w = 2.2 + Math.random() * 2; X.noise(300 + Math.random() * 260, 3.2, .045, 'bandpass', 700); } }; },
+      bauhaus: () => { let w = 1; return dt => { if ((w -= dt) < 0) { w = 1.6 + Math.random() * 1.8; X.noise(240, .5, .06, 'lowpass', 120); run(function* () { yield .5; X.noise(1400, .05, .07, 'bandpass'); }()); } }; },
+      ink: () => { let w = 2; return dt => { if ((w -= dt) < 0) { w = 3 + Math.random() * 3; X.noise(900, 1.1, .02, 'bandpass', 380); } }; },
+      wave: () => { let n = cur.T, w = 0; return dt => { if (cur.T !== n) { n = cur.T; X.noise(210, .7, .20, 'lowpass', 70); X.noise(2400, .35, .035, 'highpass'); } if ((w -= dt) < 0) { w = 2.6; X.noise(420, 2.8, .05, 'lowpass', 220); } }; },
+      dots: () => { let w = 1, s = []; return dt => { cur.st.forEach((q, i) => { if (q.n && !s[i]) for (let k = 0; k < 6; k++) K.tone(900 + Math.random() * 1500, .07, .03, 'sine', 0, k * .05); s[i] = q.n; }); if ((w -= dt) < 0) { w = 2.6 + Math.random() * 3; for (let k = 0; k < 3; k++) K.tone(2300 + Math.random() * 900, .06, .012, 'sine', 0, k * .09); } }; },
+      cube: () => { let n = cur.n; return () => { if (cur.n !== n) { n = cur.n; for (let k = 0; k < 5; k++) run(function* () { yield k * .13; X.noise(1500 - k * 160, .07, .09, 'bandpass'); }()); } }; },
+      gold: () => { let w = 1; return dt => { if ((w -= dt) < 0) { w = .5 + Math.random() * 1.6; K.tone(1900 + Math.random() * 1900, .5, .012, 'sine'); } }; },
+      lily: () => { far.z = me.p.z; let w = 1; return (dt, v) => { if (me.p.z < far.z) { far.z = me.p.z; far.at = walked; } if ((w -= dt * (1 + v * .6)) < 0) { w = 2.4; X.noise(620, .9, .04, 'bandpass', 300); } }; },
+      cut: () => { let w = 0; return (dt, v) => { w -= dt; if (!gate && me.on) { const f = fwd(), q = cur.sheets.find(o => o.st === 1); cur.off = !!(q && f[1] * Math.sign(q.z - me.p.z) < -.25); } else cur.off = false; if (v > .4) for (const s of cur.sheets) { const d = Math.abs(me.p.z - s.z); if (s.st > 0 && d < 7.5 && d > .1) { me.p.x += (s.x - me.p.x) * Math.min(1, dt * v * .55); prev[0] = me.p.x; } } if (w < 0 && !cur.off && cur.sheets.some(s => s.st === 1)) { w = .24; X.noise(4200, .05, .10, 'highpass'); X.noise(2600, .10, .05, 'bandpass', 1500); } }; },
+      pop: () => { let a = 0; X.hum(.012); return (dt, v) => { a += v * dt; if (a > 1.5) { a = 0; K.tone(1180, .05, .035, 'square'); } }; },
+    };
+    // —— 去
+    const land = (n, w, at) => { cur = w; id = n; gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = 0; me.jv = 4.2; ts = {}; tp = 0; };
+    const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, lily: 480, cut: 3600, pop: 1500, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
+    function* go(n) {
+      if (going) return; going = true; gateN++; gating = false; let w = null; if (n !== 'hall') { trim(n); make(n).catch(() => 0); const lim = G.T + 20; yield () => done[n] || G.T > lim; w = done[n]; if (!w) { going = false; return; } }
+      going = false; map(false); going = true; me.on = false; yield () => !MP || MP.k <= 0; P.have = 0; P.shot = 1; yield () => P.have; if (gate) shut(); P.k = 0; P.mode = n;
+      if (n === 'hall') { run(back()); return; }
+      land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
+    }
+    // 走着路的时候，只悄悄搭好下一处，旧处清掉省内存
+    const PREF = ['bauhaus', 'wave', 'cut', 'gold', 'pop', 'cube', 'ink', 'lily', 'dots'];
+    const dropW = k => { if (!done[k] || k === 'star' || k === id || (gate && gate.n === k) || (MP && MP.aim === k)) return; trash(done[k]); delete done[k]; delete Ws[k]; };
+    const trim = keep => { for (const k of Object.keys(done)) if (k !== keep) dropW(k); };
+    let busyB = false, wantAhead = false;
+    const ahead = async () => {
+      if (busyB) { wantAhead = true; return; } busyB = true; const mine = cancel;
+      try {
+        do {
+          wantAhead = false;
+          const aim = MP && MP.aim && MP.aim !== id && MP.aim !== 'hall' ? MP.aim : null;
+          const L = NINE.filter(q => q !== id && !seen[q]), B = L.length ? L : NINE.filter(q => q !== id);
+          const have = aim ? done[aim] : B.find(q => done[q]);
+          const target = aim || (have ? null : PREF.find(q => B.includes(q)) || B[0]);
+          if (target && !Ws[target]) {
+            trim(target);
+            await new Promise(r => setTimeout(r, 350));
+            if (mine === cancel && target !== id) await make(target).catch(() => 0);
+          }
+          if (mine === cancel) trim(aim || B.find(q => done[q]) || target);
+        } while (wantAhead && mine === cancel);
+      } finally { busyB = false; }
+    };
+    G.onM = () => map(); G.pick = pick; me.on = false;
+    // 掉下来
+    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1;
+    mscene = new T3.Scene(); mcam = new T3.PerspectiveCamera(62, cam.aspect, .05, 10); mcam.rotation.order = 'YXZ'; mscene.add(mcam); MP = window.OPENMAP(T3, done.star, mcam); G.paintMap = MP; t0 = performance.now(); MP.prep(nap); run(talk(!re)); ahead(); G.paintAt = () => ({ id, seen, visits, going, map: MP && MP.on, spoke, k: P.k, mode: P.mode, built: Object.keys(done) }); G.paintGo = n => run(go(n)); G.paintGate = n => run(gateTo(n)); G.paintCast = () => cur.cast; G.paintTrick = () => [+tp.toFixed(2), gate ? gate.n : '']; G.paintNow = () => gate && { n: gate.n, scr: gate.scr, k: gate.k, o: GP.o, near: GP.n, d0: GP.d0 }; G.paintStop = () => { cur = null; };
+
+    // ===================== 回走廊：洞没补，钉了个画框 =====================
+    function* back() {
+      const star = done.star, all = NINE.every(k => seen[k]); cur = null; tickA = null; id = 'hall'; G.onM = () => 0; G.pick = null; G.grab = null; cam.fov = 60; cam.near = .05; cam.updateProjectionMatrix(); X.sky(0xd6d3cb, 34, 150); X.sun(X.LAMP, 1.15); X.hemi.intensity = 1.95; X.hemi.groundColor.set(0xe2dccf); X.hum(.010);
+      const g = new T3.Group(); W.add(g); const HX = 3.4; X.floor(() => 0);
+      for (let z = 5; z > -17; z -= 2) for (let x = -3; x < 4; x += 2) box(2, .1, 2, M.floor, x, -.05, z, g); for (let z = 4.4; z > -16; z -= 2.2) box(2.2, .03, 2.2, M.path, 0, .008, z, g);
+      for (let i = 0; i < 5; i++) { box(.2, 4.6, 4.99, M.wall, -HX - .1, 2.3, 4.5 - i * 5, g); box(.2, 4.6, 4.99, M.wall, HX + .1, 2.3, 4.5 - i * 5, g); box(HX * 2, .1, 4.99, M.panel, 0, 4.6, 4.5 - i * 5, g); box(1.5, .04, .5, M.lamp, 0, 4.53, 4.5 - i * 5, g); } box(.05, .14, 26, M.trim, -HX + .02, .07, -5, g); box(.05, .14, 26, M.trim, HX - .02, .07, -5, g); const D = door(1.15, 2.25, 'THE END'); D.position.set(0, 0, -15.3); g.add(D); box(HX * 2, 4.6, .2, M.wall, 0, 2.3, -15.6, g); box(HX * 2, 4.6, .2, M.wall, 0, 2.3, 6, g);
+      // 洞里还是那个晚上，风还在转
+      const wx = -HX + .012, pw = 2.1, ph = 1.4, py = 1.72, pz = -1, rt = new T3.WebGLRenderTarget(1260, 840, { type: T3.HalfFloatType, samples: 4 }), pc = new T3.PerspectiveCamera(50, pw / ph, .2, 900); pc.rotation.order = 'YXZ'; star.all(); star.U.uAll.value = 1; let acc = 0, run0 = true;
+      live = () => { if (!run0) return; const tm = R.toneMapping, sx = (me.p.z - pz) * .55, d = clamp(me.p.x + HX, .8, 6), x = -3 + sx, z = 8; pc.position.set(x, star.h(x, z) + 2.5, z); pc.rotation.set(.12, clamp((me.p.z - pz) * .10, -.35, .35), 0); pc.fov = clamp(2 * Math.atan(ph / 2 / d) * 57.3, 34, 74); pc.updateProjectionMatrix(); pc.updateMatrixWorld(); star.tick(acc, pc); acc = 0; R.toneMapping = T3.NoToneMapping; R.setRenderTarget(rt); R.render(star.S, pc); R.setRenderTarget(null); R.toneMapping = tm; }; tickA = null; const tk = G.tick; G.tick = dt => { tk(dt); acc += dt; };
+      const hole = new T3.Mesh(new T3.PlaneGeometry(pw, ph), new T3.ShaderMaterial({ transparent: true, toneMapped: false, uniforms: { t: { value: rt.texture }, f: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform sampler2D t;uniform float f;varying vec2 u;float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+        void main(){vec2 p=(u-.5)*vec2(1.5,1.);float a=atan(p.y,p.x),e=.455+(vn(vec2(a*2.6+9.,1.))-.5)*.10+(vn(vec2(a*9.,4.))-.5)*.05+(vn(p*46.)-.5)*.022,d=e-length(p*vec2(.70,1.));d=mix(d,1.,f);if(d<-.022)discard;vec3 c=texture2D(t,u).rgb;float r=smoothstep(.0,.012,d);c*=mix(.45,1.,smoothstep(0.,.06,d));c=mix(vec3(.80,.77,.69)*(.7+.4*vn(p*90.)),c,r);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}` })); hole.position.set(wx, py, pz); hole.rotation.y = Math.PI / 2; g.add(hole);
+      const fr = new T3.Group(), wood = new T3.MeshStandardMaterial({ color: 0x7a5434, roughness: .5 }), gilt = new T3.MeshStandardMaterial({ color: 0xb98a3e, roughness: .42, metalness: .35 }); fr.rotation.y = Math.PI / 2; for (const s of [-1, 1]) { box(pw + .26, .13, .09, wood, 0, s * (ph / 2 + .055), .03, fr); box(.13, ph + .26, .09, wood, s * (pw / 2 + .055), 0, .03, fr); box(pw + .02, .022, .10, gilt, 0, s * (ph / 2 + .0), .035, fr); box(.022, ph + .02, .10, gilt, s * (pw / 2 + .0), 0, .035, fr); } fr.visible = false; g.add(fr);
+      const sg = sign(T3, label, box, M); sg.rotation.y = Math.PI / 2; sg.position.set(wx + .02, 1.60, pz + 1.95); g.add(sg); sit(-.3, -1, Math.PI / 2, .02); X.clamp(p => { p.x = clamp(p.x, -HX + 1.15, HX - .5); p.z = clamp(p.z, -6, 2.8); });
+      if (re) { fr.visible = true; fr.position.set(wx, py, pz); hole.material.uniforms.f.value = 1; } run(function* () { if (all) { G.paintAll = 1; yield* say('wp54', .5); yield* say('wp49', .6); } else yield* say('wp53', .5); }()); yield* swap('hall'); me.on = true; going = false; yield () => !busy(); yield .4; yield () => !busy(); if (!re) { 
+      run(say('wp51', .8)); yield 2.6; fr.visible = true; yield tween(1.7, k => { fr.position.set(lerp(wx + 2.0, wx, k), lerp(py - .7, py, k) + Math.sin(k * Math.PI) * .12, pz); fr.rotation.x = (1 - k) * .3; }); FX.bump(); hole.material.uniforms.f.value = 1; tween(1.4, k => { fr.rotation.x = Math.sin(k * 14) * .018 * (1 - k); }, x => x); for (let i = 0; i < 2; i++) { yield .42; X.noise(900, .06, .22, 'bandpass'); }
+      yield () => !busy(); yield 1.6; } else yield 1.6; G.seen.paint = 1; me.on = false; yield fade(1, 1.8); run0 = false; live = null;
+      if (G.painting && G.painting !== rt) G.painting.dispose(); G.painting = rt; cam.near = near0; cam.far = far0; cam.fov = fov0; cam.updateProjectionMatrix(); G.post = null; G.tick = null; G.onM = G.pick = G.grab = null; X.hum(0); P.dispose(); GP.stop(); cancel++; for (const n in done) { trash(done[n]); delete done[n]; } for (const n in Ws) delete Ws[n]; MP.mesh.geometry.dispose(); MP.mesh.material.uniforms.t.value.dispose(); MP.mesh.material.dispose(); MP = null; delete G.paintAt;
+      yield* home(0);
+    }
+  }
+  // 油漆未干的牌子
+  const sign = (T3, label, box, M) => { const s = new T3.Group(), l = label([['油漆未干', .40, .40, '#fff8ea', 700], ['WET PAINT', .78, .20, '#ffe9c8', 700]], .86, .46, { bg: '#a63a28' }); l.position.z = .022; s.add(l); box(.92, .52, .03, M.dark, 0, 0, 0, s); const t = box(.012, .26, .008, M.dark, -.2, .36, 0, s), u = box(.012, .26, .008, M.dark, .2, .36, 0, s); t.rotation.z = -.62; u.rotation.z = .62; return s; };
+  // 走廊里：刷过的那片墙、梯子、桶、牌子
+  const wet = (W, HX) => { const g = new T3.Group(), z = -13; g.position.set(-HX, 0, z); W.add(g); const t = X.canvasTex(1024, 512, (c, w, h) => { for (let i = 0; i < 520; i++) { const x = Math.random() * w, y = Math.random() * h, e = Math.min(x, w - x) / 90, f = Math.min(y, h - y) / 60; if (Math.random() > Math.min(e, f) + .12) continue; c.strokeStyle = ['#efe3c2', '#f3e9cc', '#eadcb6', '#f7efd8'][i % 4]; c.globalAlpha = .85; c.lineWidth = 16 + Math.random() * 16; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y - 60); c.lineTo(x + (Math.random() - .5) * 14, y + 60); c.stroke(); } }), p = new T3.Mesh(new T3.PlaneGeometry(7, 3.5), new T3.MeshStandardMaterial({ map: t, transparent: true, roughness: .16, metalness: .02, polygonOffset: true, polygonOffsetFactor: -2 })); p.rotation.y = Math.PI / 2; p.position.set(.006, 1.95, 0); g.add(p); const s = sign(T3, label, box, M); s.rotation.y = Math.PI / 2; s.position.set(.03, 1.66, .2); g.add(s); const nail = new T3.Mesh(new T3.SphereGeometry(.018, 10, 8), M.dark); nail.position.set(.02, 2.13, .2); g.add(nail);
+    const wd = new T3.MeshStandardMaterial({ color: 0xb98d5a, roughness: .7 }), la = new T3.Group(); la.position.set(.75, 0, 2.7); la.rotation.y = .5; g.add(la); for (const q of [-1, 1]) { const a = new T3.Group(); a.rotation.x = q * .22; a.position.set(0, 1.9, 0); la.add(a); for (const x of [-.26, .26]) box(.05, 1.95, .07, wd, x, -.95, 0, a); for (let i = 0; i < 5; i++) if (q > 0) box(.52, .035, .09, wd, 0, -.3 - i * .34, 0, a); } box(.6, .05, .22, wd, 0, 1.9, 0, la); const bk = new T3.Group(); bk.position.set(1.15, 0, 1.6); g.add(bk); const tin = new T3.Mesh(new T3.CylinderGeometry(.16, .15, .3, 28, 1, true), new T3.MeshStandardMaterial({ color: 0x9da2a3, metalness: .6, roughness: .35, side: T3.DoubleSide })); tin.position.y = .15; tin.castShadow = true; bk.add(tin); const pa = new T3.Mesh(new T3.CircleGeometry(.152, 28), new T3.MeshStandardMaterial({ color: 0xf1e5c4, roughness: .15 })); pa.rotation.x = -Math.PI / 2; pa.position.y = .24; bk.add(pa); const cl = new T3.Mesh(new T3.PlaneGeometry(2.4, 6.4), new T3.MeshStandardMaterial({ color: 0xd9d2c0, roughness: 1, polygonOffset: true, polygonOffsetFactor: -5 })); cl.rotation.x = -Math.PI / 2; cl.position.set(1.0, .032, 0); cl.receiveShadow = true; g.add(cl); return { z, g }; };
+  // 挂好的画留在走廊里
+  const hang = (W, HX) => { if (!G.painting) return null; const g = new T3.Group(), w = new T3.MeshStandardMaterial({ color: 0x7a5434, roughness: .55 }); g.position.set(-HX + .01, 1.8, -13); g.rotation.y = Math.PI / 2; const m = new T3.Mesh(new T3.PlaneGeometry(1.8, 1.2), new T3.MeshBasicMaterial({ map: G.painting.texture, toneMapped: false })); m.material.map = G.painting.texture; m.position.z = .035; g.add(m); for (const s of [-1, 1]) { box(1.95, .075, .05, w, 0, s * .637, .03, g); box(.075, 1.35, .05, w, s * .937, 0, .03, g); } W.add(g); return { z: -13, g, said: 1, re: 1 }; };
+  return { pre: () => { R = G.R; make('star').catch(() => 0); }, run: play, when: () => true, wet: (W, HX) => { R = G.R; setTimeout(() => make('star').catch(() => 0), 1500); return wet(W, HX); }, hang };
+};
+
 // 长结局：《一直往后退》（rev）
 // 接口：window.PLAY_rev = K => ({ run: function* () {...}, when: L => true })
 // 故事：莱特脸朝着红门，人却一直倒着走。旁白先当他在欣赏全景，再当他要助跑，随后发现
@@ -33187,12 +33472,12 @@ window.PLAY_trig = K => {
   const BLOCKED_STAGES = {
     willow: 1, wl: 1, mt: 1, dg: 1, na: 1, nb: 1, nc: 1,
     quiz: 1, sixteen: 1, fall: 1, nofloor: 1, moon: 1, road: 1,
-    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1, wall: 1
+    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1, wall: 1, paint: 1
   };
   const IGNORE_MT_STAGE = {
     willow: 1, wl: 1, mt: 1, dg: 1, na: 1, nb: 1, nc: 1,
     quiz: 1, sixteen: 1, fall: 1, nofloor: 1, moon: 1, road: 1,
-    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1, wall: 1, void: 1
+    town: 1, margin: 1, alone: 1, chairs: 1, praise: 1, end_a: 1, end_b: 1, end_c: 1, end_d: 1, long: 1, palm: 1, stay: 1, rev: 1, spin: 1, down: 1, almost: 1, wall: 1, paint: 1, void: 1
   };
 
   // 一局内单次触发记录 + 40 秒全局冷却 + 同一时刻单玩法锁

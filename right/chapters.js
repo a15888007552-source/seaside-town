@@ -1710,8 +1710,8 @@ window.PLAY_after = K => {
       }
     }
 
-    // ---- 6b. 监测 mtInterrupts：旁白刚开口（<= 3.8s）立刻大角度转身（>= 115°）并真往回走（>= 0.85m）
-    if (speaking && !utterCounted && (L.mtInterrupts || 0) < 3) {
+    // ---- 6b. 监测 mtInterrupts：交由 PLAY_trig.watchMt 统一判定（避免双模块叠加计数导致沿墙走动误触）
+    if (false && speaking && !utterCounted && (L.mtInterrupts || 0) < 3) {
       const sinceStart = G.T - utterStartT;
       if (sinceStart >= .08 && sinceStart <= 3.8 && G.T - lastInterruptT > 2.4) {
         const yawDelta = Math.abs(angDiff(me.yaw, baseYaw));
@@ -19081,10 +19081,12 @@ window.PLAY_mt = K => {
 
   const when = L => {
     const l = L || G.L;
-    return !!(l && !l.mtDone && ((l.mtJumps || 0) >= 4 || (l.mtInterrupts || 0) >= 3));
+    return !!(l && !l.mtDone && !(G.once && G.once.mtPlayed) && ((l.mtJumps || 0) >= 4 || (l.mtInterrupts || 0) >= 5));
   };
 
   function* play() {
+    if (G.L) G.L.mtDone = 1;
+    if (G.once) G.once.mtPlayed = 1;
     // 若当前锁着鼠标先释放，全程不锁鼠标
     try { if (document.pointerLockElement) document.exitPointerLock && document.exitPointerLock(); } catch (e) {}
     me.on = false;
@@ -33532,6 +33534,10 @@ window.PLAY_trig = K => {
   let mtRetreatDist = 0;
   let mtLastIntT = -99;
   let mtIntCount = 0;
+  let mtMissLines = 0;
+  let mtSteadyT = 0;
+  let mtPrevYaw = me.yaw || 0;
+  let mtOnsetSteady = false;
   let mtLastAfterInt = 0;
   let mtArmed = '';
   let mtArmedAt = -99;
@@ -33583,7 +33589,7 @@ window.PLAY_trig = K => {
     if (fired[id]) return true;
     const L = mem();
     if (id === 'wl') return !!L.wl;
-    if (id === 'mt') return !!L.mtDone;
+    if (id === 'mt') return !!(L.mtDone || (G.once && G.once.mtPlayed));
     if (id === 'dg') return !!L.dug;
     if (id === 'na') return !!L.naDone;
     if (id === 'nb') return !!L.nbDone;
@@ -34010,11 +34016,16 @@ window.PLAY_trig = K => {
       (curVoiceId && curVoiceId !== mtPrevVoiceId)
     );
     if (newVoice) {
+      if (mtUtterStartT > 0 && !mtUtterCounted && mtIntCount > 0) {
+        mtMissLines++;
+        if (mtMissLines >= 2) mtIntCount = 0;
+      }
       mtUtterStartT = (curVoiceT >= 0 && curVoiceT < 1.5) ? (G.T - curVoiceT) : G.T;
       mtUtterCounted = false;
       mtTurnedBack = false;
       mtRetreatT = 0;
       mtRetreatDist = 0;
+      mtOnsetSteady = mtSteadyT >= 0.45;
       const sp = Math.hypot(me.v.x, me.v.z);
       if (sp > 0.65) {
         mtBaseFx = me.v.x / sp;
@@ -34026,6 +34037,10 @@ window.PLAY_trig = K => {
         mtBaseFz = -Math.cos(me.yaw);
       }
     }
+    const mtYawRate = step > 0 ? Math.abs(angDiff(me.yaw, mtPrevYaw)) / step : 0;
+    mtPrevYaw = me.yaw;
+    if (mtYawRate < 0.35) mtSteadyT = Math.min(3, mtSteadyT + step);
+    else mtSteadyT = 0;
     mtPrevBusy = speaking;
     mtPrevSaidLen = curSaidLen;
     mtPrevVoiceId = curVoiceId;
@@ -34042,11 +34057,11 @@ window.PLAY_trig = K => {
     if (isDone('mt')) return false;
     const L = mem();
 
-    // 兼容 after.js 已经单独记满的打断/连跳（仅在刚增长的近 6 秒内响应，避免凭空弹出）
+    // 兼容外部已记满的打断计数（统一要求 >= 5）
     const afterInt = L.mtInterrupts || 0;
     if (afterInt > mtLastAfterInt) {
       mtLastAfterInt = afterInt;
-      if (afterInt >= 3 && !mtArmed) {
+      if (afterInt >= 5 && !mtArmed) {
         if (!mtArmed) mtArmedAt = G.T;
         mtArmed = 'int';
       }
@@ -34057,15 +34072,17 @@ window.PLAY_trig = K => {
       if (G.T - mtArmedAt > 10.0) {
         mtArmed = '';
         mtJumpStreak = 0;
-        mtIntCount = Math.min(mtIntCount, 2);
+        mtIntCount = Math.min(mtIntCount, 4);
       } else if (canLaunch()) {
         const kind = mtArmed;
         const launched = tryLaunch('mt', l => {
           if (kind === 'jump') l.mtJumps = Math.max(l.mtJumps || 0, 4);
-          else l.mtInterrupts = Math.max(l.mtInterrupts || 0, 3);
+          else l.mtInterrupts = Math.max(l.mtInterrupts || 0, 5);
         });
         if (launched) {
           mtArmed = '';
+          if (G.once) G.once.mtPlayed = 1;
+          L.mtDone = 1;
           return true;
         }
       }
@@ -34100,26 +34117,29 @@ window.PLAY_trig = K => {
       mtJumpStreak = 0;
     }
 
-    // 3b) 旁白刚开口就转身往回走，累计打断 3 次（75 秒无新打断自然清零，防长时间零散拼凑）
-    if (mtIntCount > 0 && G.T - mtLastIntT > 75) {
+    // 3b) 必须故意打断旁白：开口前朝向稳定（>=0.45s），开口 0.15~2.2s 内急转 >=140° 并快速折返 >=1.35m，
+    //     45 秒内连续累计 5 次才触发（跳过 2 句不打断即清零，避免沿墙来回走动误触）
+    if (mtIntCount > 0 && G.T - mtLastIntT > 45) {
       mtIntCount = 0;
+      mtMissLines = 0;
     }
-    if (speaking && !mtUtterCounted) {
+    if (speaking && !mtUtterCounted && mtOnsetSteady) {
       const sinceStart = G.T - mtUtterStartT;
-      if (sinceStart >= 0.08 && sinceStart <= 4.5 && G.T - mtLastIntT > 2.0) {
+      if (sinceStart >= 0.15 && sinceStart <= 2.2 && G.T - mtLastIntT > 1.8) {
         const yawDelta = Math.abs(angDiff(me.yaw, mtBaseYaw));
-        if (yawDelta >= 1.65) mtTurnedBack = true;
+        if (yawDelta >= 2.45) mtTurnedBack = true;
         if (mtTurnedBack) {
           const backSpeed = -(me.v.x * mtBaseFx + me.v.z * mtBaseFz);
-          if (backSpeed > 1.0) {
+          if (backSpeed > 1.5) {
             mtRetreatT += step;
             mtRetreatDist += backSpeed * step;
-            if (mtRetreatT >= 0.35 && mtRetreatDist >= 0.70) {
+            if (mtRetreatT >= 0.55 && mtRetreatDist >= 1.35) {
               mtUtterCounted = true;
+              mtMissLines = 0;
               mtLastIntT = G.T;
               mtIntCount++;
               L.mtInterrupts = Math.max(L.mtInterrupts || 0, mtIntCount);
-              if (mtIntCount >= 3) {
+              if (mtIntCount >= 5) {
                 if (!mtArmed) mtArmedAt = G.T;
                 mtArmed = 'int';
               }
@@ -34136,10 +34156,12 @@ window.PLAY_trig = K => {
       const kind = mtArmed;
       const launched = tryLaunch('mt', l => {
         if (kind === 'jump') l.mtJumps = Math.max(l.mtJumps || 0, 4);
-        else l.mtInterrupts = Math.max(l.mtInterrupts || 0, 3);
+        else l.mtInterrupts = Math.max(l.mtInterrupts || 0, 5);
       });
       if (launched) {
         mtArmed = '';
+        if (G.once) G.once.mtPlayed = 1;
+        L.mtDone = 1;
         return true;
       }
     }

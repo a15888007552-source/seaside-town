@@ -37,18 +37,30 @@ window.OPEN = (T3, R) => {
   W.bake = async (nap = () => 0) => { const N = 640, sh = new Float32Array(N * N), ct = new Float32Array(N * N), li = new Float32Array(N * N), s = N / W.size, M = U.uMoon.value, lx = -M.x / M.y, lz = -M.z / M.y, p = new V3(), n = new V3(), put = (A, x, z, v) => { const i = (x / W.size + .5) * N | 0, j = (z / W.size + .5) * N | 0; if (i >= 0 && j >= 0 && i < N && j < N) A[j * N + i] += v; }; W.S.updateMatrixWorld();
     for (const m of W.S.children) { if (!m.userData.lod) continue; await nap(); const nm = m.userData.nm, g = m.geometry.attributes, P = g.iP.array, C = g.iC.array, Nn = g.iN.array, S = g.iS.array, c = nm ? CL[nm].s / 32767 : 1; if (!nm && !m.userData.cy) continue; const cnt = g.iP.count, st = nm && nm[0] === 't' ? 3 : 1; for (let i = 0, c0 = 0; i < cnt; i += st) { if (++c0 % 6000 === 0) await nap(); p.set(P[i * 3] * c, P[i * 3 + 1] * c, P[i * 3 + 2] * c).applyMatrix4(m.matrixWorld); const gy = W.h(p.x, p.z), y = Math.max(0, p.y - gy), ar = S[i * 2] * S[i * 2 + 1] * st * s * s; put(sh, p.x + lx * y, p.z + lz * y, ar * .9); if (y < 1.6) put(ct, p.x, p.z, ar * 1.2); if (nm && nm[0] !== 't' && C[i * 4 + 3] > 200) { n.set(Nn[i * 4], 0, Nn[i * 4 + 2]).normalize().transformDirection(m.matrixWorld); const q = 1.0 + y * .45; put(li, p.x + n.x * q, p.z + n.z * q, ar * 3.4 * Math.exp(-y * .20)); } } }
     const blur = (A, rad, it) => { const B = new Float32Array(N * N); for (let k = 0; k < it; k++) for (const [dx, dy] of [[1, N], [N, 1]]) { for (let j = 0; j < N; j++) { let a = 0; for (let i = -rad; i < N; i++) { if (i + rad < N) a += A[j * dy + (i + rad) * dx]; if (i - rad - 1 >= 0) a -= A[j * dy + (i - rad - 1) * dx]; if (i >= 0) B[j * dy + i * dx] = a / (2 * rad + 1); } } A.set(B); } }; for (const A of [sh, ct]) for (let i = 0; i < A.length; i++) A[i] = Math.min(1, A[i]); await nap(); blur(sh, 1, 2); await nap(); blur(ct, 1, 3); await nap(); blur(li, 3, 3); await nap(); const H = new Uint16Array(N * N * 4), hf = T3.DataUtils.toHalfFloat; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i; if (i === 0 && j % 8 === 0) await nap(); const x = (i + .5) / s - W.size / 2, z = (j + .5) / s - W.size / 2; H[k * 4] = hf(1.1 * (1 - Math.exp(-li[k] * 2.2))); H[k * 4 + 1] = hf(Math.min(1, ct[k] * 1.5)); H[k * 4 + 2] = hf(Math.min(1, sh[k] * 1.5)); H[k * 4 + 3] = hf((W.h(x, z) + 30) / 60); } const t = new T3.DataTexture(H, N, N, T3.RGBAFormat, T3.HalfFloatType); t.minFilter = t.magFilter = T3.LinearFilter; t.needsUpdate = true; U.uLi.value = t; };
-  W.load = async base => {
+  W.load = async (base, pre) => {
+    if (pre) { [CL, BIN] = await pre; return; }
     const get = async (u, kind, min = 0) => {
       let err;
       for (let i = 0; i < 3; i++) {
         const ac = typeof AbortController === 'function' ? new AbortController() : null;
-        const tm = setTimeout(() => ac && ac.abort(), 25000);
+        let tm = 0;
+        const kick = () => { clearTimeout(tm); tm = setTimeout(() => ac && ac.abort(), 25000); };
+        kick();
         try {
           const opt = ac ? { signal: ac.signal } : {};
           if (i) opt.cache = 'no-store';
           const r = await fetch(u, opt);
           if (!r.ok) throw Error('http ' + r.status);
-          const v = kind === 'json' ? await r.json() : await r.arrayBuffer();
+          kick();
+          let v;
+          if (kind === 'json') v = await r.json();
+          else if (r.body && r.body.getReader) {
+            const rd = r.body.getReader(), ch = []; let len = 0;
+            for (;;) { const x = await rd.read(); if (x.done) break; kick(); ch.push(x.value); len += x.value.byteLength; }
+            const out = new Uint8Array(len); let off = 0;
+            for (const c of ch) { out.set(c, off); off += c.byteLength; }
+            v = out.buffer;
+          } else v = await r.arrayBuffer();
           if (min && (!v || v.byteLength < min)) throw Error('short');
           return v;
         } catch (e) {

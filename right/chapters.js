@@ -24129,7 +24129,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     const mat = n => ms[n] || (ms[n] = new T3.ShaderMaterial({ uniforms: U, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: HEAD + FXS[n] + 'void main(){gl_FragColor=vec4(k<=0.?texture2D(tA,u).rgb:go(),1.);}' }));
     const tex = o => { if (o && o.image.width === z.x && o.image.height === z.y) return o; o && o.dispose(); const t = new T3.FramebufferTexture(z.x, z.y); t.minFilter = t.magFilter = T3.LinearFilter; return t; };
     P.warm = () => { if (R && R.debug) R.debug.checkShaderErrors = false; const keys = Object.keys(FXS); let i = 0; const step = () => { if (i >= keys.length || P.dead) return; m.material = mat(keys[i++]); try { R.compile(m, C, Q); } catch (e) {} setTimeout(step, 50); }; setTimeout(step, 80); };
-    P.after = () => { R.getDrawingBufferSize(z); if (P.shot) { P.tA = tex(P.tA); R.copyFramebufferToTexture(P.tA); P.shot = 0; P.have = 1; } if (P.mode) { P.tB = tex(P.tB); R.copyFramebufferToTexture(P.tB); U.tA.value = P.tA; U.tB.value = P.tB; U.k.value = P.k; U.as.value = z.x / z.y; U.res.value.copy(z); m.material = mat(P.mode); R.render(Q, C); } };
+    P.after = () => { R.getDrawingBufferSize(z); if (z.x < 1 || z.y < 1) return; if (P.shot) { try { P.tA = tex(P.tA); R.copyFramebufferToTexture(P.tA); } catch (e) {} P.shot = 0; P.have = 1; } if (P.mode && P.tA) { try { P.tB = tex(P.tB); R.copyFramebufferToTexture(P.tB); U.tA.value = P.tA; U.tB.value = P.tB; U.k.value = P.k; U.as.value = z.x / z.y; U.res.value.copy(z); m.material = mat(P.mode); R.render(Q, C); } catch (e) {} } };
     P.U = U; P.grab = s => { R.getDrawingBufferSize(z); U.res.value.copy(z); P[s] = tex(P[s]); R.copyFramebufferToTexture(P[s]); return P[s]; };
     P.still = () => { U.tA.value = P.tA; U.k.value = 0; m.material = mat(P.mode || 'star'); R.render(Q, C); };
     P.dispose = () => { P.dead = 1; for (const n in ms) ms[n].dispose(); P.tA && P.tA.dispose(); P.tB && P.tB.dispose(); m.geometry.dispose(); };
@@ -24152,10 +24152,10 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
   };
 
   function* play() {
-    R = G.R; const P = lens(), cam = G.cam; make('star').catch(() => 0); P.warm(); G.route = 'paint'; if (G.open) G.drop(G.open); me.on = false; G.warm('wp', 74);
+    R = G.R; const P = lens(), cam = G.cam; make('star').catch(() => 0); P.warm(); G.route = 'paint'; if (G.open) G.drop(G.open); me.on = false; hush && hush(); G.warm('wp', 4);
     // 手按上去，墙软了，人往里走
-    const z0 = me.p.z, x0 = me.p.x; me.look = { yaw: Math.PI / 2, pitch: -.03, t: .7 }; FX.bump(); X.noise(700, 1.2, .12, 'lowpass', 160); const re = !!G.painting; if (!re) { run(say('wp2', .3)); yield () => { const v = X.voice(); return v && v.id === 'wp2'; }; } yield tween(re ? 1.1 : .8, k => { me.p.x = lerp(x0, -X.HX + (re ? 1.05 : .62), k); me.p.z = lerp(z0, re ? -13 : -11.5, k); }); let bad = 0; const lim = G.T + 25; yield () => done.star || (bad = G.T > lim); if (bad) { yield () => !busy(); yield* home(0); return; }
-    G.post = (r, S, c) => { r.render(S, c); P.after(); }; P.shot = 1; yield () => P.have;
+    const z0 = me.p.z, x0 = me.p.x; me.look = { yaw: Math.PI / 2, pitch: -.03, t: .7 }; FX.bump(); X.noise(700, 1.2, .12, 'lowpass', 160); const re = !!G.painting; if (!re) { run(say('wp2', .3, true)); const wt0 = G.T; yield () => { const v = X.voice(); return (v && v.id === 'wp2') || G.T - wt0 > 2; }; } yield tween(re ? 1.1 : .8, k => { me.p.x = lerp(x0, -X.HX + (re ? 1.05 : .62), k); me.p.z = lerp(z0, re ? -13 : -11.5, k); }); let bad = 0, tries = 0, nextTry = 0; const lim = G.T + 45; yield () => { if (done.star) return true; if (!Ws.star && tries < 3 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make('star').catch(() => 0); } return (bad = G.T > lim); }; if (bad) { if (!re) G.once.paint = 0; G.post = null; P.dispose(); const bt0 = G.T; yield () => !busy() || G.T - bt0 > 4; yield* home(0); return; }
+    G.post = (r, S, c) => { r.render(S, c); P.after(); }; P.have = 0; P.shot = 1; const pt0 = G.T; yield () => P.have || G.T - pt0 > 3;
     G.keepV = 1; X.clearWorld(); run(stage(P, cam)); // 话接着说，不被换场掐断；clearWorld 会清空任务，所以先清再开
   }
 
@@ -24295,8 +24295,8 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     const land = (n, w, at) => { cur = w; id = n; gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = stillHere = 0; me.jv = 4.2; ts = {}; tp = 0; };
     const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, lily: 480, cut: 3600, pop: 1500, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
     function* go(n) {
-      if (going) return; going = true; gateN++; gating = false; want.length = 0; hush && hush(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { trim(n); make(n).catch(() => 0); const lim = G.T + 35; yield () => done[n] || G.T > lim; w = done[n]; if (!w) { going = false; return; } }
-      going = false; map(false); going = true; me.on = false; yield () => !MP || MP.k <= 0; P.have = 0; P.shot = 1; yield () => P.have; if (gate) shut(); P.k = 0; P.mode = n;
+      if (going) return; going = true; gateN++; gating = false; want.length = 0; hush && hush(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { trim(n); make(n).catch(() => 0); let tries = 0, nextTry = 0; const lim = G.T + 40; yield () => { if (done[n]) return true; if (!Ws[n] && tries < 2 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make(n).catch(() => 0); } return G.T > lim; }; w = done[n]; if (!w) { going = false; return; } }
+      going = false; map(false); going = true; me.on = false; const mt0 = G.T; yield () => !MP || MP.k <= 0 || G.T - mt0 > 2; P.have = 0; P.shot = 1; const pt0 = G.T; yield () => P.have || G.T - pt0 > 3; if (gate) shut(); P.k = 0; P.mode = n;
       if (n === 'hall') { run(back()); return; }
       want.length = 0; hush && hush(); land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
     }
@@ -24333,7 +24333,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     };
     G.onM = () => map(); G.pick = pick; me.on = false;
     // 掉下来
-    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1;
+    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1; G.warm('wp', 74);
     mscene = new T3.Scene(); mcam = new T3.PerspectiveCamera(62, cam.aspect, .05, 10); mcam.rotation.order = 'YXZ'; mscene.add(mcam); MP = window.OPENMAP(T3, done.star, mcam); G.paintMap = MP; t0 = performance.now(); MP.prep(nap); run(talk(!re)); ahead(); G.paintAt = () => ({ id, seen, visits, going, map: MP && MP.on, spoke, k: P.k, mode: P.mode, built: Object.keys(done) }); G.paintGo = n => run(go(n)); G.paintGate = n => run(gateTo(n)); G.paintCast = () => cur.cast; G.paintTrick = () => [+tp.toFixed(2), gate ? gate.n : '']; G.paintNow = () => gate && { n: gate.n, scr: gate.scr, k: gate.k, o: GP.o, near: GP.n, d0: GP.d0 }; G.paintStop = () => { cur = null; };
 
     // ===================== 回走廊：洞没补，钉了个画框 =====================
@@ -24363,7 +24363,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     const wd = new T3.MeshStandardMaterial({ color: 0xb98d5a, roughness: .7 }), la = new T3.Group(); la.position.set(.75, 0, 2.7); la.rotation.y = .5; g.add(la); for (const q of [-1, 1]) { const a = new T3.Group(); a.rotation.x = q * .22; a.position.set(0, 1.9, 0); la.add(a); for (const x of [-.26, .26]) box(.05, 1.95, .07, wd, x, -.95, 0, a); for (let i = 0; i < 5; i++) if (q > 0) box(.52, .035, .09, wd, 0, -.3 - i * .34, 0, a); } box(.6, .05, .22, wd, 0, 1.9, 0, la); const bk = new T3.Group(); bk.position.set(1.15, 0, 1.6); g.add(bk); const tin = new T3.Mesh(new T3.CylinderGeometry(.16, .15, .3, 28, 1, true), new T3.MeshStandardMaterial({ color: 0x9da2a3, metalness: .6, roughness: .35, side: T3.DoubleSide })); tin.position.y = .15; tin.castShadow = true; bk.add(tin); const pa = new T3.Mesh(new T3.CircleGeometry(.152, 28), new T3.MeshStandardMaterial({ color: 0xf1e5c4, roughness: .15 })); pa.rotation.x = -Math.PI / 2; pa.position.y = .24; bk.add(pa); const cl = new T3.Mesh(new T3.PlaneGeometry(2.4, 6.4), new T3.MeshStandardMaterial({ color: 0xd9d2c0, roughness: 1, polygonOffset: true, polygonOffsetFactor: -5 })); cl.rotation.x = -Math.PI / 2; cl.position.set(1.0, .032, 0); cl.receiveShadow = true; g.add(cl); return { z, g }; };
   // 挂好的画留在走廊里
   const hang = (W, HX) => { if (!G.painting) return null; const g = new T3.Group(), w = new T3.MeshStandardMaterial({ color: 0x7a5434, roughness: .55 }); g.position.set(-HX + .01, 1.8, -13); g.rotation.y = Math.PI / 2; const m = new T3.Mesh(new T3.PlaneGeometry(1.8, 1.2), new T3.MeshBasicMaterial({ map: G.painting.texture, toneMapped: false })); m.material.map = G.painting.texture; m.position.z = .035; g.add(m); for (const s of [-1, 1]) { box(1.95, .075, .05, w, 0, s * .637, .03, g); box(.075, 1.35, .05, w, s * .937, 0, .03, g); } W.add(g); return { z: -13, g, said: 1, re: 1 }; };
-  return { pre: () => { R = G.R; make('star').catch(() => 0); }, run: play, when: () => true, wet: (W, HX) => { R = G.R; setTimeout(() => make('star').catch(() => 0), 1500); return wet(W, HX); }, hang };
+  return { pre: () => { R = G.R; make('star', true).catch(() => 0); }, run: play, when: () => true, wet: (W, HX) => { R = G.R; setTimeout(() => make('star', true).catch(() => 0), 1500); return wet(W, HX); }, hang };
 };
 
 // 长结局：《一直往后退》（rev）

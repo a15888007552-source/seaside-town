@@ -4401,7 +4401,7 @@ void main(){vec2 p=q,s=vec2(q.x,q.y-sc);
 }` });
   return A;
 })();
-if (typeof fetch === 'function' && !/^file/.test(location.protocol)) window.PLAY_craft = K => { const go = () => { if (K.G && K.G.netHold > 0) setTimeout(go, 2000); else window.ART.load(K.T3); }; setTimeout(go, /[?&]test/.test(location.search) ? 0 : 12000); return {}; };
+if (typeof fetch === 'function' && !/^file/.test(location.protocol)) window.PLAY_craft = K => { const go = () => { if (K.G && (K.G.netHold > 0 || K.G.stage === 'paint' || K.G.route === 'paint')) setTimeout(go, 4000); else window.ART.load(K.T3); }; setTimeout(go, /[?&]test/.test(location.search) ? 0 : 12000); return {}; };
 
 // 《一直低头》的精细布景：把方块拼的山、船、椅子、小房子藏起来，换成 craft.js 里的真模型。
 // o 是 down.js 里现成的物件；step 每帧在老代码后面跑。模型文件没下到时这里整个不启用，照旧能玩。
@@ -24035,10 +24035,13 @@ window.PLAY_paint = K => {
   };
   const nap = mkNap('_mp', true);
   const script = f => js[f] || (js[f] = new Promise((ok, no) => { const s = document.createElement('script'); s.src = BASE + f + '.js?' + (window.OV || ''); s.onload = ok; s.onerror = () => { delete js[f]; s.remove(); no(Error('no ' + f)); }; document.head.appendChild(s); }));
-  const fetchRes = async (u, kind, min = 0) => {
+  const fetchRes = async (u, kind, min = 0, sig) => {
     let err;
     for (let i = 0; i < 3; i++) {
+      if (sig && sig.aborted) throw Error('abort');
       const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const onAb = () => ac && ac.abort();
+      if (sig) sig.addEventListener('abort', onAb, { once: true });
       let tm = 0; const kick = () => { clearTimeout(tm); tm = setTimeout(() => ac && ac.abort(), 25000); }; kick();
       try {
         const opt = ac ? { signal: ac.signal } : {};
@@ -24057,43 +24060,54 @@ window.PLAY_paint = K => {
         } else v = await r.arrayBuffer();
         if (min && (!v || v.byteLength < min)) throw Error('short');
         return v;
-      } catch (e) { err = e; if (i < 2) await new Promise(r => setTimeout(r, 800 * (i + 1))); }
-      finally { clearTimeout(tm); }
+      } catch (e) { err = e; if (sig && sig.aborted) throw Error('abort'); if (i < 2) await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+      finally { clearTimeout(tm); if (sig) sig.removeEventListener('abort', onAb); }
     }
     throw err || Error('load ' + u);
   };
-  let starDataP = null;
-  const starPre = () => starDataP || (starDataP = Promise.all([fetchRes(BASE + 'cl.json', 'json'), fetchRes(BASE + 'cl.bin', 'bin', 8000000)]).catch(e => { starDataP = null; throw e; }));
+  let starData = null, starDataP = null, starAc = null;
+  const starStop = () => { if (starAc) { starAc.abort(); starAc = null; } };
+  const starPre = () => {
+    if (starData) return Promise.resolve(starData);
+    if (starDataP) return starDataP;
+    starAc = typeof AbortController === 'function' ? new AbortController() : null;
+    const sig = starAc && starAc.signal;
+    return starDataP = Promise.all([fetchRes(BASE + 'cl.json', 'json', 0, sig), fetchRes(BASE + 'cl.bin', 'bin', 8000000, sig)]).then(v => { starData = v; starAc = null; return v; }).catch(e => { starDataP = null; starAc = null; throw e; });
+  };
   const holdNet = () => { G.netHold = (G.netHold || 0) + 1; G.pauseNet && G.pauseNet(); let freed = 0; return () => { if (freed) return; freed = 1; G.netHold = Math.max(0, (G.netHold || 0) - 1); if (!G.netHold && G.pump) G.pump(); }; };
+  // 无边框轻提示：加载画中世界时避免干瞪糊墙像死机
+  const hint = msg => {
+    let el = document.getElementById('paint-hint');
+    if (!msg) { if (el) el.style.opacity = '0'; return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'paint-hint';
+      el.style.cssText = 'position:fixed;left:50%;bottom:2.8vh;transform:translateX(-50%);border:0;background:transparent;pointer-events:none;font:500 clamp(12px,1.5vh,14px)/1.3 "Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.08em;color:#f6f3ec;text-shadow:0 1px 6px rgba(20,18,16,.65);opacity:0;transition:opacity .25s;z-index:20;white-space:nowrap';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.style.opacity = '.85';
+  };
   const make = (id, bg = false) => {
     if (!bg) { eager[id] = 1; G.pauseNet && G.pauseNet(); }
     return Ws[id] || (Ws[id] = (async () => {
       const release = !bg ? holdNet() : null;
+      const setOp = s => { if (!bg || !G.netHold) window.__paintOp = s; };
       try {
       if (R && R.debug) R.debug.checkShaderErrors = false;
       const q = PL[id], mine = cancel, myBg = bgCancel, nfn = mkNap(id, bg, myBg);
       const alive = () => mine === cancel && (!isBgId(id, bg) || myBg === bgCancel);
-      window.__paintOp = 'script:' + id;
+      setOp('script:' + id);
       if (id === 'star') await Promise.all([script(q.f), script('map'), script('pass')]);
       else await script(q.f);
       if (!alive()) throw Error('left');
       t0 = performance.now(); let w;
-      window.__paintOp = 'build:' + id;
+      setOp('build:' + id);
       if (id === 'star') {
         w = window.OPEN(T3, R);
-        const pre = starPre();
-        const ready = await Promise.race([pre.then(v => v, () => null), new Promise(r => setTimeout(() => r(null), 250))]);
-        if (ready) await w.load(BASE, Promise.resolve(ready));
+        if (starData) await w.load(BASE, Promise.resolve(starData));
         await yieldStep(false);
         await w.night(nfn);
-        if (!ready) pre.then(async v => {
-          if (mine !== cancel || (done.star && done.star !== w)) return;
-          await w.load(BASE, Promise.resolve(v));
-          if (mine !== cancel || (done.star && done.star !== w)) return;
-          await w.village(mkNap('star_v', true, bgCancel));
-          rad.star = null;
-          if (G.paintMap && G.paintMap.refresh) G.paintMap.refresh();
-        }).catch(() => 0);
       } else w = await window[q.g](T3, R, nfn);
       if (!alive()) { trash(w); throw Error('left'); }
       w.id = id; const tm = R.toneMapping, c = new T3.PerspectiveCamera(62, G.cam.aspect, .2, 1600); c.rotation.order = 'YXZ'; c.position.set(q.p[0], (w.h ? w.h(q.p[0], q.p[1]) : 0) + 1.62, q.p[1]); c.updateMatrixWorld();
@@ -24116,7 +24130,7 @@ window.PLAY_paint = K => {
         for (const tx of seenT) {
           if (!alive()) { trash(w); throw Error('left'); }
           const p0 = nfn(true); if (p0) await p0;
-          window.__paintOp = 'tex:' + id;
+          setOp('tex:' + id);
           R.initTexture(tx);
         }
       }
@@ -24124,12 +24138,12 @@ window.PLAY_paint = K => {
         for (let i = 0; i < matReps.length; i++) {
           if (!alive()) throw Error('left');
           const p0 = nfn(true); if (p0) await p0;
-          window.__paintOp = 'cmp:' + id + ':' + i + '/' + matReps.length;
+          setOp('cmp:' + id + ':' + i + '/' + matReps.length);
           R.toneMapping = T3.NoToneMapping;
           try { R.compile(matReps[i], c, w.S); } catch (e) { }
           R.toneMapping = tm;
         }
-        window.__paintOp = 'done:' + id;
+        setOp('done:' + id);
       } catch (e) {
         trash(w);
         throw e;
@@ -24202,8 +24216,9 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
 
   function* play() {
     R = G.R; const P = lens(), cam = G.cam; const relNet = holdNet(); make('star').catch(() => 0); P.warm(); G.route = 'paint'; if (G.open) G.drop(G.open); me.on = false; hush && hush();
-    // 手按上去，墙软了，人往里走
-    const z0 = me.p.z, x0 = me.p.x; me.look = { yaw: Math.PI / 2, pitch: -.03, t: .7 }; FX.bump(); X.noise(700, 1.2, .12, 'lowpass', 160); const re = !!G.painting; if (!re) { run(say('wp2', .3, true)); const wt0 = G.T; yield () => { const v = X.voice(); return (v && v.id === 'wp2') || G.T - wt0 > 2; }; } yield tween(re ? 1.1 : .8, k => { me.p.x = lerp(x0, -X.HX + (re ? 1.05 : .62), k); me.p.z = lerp(z0, re ? -13 : -11.5, k); }); let bad = 0, tries = 0, nextTry = 0; const lim = G.T + 90; yield () => { if (done.star) return true; if (!Ws.star && tries < 3 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make('star').catch(() => 0); } return (bad = G.T > lim); }; relNet(); if (bad) { if (!re) G.once.paint = 0; G.post = null; P.dispose(); const bt0 = G.T; yield () => !busy() || G.T - bt0 > 4; yield* home(0); return; }
+    // 手按上去，墙软了，人往里走（未加载完前保持稍远视角并给无边框轻提示）
+    const z0 = me.p.z, x0 = me.p.x; me.look = { yaw: Math.PI / 2, pitch: -.03, t: .7 }; FX.bump(); X.noise(700, 1.2, .12, 'lowpass', 160); const re = !!G.painting; if (!re) { run(say('wp2', .3, true)); const wt0 = G.T; yield () => { const v = X.voice(); return (v && v.id === 'wp2') || G.T - wt0 > 2; }; } yield tween(re ? 1.1 : .8, k => { me.p.x = lerp(x0, -X.HX + 1.15, k); me.p.z = lerp(z0, re ? -13 : -11.5, k); }); let bad = 0, tries = 0, nextTry = 0, shown = 0; const tWait = G.T, lim = G.T + 90; yield () => { if (done.star) return true; if (!shown && G.T - tWait > .35) { shown = 1; hint('正在进入画中世界……'); } if (!Ws.star && tries < 3 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make('star').catch(() => 0); } return (bad = G.T > lim); }; hint(''); relNet(); if (bad) { if (!re) G.once.paint = 0; G.post = null; P.dispose(); const bt0 = G.T; yield () => !busy() || G.T - bt0 > 4; yield* home(0); return; }
+    yield tween(.28, k => { me.p.x = lerp(-X.HX + 1.15, -X.HX + (re ? 1.05 : .62), k); });
     G.post = (r, S, c) => { r.render(S, c); P.after(); }; P.have = 0; P.shot = 1; const pt0 = G.T; yield () => P.have || G.T - pt0 > 3;
     G.keepV = 1; X.clearWorld(); run(stage(P, cam)); // 话接着说，不被换场掐断；clearWorld 会清空任务，所以先清再开
   }
@@ -24247,7 +24262,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     function* gateTo(n) {
       if (going || n === id) return; const my = ++gateN; gating = true;
       try {
-        make(n).catch(() => 0); const lim = G.T + 20; yield () => done[n] || G.T > lim || my !== gateN || going; const w = done[n]; if (!w || my !== gateN || going) return; map(false); yield () => !MP || MP.k <= 0 || my !== gateN || going; if (my !== gateN || going || id === 'hall') return;
+        if (n !== 'star') starStop(); make(n).catch(() => 0); const lim = G.T + 20; yield () => done[n] || G.T > lim || my !== gateN || going; const w = done[n]; if (!w || my !== gateN || going) return; map(false); yield () => !MP || MP.k <= 0 || my !== gateN || going; if (my !== gateN || going || id === 'hall') return;
         const scr = { cube: 'cube', lily: 'flip' }[id] || '';
         if (!scr && id !== 'wave') { let y0 = me.yaw, t0 = G.T, q = 0; const T9 = G.T + 2.5; yield () => { if (my !== gateN || going) return true; const d = Math.abs(wrap(me.yaw - y0)), e = Math.max(.001, G.T - t0); y0 = me.yaw; t0 = G.T; q = d / e < 1.2 ? q + e : 0; return q > .15 || G.T > T9; }; }
         if (my !== gateN || going || id === 'hall') return; if (gate) shut();
@@ -24344,14 +24359,14 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     const land = (n, w, at) => { cur = w; id = n; gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = stillHere = 0; me.jv = 4.2; ts = {}; tp = 0; };
     const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, lily: 480, cut: 3600, pop: 1500, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
     function* go(n) {
-      if (going) return; going = true; gateN++; gating = false; want.length = 0; hush && hush(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { const rel = holdNet(); trim(n); make(n).catch(() => 0); let tries = 0, nextTry = 0; const lim = G.T + 60; yield () => { if (done[n]) return true; if (!Ws[n] && tries < 2 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make(n).catch(() => 0); } return G.T > lim; }; rel(); w = done[n]; if (!w) { going = false; return; } }
+      if (going) return; going = true; gateN++; gating = false; want.length = 0; hush && hush(); if (n !== 'star') starStop(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { const rel = holdNet(); trim(n); make(n).catch(() => 0); let tries = 0, nextTry = 0, shown = 0; const tWait = G.T, lim = G.T + 60; yield () => { if (done[n]) return true; if (!shown && G.T - tWait > .35) { shown = 1; hint('正在展开下一处画境……'); } if (!Ws[n] && tries < 2 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make(n).catch(() => 0); } return G.T > lim; }; hint(''); rel(); w = done[n]; if (!w) { going = false; return; } }
       going = false; map(false); going = true; me.on = false; const mt0 = G.T; yield () => !MP || MP.k <= 0 || G.T - mt0 > 2; P.have = 0; P.shot = 1; const pt0 = G.T; yield () => P.have || G.T - pt0 > 3; if (gate) shut(); P.k = 0; P.mode = n;
       if (n === 'hall') { run(back()); return; }
       want.length = 0; hush && hush(); land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
     }
-    // 走着路的时候，只悄悄搭好下一处，旧处清掉省内存
-    const PREF = ['pop', 'gold', 'ink', 'dots', 'bauhaus', 'wave', 'cut', 'cube', 'lily'];
-    const SLICED = new Set(['pop', 'gold', 'ink', 'dots']);
+    // 走着路的时候，只悄悄搭好下一处，旧处清掉省内存（轻量程序化世界优先，避免提前拉 2.8MB man.bin 堵连接）
+    const PREF = ['bauhaus', 'wave', 'cube', 'cut', 'ink', 'dots', 'lily', 'gold', 'pop'];
+    const SLICED = new Set(['bauhaus', 'wave', 'cube', 'cut', 'ink', 'dots']);
     const dropW = k => { if (!done[k] || k === 'star' || k === id || (gate && gate.n === k) || (MP && MP.aim === k)) return; trash(done[k]); delete done[k]; delete Ws[k]; delete eager[k]; };
     const trim = keep => { for (const k of Object.keys(done)) if (k !== keep) dropW(k); };
     let busyB = false, wantAhead = false;
@@ -24360,29 +24375,45 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       try {
         do {
           wantAhead = false;
+          if (going || gating || G.netHold > 0) return;
           const aim = MP && MP.aim && MP.aim !== id && MP.aim !== 'hall' ? MP.aim : null;
           const L = NINE.filter(q => q !== id && !seen[q]), B = L.length ? L : NINE.filter(q => q !== id);
           const have = aim ? done[aim] : B.find(q => done[q]);
           const target = aim || (have ? null : PREF.find(q => B.includes(q)) || B[0]);
           if (target && !Ws[target]) {
-            trim(target);
             if (!aim) {
-              await new Promise(r => setTimeout(r, 1100));
+              await new Promise(r => setTimeout(r, 1500));
               while (mine === cancel && target !== id && !(MP && MP.aim === target)) {
-                if (SLICED.has(target)) { if (sec > 1.2) break; }
+                if (going || gating || G.netHold > 0) return;
+                if (SLICED.has(target)) { if (sec > 1.8) break; }
                 else { if (sec > 12 && stillHere > 2.5) break; }
-                await new Promise(r => setTimeout(r, 350));
+                await new Promise(r => setTimeout(r, 400));
               }
             }
-            if (mine === cancel && target !== id) await make(target, true).catch(() => 0);
+            if (mine !== cancel || target === id || going || gating || G.netHold > 0) continue;
+            trim(target);
+            await make(target, true).catch(() => 0);
           }
-          if (mine === cancel) trim(aim || B.find(q => done[q]) || target);
+          if (mine === cancel && !going) trim(aim || B.find(q => done[q]) || target);
         } while (wantAhead && mine === cancel);
       } finally { busyB = false; }
     };
     G.onM = () => map(); G.pick = pick; me.on = false;
     // 掉下来
-    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1; G.warm('wp', 74);
+    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1; G.warm('wp', 12);
+    // 进场后再异步补远处山谷村庄（cl.bin），避免堵死入口与其它流派脚本
+    setTimeout(() => {
+      if (id !== 'star' || going || gating || !done.star || done.star._hasV) return;
+      const w = done.star;
+      starPre().then(async v => {
+        if (id !== 'star' || going || gating || done.star !== w || w._hasV) return;
+        await w.load(BASE, Promise.resolve(v));
+        if (id !== 'star' || going || gating || done.star !== w || w._hasV) return;
+        await w.village(mkNap('star_v', true, bgCancel));
+        rad.star = null;
+        if (G.paintMap && G.paintMap.refresh) G.paintMap.refresh();
+      }).catch(() => 0);
+    }, 3500);
     mscene = new T3.Scene(); mcam = new T3.PerspectiveCamera(62, cam.aspect, .05, 10); mcam.rotation.order = 'YXZ'; mscene.add(mcam); MP = window.OPENMAP(T3, done.star, mcam); G.paintMap = MP; t0 = performance.now(); MP.prep(nap); run(talk(!re)); ahead(); G.paintAt = () => ({ id, seen, visits, going, map: MP && MP.on, spoke, k: P.k, mode: P.mode, built: Object.keys(done) }); G.paintGo = n => run(go(n)); G.paintGate = n => run(gateTo(n)); G.paintCast = () => cur.cast; G.paintTrick = () => [+tp.toFixed(2), gate ? gate.n : '']; G.paintNow = () => gate && { n: gate.n, scr: gate.scr, k: gate.k, o: GP.o, near: GP.n, d0: GP.d0 }; G.paintStop = () => { cur = null; };
 
     // ===================== 回走廊：洞没补，钉了个画框 =====================

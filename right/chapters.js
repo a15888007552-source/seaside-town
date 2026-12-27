@@ -24074,13 +24074,27 @@ window.PLAY_paint = K => {
       const q = PL[id], mine = cancel, myBg = bgCancel, nfn = mkNap(id, bg, myBg);
       const alive = () => mine === cancel && (!isBgId(id, bg) || myBg === bgCancel);
       window.__paintOp = 'script:' + id;
-      let pre = null;
-      if (id === 'star') { pre = starPre(); await Promise.all([script(q.f), script('map'), script('pass')]); }
+      if (id === 'star') await Promise.all([script(q.f), script('map'), script('pass')]);
       else await script(q.f);
       if (!alive()) throw Error('left');
       t0 = performance.now(); let w;
       window.__paintOp = 'build:' + id;
-      if (id === 'star') { w = window.OPEN(T3, R); await w.load(BASE, pre); await yieldStep(false); await w.night(nfn); } else w = await window[q.g](T3, R, nfn);
+      if (id === 'star') {
+        w = window.OPEN(T3, R);
+        const pre = starPre();
+        const ready = await Promise.race([pre.then(v => v, () => null), new Promise(r => setTimeout(() => r(null), 250))]);
+        if (ready) await w.load(BASE, Promise.resolve(ready));
+        await yieldStep(false);
+        await w.night(nfn);
+        if (!ready) pre.then(async v => {
+          if (mine !== cancel || (done.star && done.star !== w)) return;
+          await w.load(BASE, Promise.resolve(v));
+          if (mine !== cancel || (done.star && done.star !== w)) return;
+          await w.village(mkNap('star_v', true, bgCancel));
+          rad.star = null;
+          if (G.paintMap && G.paintMap.refresh) G.paintMap.refresh();
+        }).catch(() => 0);
+      } else w = await window[q.g](T3, R, nfn);
       if (!alive()) { trash(w); throw Error('left'); }
       w.id = id; const tm = R.toneMapping, c = new T3.PerspectiveCamera(62, G.cam.aspect, .2, 1600); c.rotation.order = 'YXZ'; c.position.set(q.p[0], (w.h ? w.h(q.p[0], q.p[1]) : 0) + 1.62, q.p[1]); c.updateMatrixWorld();
       const seenT = new Set(), seenM = new Set(), objs = [], matReps = [];

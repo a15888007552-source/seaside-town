@@ -24202,14 +24202,14 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
   // ------------------------------------------------------------- 每处能走到哪儿
   const rad = {}; const near2 = (x, z, L, q) => { for (const o of L) if (Math.hypot(x - o[0], z - o[1]) < o[2] + q) return true; return false; };
   const FREE = {
-    star: (x, z, w) => { if (!rad.star) rad.star = w.S.children.filter(m => m.userData.nm).map(m => { const n = m.userData.nm, r = (m.userData.lod || [0, 3])[1]; return [m.position.x, m.position.z, n[0] === 't' ? .35 : r * .56]; }); return Math.hypot(x / 1.15, z + 26) < 66 && !near2(x, z, rad.star, .3); },
-    bauhaus: (x, z, w) => z < 36 && z > -560 && Math.abs(x) < (z > -24 ? 10 : 58) && !w.blocked(x, z, me.p.y),
-    ink: (x, z, w) => w.lim(x, z) && z < 24 && z > -430,
-    wave: (x, z) => Math.abs(x) < .5 && z < 22.6 && z > -208,
-    cube: (x, z) => { const d = Math.hypot(x, z); return d > 2.2 && d < 5.1; },
-    dots: (x, z, w) => !w.blocked(x, z) && x < 40 && z < 46 && z > -122,
-    lily: (x, z, w) => Math.abs(x) < 8.5 && z < 5 && z > -112,
-    gold: (x, z, w) => !w.blocked(x, z) && Math.abs(x - w.path(z)) < 12 && !w.trees.some(q => Math.hypot(x - q.x, z - q.z) < 1.5) && z > -108,
+    star: (x, z, w) => { if (!rad.star) rad.star = w.S.children.filter(m => m.userData.nm).map(m => { const n = m.userData.nm, r = (m.userData.lod || [0, 3])[1]; return [m.position.x, m.position.z, n[0] === 't' ? .28 : Math.min(2.4, r * .20)]; }); return Math.hypot(x / 1.15, z + 26) < 122 && !near2(x, z, rad.star, .22); },
+    bauhaus: (x, z, w) => z < 64 && z > -580 && Math.abs(x) < (z > 24 ? 70 : 125) && !w.blocked(x, z, me.p.y),
+    ink: (x, z, w) => w.lim(x, z) && z < 40 && z > -460,
+    wave: (x, z) => Math.abs(x) < 1.15 && z < 23.5 && z > -212,
+    cube: (x, z) => { const d = Math.hypot(x, z); return d > 1.65 && d < 6.5; },
+    dots: (x, z, w) => !w.blocked(x, z) && x < 75 && z < 60 && z > -135,
+    lily: (x, z, w) => Math.abs(x) < 24 && z < 14 && z > -135,
+    gold: (x, z, w) => !w.blocked(x, z) && !w.trees.some(q => Math.hypot(x - q.x, z - q.z) < .55) && z > -120,
     cut: (x, z, w) => !w.blocked(x, z),
     pop: (x, z, w) => !w.blocked(x, z),
   };
@@ -24307,7 +24307,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       gpuMark();
     };
     G.post = post;
-    const blockers = p => { if (!cur) return null; if (id === 'cube') { const d = Math.hypot(p.x, p.z); if (d === 0) { p.x = prev[0]; p.z = prev[1]; } else if (d <= 2.2 || d >= 5.1) { const r = clamp(d, 2.21, 5.09); p.x *= r / d; p.z *= r / d; } prev[0] = p.x; prev[1] = p.z; return null; } const f = FREE[id]; let hit = null; if (!f(p.x, p.z, cur)) { hit = 'W'; const a = f(p.x, prev[1], cur), b = f(prev[0], p.z, cur); if (a) p.z = prev[1]; else if (b) p.x = prev[0]; else { const c = cur.path ? cur.path(p.z) : null, e = c === null ? 0 : [.03, .07, .14, .25].find(e => f(prev[0] + Math.sign(c - prev[0]) * e, p.z, cur)), q = e ? prev[0] + Math.sign(c - prev[0]) * e : 0; if (e) { p.x = q; hit = null; } else { p.x = prev[0]; p.z = prev[1]; } } if (a || b) hit = null; } prev[0] = p.x; prev[1] = p.z; return hit; };
+    const blockers = p => { if (!cur) return null; if (id === 'cube') { const d = Math.hypot(p.x, p.z); if (d === 0) { p.x = prev[0]; p.z = prev[1]; } else if (d <= 1.65 || d >= 6.5) { const r = clamp(d, 1.66, 6.49); p.x *= r / d; p.z *= r / d; } prev[0] = p.x; prev[1] = p.z; return null; } const f = FREE[id]; let hit = null; if (!f(p.x, p.z, cur)) { hit = 'W'; const a = f(p.x, prev[1], cur), b = f(prev[0], p.z, cur); if (a) p.z = prev[1]; else if (b) p.x = prev[0]; else { const c = cur.path ? cur.path(p.z) : null, e = c === null ? 0 : [.03, .07, .14, .25].find(e => f(prev[0] + Math.sign(c - prev[0]) * e, p.z, cur)), q = e ? prev[0] + Math.sign(c - prev[0]) * e : 0; if (e) { p.x = q; hit = null; } else { p.x = prev[0]; p.z = prev[1]; } } if (a || b) hit = null; } prev[0] = p.x; prev[1] = p.z; return hit; };
     const sit = (x, z, yaw, pitch) => { me.p.set(x, cur && cur.h ? cur.h(x, z) : 0, z); me.v.set(0, 0, 0); me.yaw = yaw; me.pitch = pitch; me.look = null; prev = [x, z]; cam.position.set(x, me.p.y + me.eye, z); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld(); };
     G.tick = dt => {
       clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; stillHere = v < .08 ? stillHere + dt : 0; if (busy()) lastSaid = clock;
@@ -24315,8 +24315,8 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       if (MP) { mcam.position.copy(cam.position); mcam.rotation.copy(cam.rotation); mcam.fov = cam.fov; mcam.aspect = cam.aspect; mcam.updateProjectionMatrix(); const q = done.star; if (id !== 'star' && MP.on) { } MP.tick(dt, clock); }
     };
     // —— 地图
-    const map = v => { if (!MP || going) return; if (v === undefined) v = !MP.on; if (v === MP.on) return; MP.open(v); X.noise(v ? 2600 : 1800, .28, .10, 'highpass'); me.on = !v; if (v) { me.v.set(0, 0, 0); G.grab = (x, y) => MP.move(x * 1.15, y * 1.15); const n = NINE.filter(k => seen[k]).length; MP.door = n >= 3; if (n >= 3 && !spoke.door) { spoke.door = 1; want.push(46); } else if (n >= 2 && !spoke.ring) { spoke.ring = 1; want.push(44); } } else G.grab = null; };
-    const pick = () => { if (!MP || !MP.on) return false; const h = MP.hov; if (h === 'hall') { FX.tick(); run(go(h)); } else if (h && h !== id) { FX.tick(); MP.aim = h; ahead(); const m = gateN; run(function* () { yield .55; if (m === gateN && MP && MP.on) map(false); }()); } else if (h === id) map(false); return true; };
+    const map = v => { if (!MP || going) return; if (v === undefined) v = !MP.on; if (v === MP.on) return; if (v) hint(''); MP.open(v); X.noise(v ? 2600 : 1800, .28, .10, 'highpass'); me.on = !v; if (v) { me.v.set(0, 0, 0); G.grab = (x, y) => MP.move(x * 1.15, y * 1.15); const n = NINE.filter(k => seen[k]).length; MP.door = n >= 3; if (n >= 3 && !spoke.door) { spoke.door = 1; want.push(46); } else if (n >= 2 && !spoke.ring) { spoke.ring = 1; want.push(44); } } else G.grab = null; };
+    const pick = () => { if (!MP || !MP.on) return false; const h = MP.hov; if (h === 'hall') { FX.tick(); run(go(h)); } else if (h && h !== id) { FX.tick(); MP.aim = null; run(go(h)); } else if (h === id) map(false); return true; };
     // —— 说话：到了先说两句，做了什么说什么，没人说话了就往下讲
     const want = []; const told = n => !!spoke['l' + n]; const speak = function* (n, gap = .5) { spoke['l' + n] = 1; yield* say('wp' + n, gap); };
     // q：按顺序讲；LONG：「待了很久」那句，得真待够了才讲；e：碰上了才讲
@@ -24400,7 +24400,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     };
     G.onM = () => map(); G.pick = pick; me.on = false;
     // 掉下来
-    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1; G.warm('wp', 12);
+    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1; G.warm('wp', 12); hint('按 M 打开地图，点击画境可直接前往'); setTimeout(() => { if (id === 'star' && !going) hint(''); }, 8000);
     // 进场后再异步补远处山谷村庄（cl.bin），避免堵死入口与其它流派脚本
     setTimeout(() => {
       if (id !== 'star' || going || gating || !done.star || done.star._hasV) return;

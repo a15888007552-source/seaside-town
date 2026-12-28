@@ -2924,12 +2924,12 @@ if(id3>=0){
     me.on = true;
     run(function* () {
       yield fade(0, 0.65, '#e8e4da');
-      const here = inHall(z), ran = mid && !quickLeave ? pickRun(mid) : null, sorry = firstDone && !st.played.has('gf20');
-      if (quickLeave) {
-        enqueueLine('gf21', { once: true, gap: 0.2, check: here });
-      } else if (ran) {
+      const here = inHall(z), ran = mid && !(quickLeave && /^gf(6|30)$/.test(mid)) ? pickRun(mid) : null, sorry = firstDone && !st.played.has('gf20');
+      if (ran) {
         enqueueLine(ran, { once: true, gap: 0.1, check: here });
         if (sorry) enqueueLine('gf20', { once: true, gap: 1.5, life: 30, check: here }); // 埋怨完，走廊一静，他又后悔了
+      } else if (quickLeave) {
+        enqueueLine('gf21', { once: true, gap: 0.2, check: here });
       } else if (sorry) {
         enqueueLine('gf20', { once: true, gap: 0.3, check: here });
       } else {

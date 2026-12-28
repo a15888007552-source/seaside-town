@@ -24000,12 +24000,12 @@ window.PLAY_nc = K => {
 window.PLAY_paint = K => {
   const { T3, M, box, door, label, FX, me, run, tween, fade, say, hush, busy, G, home, X } = K;
   const V3 = T3.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, sm = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  const BASE = 'open/', NINE = ['bauhaus', 'ink', 'wave', 'dots', 'cube', 'gold', 'lily', 'cut', 'pop'];
+  const BASE = 'open/', NINE = ['ink', 'wave', 'dots', 'bauhaus', 'cube', 'dawn', 'scream', 'abs', 'gold', 'cut', 'pop']; // 也是没自己挑的时候，一幅接一幅的次序：他的话是按这个次序往下说的
   // f 文件，g 全局名，p 起点 x z 朝向 俯仰，sky 字幕按它定深浅
   const PL = {
     star: { f: 'world', g: 'OPEN', p: [-3, 6, 0, .10], sky: 0x101a34 }, bauhaus: { f: 'bauhaus', g: 'BAUHAUS', p: [0, 30, 0, .06], sky: 0xe9e4d8 }, ink: { f: 'ink', g: 'INK', p: [0, 14, 0, .06], sky: 0xeee9dc },
     wave: { f: 'wave', g: 'WAVE', p: [0, 21, 0, .14], sky: 0xe6dcc0 }, dots: { f: 'dots', g: 'DOTS', p: [0, 5, .12, 0], sky: 0xcfd8c4 }, cube: { f: 'cube', g: 'CUBE', p: [0, 4.6, 0, -.08], sky: 0x3a2f22 },
-    gold: { f: 'gold', g: 'GOLD', p: [0, 17, 0, .04], sky: 0x4a3414 }, lily: { f: 'lily', g: 'LILY', p: [0, 3, 0, -.26], sky: 0xb8c6cc }, cut: { f: 'cut', g: 'CUT', p: [0, 8, 0, .02], sky: 0xefe8d8 }, pop: { f: 'pop', g: 'POP', p: [0, 1, 0, 0], sky: 0xf0e6d8 },
+    gold: { f: 'gold', g: 'GOLD', p: [0, 17, 0, .04], sky: 0x4a3414 }, dawn: { f: 'dawn', g: 'DAWN', pre: ['brush'], p: [0, 3, 0, .02], sky: 0x9fb0bd }, scream: { f: 'scream', g: 'SCREAM', pre: ['brush'], p: [0, 30, 0, .08], sky: 0x7a2a18 }, abs: { f: 'abs', g: 'ABS', p: [0, 3, 0, 0], sky: 0xefe6cc }, cut: { f: 'cut', g: 'CUT', p: [0, 8, 0, .02], sky: 0xefe8d8 }, pop: { f: 'pop', g: 'POP', p: [0, 1, 0, 0], sky: 0xf0e6d8 },
   };
 
   // ------------------------------------------------------------- 搭地方：每次只占几毫秒，走着路也不顿
@@ -24098,8 +24098,8 @@ window.PLAY_paint = K => {
       const q = PL[id], mine = cancel, myBg = bgCancel, nfn = mkNap(id, bg, myBg);
       const alive = () => mine === cancel && (!isBgId(id, bg) || myBg === bgCancel);
       setOp('script:' + id);
-      if (id === 'star') await Promise.all([script(q.f), script('map'), script('pass')]);
-      else await script(q.f);
+      if (id === 'star') await Promise.all([script(q.f), script('map'), script('pass'), script('vox')]);
+      else { for (const e of q.pre || []) await script(e); await script(q.f); }
       if (!alive()) throw Error('left');
       t0 = performance.now(); let w;
       setOp('build:' + id);
@@ -24139,10 +24139,11 @@ window.PLAY_paint = K => {
           if (!alive()) throw Error('left');
           const p0 = nfn(true); if (p0) await p0;
           setOp('cmp:' + id + ':' + i + '/' + matReps.length);
-          R.toneMapping = T3.NoToneMapping;
+          R.toneMapping = T3.NoToneMapping; const o0 = R.getRenderTarget(); if (w.rt) R.setRenderTarget(w.rt); // 先画进自己底片的，就得按底片来编，不然头一眼会顿
           try { R.compile(matReps[i], c, w.S); } catch (e) { }
-          R.toneMapping = tm;
+          if (w.rt) R.setRenderTarget(o0); R.toneMapping = tm;
         }
+        if (w.warm) { const p0 = nfn(true); if (p0) await p0; try { w.warm(); } catch (e) { } }
         setOp('done:' + id);
       } catch (e) {
         trash(w);
@@ -24176,8 +24177,12 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     cube: `vec3 go(){vec2 p=(u-.5)*vec2(as,1.);p+=(vn(p*7.)-.5)*.004;float e1=9.,e2=9.;vec2 id=vec2(0),ce=vec2(0);vec2 g=p*4.6;g.x+=.4*step(1.,mod(floor(g.y),2.));vec2 b=floor(g);for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){vec2 c=b+vec2(i,j),o=c+vec2(h1(c),h1(c+7.))*.9;vec2 d=g-o;float a=h1(c+3.)*3.1;d=ro(a)*d;float L=max(abs(d.x)*1.0+abs(d.y)*.42,abs(d.y)*1.05);if(L<e1){e2=e1;e1=L;id=c;ce=o;}else if(L<e2)e2=L;}float h=h1(id+11.),t=ez(k*2.-h*.9-.05);t=floor(t*10.)/10.;float m=4.*t*(1.-t);vec2 q=(g-ce)/4.6;q=ro((h-.5)*2.6*m)*q*(1.-.45*m)+ce/4.6;q=q-(g-p*4.6)/4.6;vec2 uv=mix(p,q,step(.001,m))/vec2(as,1.)+.5;vec3 c=t<.5?A(uv):B(uv);c=mix(c,vec3(dot(c,vec3(.33)))*vec3(1.12,.92,.62),m*.7);c*=1.-m*(.35*h-.12);return mix(c,vec3(.05,.035,.025),step(e2-e1,.035)*step(.01,m));}`,
     // 一片片金箔翻过来
     gold: `vec3 go(){vec2 n=vec2(26.,26./as),g=u*n;g.x+=.5*step(1.,mod(floor(g.y),2.));vec2 i=floor(g),f=fract(g)-.5;float h=h1(i),t=clamp((k*1.7-h*.35-abs(i.y/n.y-.5)*.2-abs(i.x/n.x-.5)*.45)*2.2,0.,1.);float a=t*3.1416,s=abs(cos(a));vec2 q=vec2(f.x/max(s,.02),f.y);if(t<=0.)return A(u);if(t>=1.)return B(u);if(abs(q.x)>.5)return t<.5?B(u)*.35:B(u)*.7;float sh=pow(1.-s,1.4);vec2 w=(i-vec2(.5*step(1.,mod(i.y,2.)),0.)+q+.5)/n;vec3 c=t<.5?A(w):B(w),G=mix(vec3(.72,.47,.12),vec3(1.,.87,.50),vn(g*3.)*.6+.5*sin(a*2.+h*5.)*.5+.2);return mix(c,G,clamp(sh*2.2,0.,1.));}`,
-    // 水面漫上来，水里是另一处
-    lily: `vec3 go(){float y=ez(k)*1.34-.12;float w=.010*sin(u.x*21.+k*26.)+.006*sin(u.x*57.-k*41.);float d=y+w-u.y;if(d<0.){vec2 q=u;q.x+=.004*sin(u.y*60.+k*30.)*smoothstep(-.25,0.,d);return A(q);}float z=exp(-d*3.2)*(1.-smoothstep(.7,1.,k));float s=floor(u.y*150.);float o=(h1(vec2(s,floor(k*18.)))-.5)*.05+.02*sin(u.y*90.-k*50.);vec2 q=vec2(u.x+o*z*1.7,u.y);vec3 r=A(vec2(u.x+o*1.3,2.*y-u.y)),b=B(q);vec3 c=mix(b,r*vec3(.82,.95,1.02),clamp(z*1.15-.1,0.,1.)*step(h1(vec2(s,3.)),.35+z*.7));return mix(c,vec3(.95,.97,.96),(1.-smoothstep(0.,.005,d))*.7);}`,
+    // 一笔一笔横着抹：先抹成一片灰蓝的雾，再抹出光来，太阳最后一笔
+    dawn: `vec3 go(){vec2 p=u*vec2(as,1.);vec3 c=A(u);for(int L=0;L<4;L++){float l=float(L);vec2 q=p*vec2(5.5+l*1.6,34.+l*9.);q.x+=h1(vec2(floor(q.y),l))*7.;q.y+=.25*sin(p.x*7.+l);vec2 i=floor(q),f=fract(q)-.5;float h=h1(i+l*17.),t=k*2.5-h*.55-(1.-abs(u.y-.52)*1.2)*.25-l*.06;float e=smoothstep(.5,.30,abs(f.y)+.10*vn(q*vec2(2.,1.)))*smoothstep(.5,.38,abs(f.x)+.10*vn(q*3.));vec2 cc=u-(f/vec2(5.5+l*1.6,34.+l*9.))*.75/vec2(as,1.);vec3 M=mix(vec3(.50,.58,.66),vec3(.68,.70,.72),h)*(.94+.1*vn(q*vec2(1.,8.)));vec3 n=mix(M,B(cc),smoothstep(.75,.95,t-h*.3));c=mix(c,n*(.95+.08*vn(q*vec2(.7,11.))),step(0.,t)*e);}float s=smoothstep(.86,1.,k);return mix(c,B(u),s);}`,
+    // 整张画自己拧起来，一条一条换成那边的
+    scream: `vec3 go(){vec2 p=(u-.5)*vec2(as,1.);float a=ez(min(k*2.2,1.))*(1.-ez(k*2.2-1.2));vec2 q=u+a*vec2(.085*sin(p.y*8.+k*26.+1.8*sin(p.x*3.7)),.12*sin(p.x*6.5-k*21.+1.7*sin(p.y*4.6)));float v=p.y*8.5+a*2.2*sin(p.x*3.1+k*8.)+.8*sin(p.x*7.-k*5.)*a+1.2*vn(p*2.2);float i=floor(v),f=fract(v),h=h1(vec2(i,3.));float t=k*1.75-h*.55-.12*abs(p.x)-.08;float on=smoothstep(0.,.05,t);vec3 c=mix(A(q),B(q),on);vec3 W=h<.3?vec3(.80,.16,.12):h<.6?vec3(.94,.46,.15):h<.8?vec3(.96,.74,.28):vec3(.47,.60,.70);float s=vn(vec2(p.x*5.+i*9.,v*9.));c=mix(c,W*(.74+.5*s),a*.62*smoothstep(-.25,.0,t)*(1.-smoothstep(.10,.42,t)));c*=1.-.35*a*(1.-smoothstep(.02,.10,min(f,1.-f)));return c;}`,
+    // 圆的、尖的、方的，一个个张开，里头是那边
+    abs: `float sg(vec2 p,vec2 a,vec2 b){vec2 g=b-a,w=p-a;return length(w-g*clamp(dot(w,g)/dot(g,g),0.,1.));}vec3 go(){vec2 p=u*vec2(as,1.);vec3 c=A(u);for(int i=0;i<13;i++){float n=float(i);vec2 o=vec2(as*h1(vec2(n,1.7)),h1(vec2(n,5.3)));float h=h1(vec2(n,9.1)),t=k*2.0-n*.075;if(t<=0.)continue;float r=(.10+.16*h)*min(1.,1.-pow(1.-min(t*1.6,1.),3.)*cos(t*13.))+1.9*pow(max(t-.72,0.),2.2);vec2 q=ro(h*6.+t*.7)*(p-o);float d;float m=mod(n,3.);if(m<1.)d=length(q)-r;else if(m<2.)d=max(max(q.x*.866+q.y*.5,-q.x*.866+q.y*.5),-q.y)-r*.62;else d=max(abs(q.x),abs(q.y))-r*.78;float w=.010+.012*h1(vec2(n,2.));if(d<0.)c=B(u);else if(d<w)c=vec3(.08,.07,.10);else{vec3 G=h<.3?vec3(.86,.18,.13):h<.6?vec3(.96,.76,.12):vec3(.20,.36,.72);c=mix(c,G,.55*exp(-(d-w)*16.));}}for(int i=0;i<5;i++){float n=float(i),t=clamp(k*3.-n*.2,0.,1.);vec2 a=vec2(as*h1(vec2(n,31.)),h1(vec2(n,37.))),b=a+vec2(cos(n*2.3),sin(n*2.3))*1.1*t;if(sg(p,a,b)<.0035+.002*n*(1.-k)&&k<.9)c=vec3(.08,.07,.10);}return mix(c,B(u),smoothstep(.90,1.,k));}`,
     // 一刀剪开，两半各自滑走
     cut: `vec3 go(){vec2 p=u*vec2(as,1.);float l=.52+.10*sin(p.x*3.1+.6)+.05*sin(p.x*8.3+2.)+.02*sin(p.x*19.);float s=clamp(k/.44,0.,1.),o=ez((k-.42)/.58),hd=s*as;float cutn=step(p.x,hd);if(o<=0.){float d=abs(p.y-l);vec3 c=A(u);c=mix(c,c*.55,cutn*(1.-smoothstep(.004,.022,abs(p.y-l+.012))));return mix(c,vec3(.98,.96,.91),cutn*(1.-smoothstep(.0035,.0050,d)));}vec3 c=B(u);for(int j=0;j<2;j++){float g=j==0?1.:-1.;vec2 pv=vec2(as*(j==0?.25:.72),g>0.?1.2:-.2);vec2 q=ro(g*.42*o)*(p-pv-vec2(0.,g*o*1.35))+pv;vec2 q2=q+vec2(-.022,.030);float a=(q.y-l)*0.;float L=.52+.10*sin(q.x*3.1+.6)+.05*sin(q.x*8.3+2.)+.02*sin(q.x*19.),L2=.52+.10*sin(q2.x*3.1+.6)+.05*sin(q2.x*8.3+2.)+.02*sin(q2.x*19.);float in2=smoothstep(-.02,.02,(q2.y-L2)*g)*step(0.,q2.x)*step(q2.x,as);c*=1.-.42*in2*(1.-.5*o);float d=(q.y-L)*g;bool ok=d>0.&&q.x>0.&&q.x<as&&(g>0.?q.y<1.:q.y>0.);if(ok){c=A(q/vec2(as,1.));c=mix(vec3(.98,.96,.91),c,smoothstep(.0035,.0048,d));}}return c;}`,
     // 印成四张，一张一张换版
@@ -24185,7 +24190,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     // 颜料自己往下淌，底下是走廊
     hall: `vec3 go(){float x=u.x*as,v=.55*vn(vec2(x*5.,1.))+.30*vn(vec2(x*17.,4.))+.15*vn(vec2(x*46.,9.));float t=pow(k,1.7)*2.3*(.45+v),y=1.-t;float d=u.y-y;if(d>0.)return B(u);float h=smoothstep(-.09,0.,d);vec2 q=vec2(u.x+(vn(vec2(x*20.,u.y*4.+t*3.))-.5)*.02*k,u.y+t*.86);vec3 c=A(q);c*=1.+.35*h*(vn(vec2(x*70.,2.))-.35);return mix(c,c*.55,smoothstep(-.012,0.,d)*.8);}`,
   };
-  const LEN = { star: 3.0, bauhaus: 2.7, ink: 3.6, wave: 2.6, dots: 2.8, cube: 2.8, gold: 2.8, lily: 3.4, cut: 3.0, pop: 2.6, hall: 3.4 };
+  const LEN = { star: 3.0, bauhaus: 2.7, ink: 3.6, wave: 2.6, dots: 2.8, cube: 2.8, gold: 2.8, dawn: 3.6, scream: 3.2, abs: 2.8, cut: 3.0, pop: 2.6, hall: 3.4 };
   const lens = () => {
     const Q = new T3.Scene(), C = new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1), P = { tA: null, tB: null, mode: null, shot: 0, k: 0 }, U = { tA: { value: null }, tB: { value: null }, k: { value: 0 }, h: { value: .5 }, as: { value: 1 }, res: { value: new T3.Vector2(1, 1) } }, z = new T3.Vector2(), ms = {};
     const m = new T3.Mesh(new T3.PlaneGeometry(2, 2)); m.frustumCulled = false; Q.add(m);
@@ -24204,11 +24209,13 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
   const FREE = {
     star: (x, z, w) => { if (!rad.star) rad.star = w.S.children.filter(m => m.userData.nm).map(m => { const n = m.userData.nm, r = (m.userData.lod || [0, 3])[1]; return [m.position.x, m.position.z, n[0] === 't' ? .28 : Math.min(2.4, r * .20)]; }); return Math.hypot(x / 1.15, z + 26) < 122 && !near2(x, z, rad.star, .22); },
     bauhaus: (x, z, w) => z < 64 && z > -580 && Math.abs(x) < (z > 24 ? 70 : 125) && !w.blocked(x, z, me.p.y),
-    ink: (x, z, w) => w.lim(x, z) && z < 40 && z > -460,
+    ink: (x, z, w) => w.lim(x, z) && z < 40 && z > -460 && w.h(x, z) < 1.6, /* the foot of a peak, never up its face */
     wave: (x, z) => Math.abs(x) < 1.15 && z < 23.5 && z > -212,
     cube: (x, z) => { const d = Math.hypot(x, z); return d > 1.65 && d < 6.5; },
     dots: (x, z, w) => !w.blocked(x, z) && x < 75 && z < 60 && z > -135,
-    lily: (x, z, w) => Math.abs(x) < 24 && z < 14 && z > -135,
+    dawn: (x, z) => Math.abs(x) < .98 && z < 38 && z > -145,
+    scream: (x, z) => Math.abs(x) < 1.32 && z < 43 && z > -150,
+    abs: (x, z, w) => !w.blocked(x, z),
     gold: (x, z, w) => !w.blocked(x, z) && !w.trees.some(q => Math.hypot(x - q.x, z - q.z) < .55) && z > -120,
     cut: (x, z, w) => !w.blocked(x, z),
     pop: (x, z, w) => !w.blocked(x, z),
@@ -24217,7 +24224,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
   function* play() {
     R = G.R; const P = lens(), cam = G.cam; const relNet = holdNet(); make('star').catch(() => 0); P.warm(); G.route = 'paint'; if (G.open) G.drop(G.open); me.on = false; hush && hush();
     // 手按上去，墙软了，人往里走（未加载完前保持稍远视角并给无边框轻提示）
-    const z0 = me.p.z, x0 = me.p.x; me.look = { yaw: Math.PI / 2, pitch: -.03, t: .7 }; FX.bump(); X.noise(700, 1.2, .12, 'lowpass', 160); const re = !!G.painting; if (!re) { run(say('wp2', .3, true)); const wt0 = G.T; yield () => { const v = X.voice(); return (v && v.id === 'wp2') || G.T - wt0 > 2; }; } yield tween(re ? 1.1 : .8, k => { me.p.x = lerp(x0, -X.HX + 1.15, k); me.p.z = lerp(z0, re ? -13 : -11.5, k); }); let bad = 0, tries = 0, nextTry = 0, shown = 0; const tWait = G.T, lim = G.T + 90; yield () => { if (done.star) return true; if (!shown && G.T - tWait > .35) { shown = 1; hint('正在进入画中世界……'); } if (!Ws.star && tries < 3 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make('star').catch(() => 0); } return (bad = G.T > lim); }; hint(''); relNet(); if (bad) { if (!re) G.once.paint = 0; G.post = null; P.dispose(); const bt0 = G.T; yield () => !busy() || G.T - bt0 > 4; yield* home(0); return; }
+    const z0 = me.p.z, x0 = me.p.x; me.look = { yaw: Math.PI / 2, pitch: -.03, t: .7 }; FX.bump(); X.noise(700, 1.2, .12, 'lowpass', 160); const re = !!G.painting; if (!re) { G.warm('wp', 4); run(say('wp2', .3, true)); const wt0 = G.T; yield () => { const v = X.voice(); return (v && v.id === 'wp2') || G.T - wt0 > 2; }; } yield tween(re ? 1.1 : .8, k => { me.p.x = lerp(x0, -X.HX + 1.15, k); me.p.z = lerp(z0, re ? -13 : -11.5, k); }); let bad = 0, tries = 0, nextTry = 0, shown = 0; const tWait = G.T, lim = G.T + 90; yield () => { if (done.star) return true; if (!shown && G.T - tWait > .35) { shown = 1; hint('正在进入画中世界……'); } if (!Ws.star && tries < 3 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make('star').catch(() => 0); } return (bad = G.T > lim); }; hint(''); relNet(); if (bad) { if (!re) G.once.paint = 0; G.post = null; P.dispose(); const bt0 = G.T; yield () => !busy() || G.T - bt0 > 4; yield* home(0); return; }
     yield tween(.28, k => { me.p.x = lerp(-X.HX + 1.15, -X.HX + (re ? 1.05 : .62), k); });
     G.post = (r, S, c) => { r.render(S, c); P.after(); }; P.have = 0; P.shot = 1; const pt0 = G.T; yield () => P.have || G.T - pt0 > 3;
     G.keepV = 1; X.clearWorld(); run(stage(P, cam)); // 话接着说，不被换场掐断；clearWorld 会清空任务，所以先清再开
@@ -24229,13 +24236,13 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     cam.near = .2; cam.far = 1600; cam.fov = 62; cam.updateProjectionMatrix(); X.hum(0);
     // —— 口子：下一处就开在这一处里，自己走进去。dc 是站在那边的眼睛，跟这边的人一步不差
     const GP = window.PASS(T3), dc = new T3.PerspectiveCamera(62, cam.aspect, .2, 1600); dc.rotation.order = 'YXZ'; GP.warm(R, cam);
-    const GOES = { star: 55, bauhaus: 56, ink: 57, wave: 58, dots: 59, cube: 60, gold: 61, lily: 62, cut: 63, pop: 64 };
+    const GOES = { star: 'pq13', ink: 'pq24', wave: 'pq33', dots: 'pq44', bauhaus: 'pq54', cube: 'pq65', dawn: 'pq74', scream: 'pq84', abs: 'pq94', gold: 'pq104', cut: 'pq114', pop: 'pq124' };
     const see = c => { const g = gate, a = g.phi - g.yaw, s = Math.sin(a), k = Math.cos(a), x = (c.position.x - g.O.x) * g.sc, z = (c.position.z - g.O.z) * g.sc; c.updateMatrixWorld(); dc.position.set(g.D.x + x * k + z * s, g.D.y + c.position.y - g.O.y, g.D.z - x * s + z * k); dc.rotation.set(c.rotation.x, c.rotation.y + a, 0); dc.fov = c.fov; dc.aspect = c.aspect; dc.near = c.near; dc.far = c.far; dc.updateProjectionMatrix(); dc.updateMatrixWorld(); };
     const spot = () => { const f = FREE[id], K = GP.fit(id), y0 = me.yaw, A = [0, .18, -.18, .4, -.4].map(a => y0 + a).concat([0, Math.PI].sort((a, b) => Math.cos(b - y0) - Math.cos(a - y0)), [.8, -.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, 3.1].map(a => y0 + a)); for (const lim of [K[Math.max(0, K.length - 3)], 0]) for (const t of A) for (const d of K) { if (d < lim) break; let ok = true; for (let s = .3; s <= d + .2 && ok; s += .3) ok = f(me.p.x - Math.sin(t) * s, me.p.z - Math.cos(t) * s, cur); if (ok) return { t, d }; } return null; };
-    const put = () => { const g = gate, q = spot(); if (!q) return false; const x = me.p.x - Math.sin(q.t) * q.d, z = me.p.z - Math.cos(q.t) * q.d; g.O.set(x, cur.h ? cur.h(x, z) : 0, z); g.yaw = q.t; GP.start(id, g.O, q.t, q.d); if (Math.abs(Math.atan2(Math.sin(q.t - me.yaw), Math.cos(q.t - me.yaw))) > .3 || Math.abs(me.pitch) > .35) me.look = { yaw: q.t, pitch: .03, t: .9 }; X.noise({ star: 420, bauhaus: 300, ink: 520, wave: 240, dots: 1800, gold: 3000, cut: 3600, pop: 1500 }[id], 1.4, .13, id === 'gold' || id === 'dots' || id === 'cut' ? 'bandpass' : 'lowpass', 200); return true; };
+    const put = () => { const g = gate, q = spot(); if (!q) return false; const x = me.p.x - Math.sin(q.t) * q.d, z = me.p.z - Math.cos(q.t) * q.d; g.O.set(x, cur.h ? cur.h(x, z) : 0, z); g.yaw = q.t; GP.start(id, g.O, q.t, q.d); if (Math.abs(Math.atan2(Math.sin(q.t - me.yaw), Math.cos(q.t - me.yaw))) > .3 || Math.abs(me.pitch) > .35) me.look = { yaw: q.t, pitch: .03, t: .9 }; X.noise({ star: 420, bauhaus: 300, ink: 520, wave: 240, dots: 1800, gold: 3000, cut: 3600, pop: 1500, scream: 330, abs: 900 }[id] || 500, 1.4, .13, id === 'gold' || id === 'dots' || id === 'cut' ? 'bandpass' : 'lowpass', 200); return true; };
     const shut = () => { gate = null; GP.stop(); P.mode = null; };
     // —— 怪办法：每幅画一件怪事，做成了才穿得过去。返回做到几成
-    let ts = {}, tp = 0; const HINT = { star: 65, bauhaus: 66, ink: 67, wave: 68, dots: 69, cube: 70, gold: 71, lily: 72, cut: 73, pop: 74 }, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fwd = () => [-Math.sin(me.yaw), -Math.cos(me.yaw)];
+    let ts = {}, tp = 0; const HINT = { star: '跟着天上的风，原地转圈', ink: '用脚走出一个圈', wave: '站住，别动', dots: '一个一个走近他们', bauhaus: '连着蹦', cube: '朝一个方向，绕着桌子走', dawn: '沿着栈桥，一直往回退', scream: '按住鼠标左键，捂住耳朵', abs: '把没响过的都踩一遍', gold: '走到跟前，转过身去', cut: '等剪刀剪到一半，扭头就走', pop: '倒着走' }, ONCE = { star: 'pq12', ink: 'pq23', wave: 'pq32', dots: 'pq43', bauhaus: 'pq52', cube: 'pq64', dawn: 'pq72', scream: 'pq82', abs: 'pq93', gold: 'pq102', cut: 'pq113', pop: 'pq123' }; let again = 0, ears = 0, jn = 0, j0 = 0, hintAt = 0; const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fwd = () => [-Math.sin(me.yaw), -Math.cos(me.yaw)];
     const TRICK = {
       // 原地跟着风转
       star: (s, dt, v) => { const d = wrap(me.yaw - (s.y ?? me.yaw)); s.y = me.yaw; s.a = s.a || 0; if (v > .6) s.a *= Math.exp(-dt * 3); if (Math.abs(d) > .002) { s.q = 0; if (d * s.a < 0) s.a *= Math.exp(-Math.abs(d) * 2.5); s.a += d; } else if ((s.q = (s.q || 0) + dt) > 1) s.a *= Math.exp(-dt * 1.4); return Math.abs(s.a) / 14.5; },
@@ -24243,32 +24250,36 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       bauhaus: (s, dt) => { s.n = s.n || 0; s.j ??= G.jumps; if (G.jumps > s.j) { s.n++; s.q = 0; me.shake = Math.max(me.shake, .012 * s.n); X.noise(1400 - s.n * 120, .06, .10, 'bandpass'); } s.j = G.jumps; if ((s.q = (s.q || 0) + dt) > 2.6) s.n = 0; return s.n >= 6 && !me.air ? 1 : s.n / 6.01; },
       // 走出一个圈，首尾接上
       ink: s => { const L = s.L || (s.L = []), e = L[L.length - 1], x = me.p.x, z = me.p.z; if (e && Math.hypot(e[0] - x, e[1] - z) < .35) return s.p || 0; L.push([x, z]); if (L.length > 240) L.shift(); const n = L.length; let tn = 0; for (let i = Math.max(2, n - 110); i < n; i++) tn += wrap(Math.atan2(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]) - Math.atan2(L[i - 1][0] - L[i - 2][0], L[i - 1][1] - L[i - 2][1])); s.p = Math.min(.85, Math.abs(tn) / 7.4); for (let i = n - 22; i >= 0; i--) if (Math.hypot(L[i][0] - x, L[i][1] - z) < 2.1) { let A = 0; for (let j = i; j < n - 1; j++) A += L[j][0] * L[j + 1][1] - L[j + 1][0] * L[j][1]; A += x * L[i][1] - L[i][0] * z; if (Math.abs(A) / 2 > 5) return 1; } if (Math.abs(tn) > 7.6) return 1; return s.p; },
-      // 站着，跟浪比谁先沉不住气
-      wave: () => { const k = G.still / 15; if (k > .4) me.shake = Math.max(me.shake, (k - .4) * .035); return k; },
-      // 连着撞散三个人
-      dots: (s, dt) => { s.T = (s.T || 0) + dt; s.H = s.H || {}; s.o = s.o || []; cur.cast.forEach((q, i) => { const n = Math.hypot(q[0] - me.p.x, q[1] - me.p.z) < 1.25; if (n && !s.o[i]) s.H[i] = s.T; s.o[i] = n; }); return Object.values(s.H).filter(t => s.T - t < 22).length / 3; },
+      // 站着，跟浪比谁先沉不住气。他还在好好说话的时候不算，话卡住了才算
+      wave: (s, dt, v) => { if (v > .3) s.k = 0; else if (again || told('pq30') && (!busy() || VX.held)) s.k = (s.k || 0) + dt; const k = (s.k || 0) / 13; if (k > .4) me.shake = Math.max(me.shake, (k - .4) * .035); return k; },
+      // 撞散三个人
+      dots: s => { s.H = s.H || {}; cur.cast.forEach((q, i) => { if (Math.hypot(q[0] - me.p.x, q[1] - me.p.z) < 1.3) s.H[i] = 1; }); return Object.keys(s.H).length / 3; },
       // 朝一个方向绕桌子一圈半
-      cube: (s, dt, v) => { const a = Math.atan2(me.p.x, me.p.z), d = wrap(a - (s.y ?? a)); s.y = a; s.a = (s.a || 0); if (d * s.a < 0) s.a *= Math.exp(-Math.abs(d) * 3); s.a += d; return Math.abs(s.a) / 9.4; },
+      cube: (s, dt, v) => { if (!again && !told('pq64')) return 0; const a = Math.atan2(me.p.x, me.p.z), d = wrap(a - (s.y ?? a)); s.y = a; s.a = (s.a || 0); if (d * s.a < 0) s.a *= Math.exp(-Math.abs(d) * 3); s.a += d; const k = Math.abs(s.a) / 9.4, V = X.voice(); return V && V.id === 'pq64' ? Math.min(k, .98) : k; },
       // 到那两个人跟前，转过身去不看
-      gold: (s, dt, v) => { const f = fwd(), dx = cur.path(-124) - me.p.x, dz = -124 - me.p.z, l = Math.hypot(dx, dz); s.k = me.p.z < -80 && (f[0] * dx + f[1] * dz) / l < -.45 && v < .5 ? (s.k || 0) + dt : 0; return s.k / 5; },
-      // 一直往回走，退到天亮之前
-      lily: s => { s.m = Math.min(s.m ?? 9, me.p.z); return s.m > -28 ? 0 : clamp((me.p.z - s.m) / (2.4 - s.m), 0, 1); },
+      gold: (s, dt, v) => { const f = fwd(), dx = cur.path(-124) - me.p.x, dz = -124 - me.p.z, l = Math.hypot(dx, dz); s.k = me.p.z < -80 && (f[0] * dx + f[1] * dz) / l < -.45 && v < .5 ? (s.k || 0) + dt : 0; return s.k / 7; },
+      // 沿着栈桥往回退，退到天亮以前
+      dawn: () => clamp((me.p.z - 3) / 23, 0, 1),
+      // 替他捂住耳朵，等他喊完
+      scream: (s, dt) => { if (again && ears > 1.2) cur.calm = 1; if (!cur.calm) return 0; s.k = (s.k || 0) + dt; return s.k / 3; },
+      // 八样都踩响，散着的东西自己拼成一张画
+      abs: (s, dt) => { if (cur.n < 8) return cur.n / 8.01; if (!s.g) { s.g = .001; cur.gather(me.p.x, me.p.y + 1.62, me.p.z, me.yaw); } s.g += dt; return s.g > 5.4 ? 1 : .99; },
       // 剪到一半，扭头就走
       cut: (s, dt, v) => { const f = fwd(), q = cur.sheets.find(o => o.st === 1), aw = q && f[1] * Math.sign(q.z - me.p.z) < -.25; cur.off = !!aw; s.k = aw && v > .5 ? (s.k || 0) + dt : aw ? s.k || 0 : 0; return s.k / 1.7; },
       // 倒着走
       pop: (s, dt, v) => { const f = fwd(), b = me.v.x * f[0] + me.v.z * f[1]; s.k = b < -.9 ? (s.k || 0) + dt : b > .5 ? 0 : s.k || 0; return s.k / 4.6; },
     };
-    const trick = (dt, v) => { if (gate || gating || going || !me.on || (MP && MP.on) || sec < 4 || !TRICK[id]) return; const k = TRICK[id](ts, dt, v), n = Math.floor(Math.min(k, 1) * 6), o = Math.floor(tp * 6); if (n > o && n > 1) K.tone(196 * Math.pow(2, n / 6), .5, .03 + n * .006, 'sine'); tp = Math.min(k, 1); if (k < 1) return; ts = {}; tp = 0; if (cur) cur.off = false; FX.bump(); const L = NINE.filter(q => q !== id && !seen[q]), a = MP && MP.aim !== id && MP.aim, B = L.length ? L : NINE.filter(q => q !== id), C = B.filter(q => done[q]), E = C.length ? C : B, to = a || E[Math.random() * E.length | 0]; if (MP) MP.aim = null; run(gateTo(to)); };
+    const trick = (dt, v) => { if (gate || gating || going || !me.on || (MP && MP.on) || sec < 4 || !TRICK[id]) return; let k = TRICK[id](ts, dt, v); if (k >= 1 && !again && !['bauhaus', 'abs', 'scream'].includes(id) && !told(ONCE[id])) k = .99; if (ts.hit) k = 1; if (k >= 1 && id !== 'wave' && X.voice()) { ts.hit = 1; k = .99; } /* he finishes his sentence, then the way opens */ const n = Math.floor(Math.min(k, 1) * 6), o = Math.floor(tp * 6); if (n > o && n > 1 && id !== 'abs' && id !== 'scream') K.tone(196 * Math.pow(2, n / 6), .5, .03 + n * .006, 'sine'); tp = Math.min(k, 1); if (k < 1) return; ts = {}; tp = 0; if (cur) cur.off = false; FX.bump(); const L = NINE.filter(q => q !== id && !seen[q]), a = MP && MP.aim !== id && MP.aim, B = L.length ? L : NINE.filter(q => q !== id), C = B.filter(q => done[q]), E = C.length ? C : B, to = a || (Ws[B[0]] ? B[0] : E[0]); if (MP) MP.aim = null; run(gateTo(to)); };
     function* gateTo(n) {
       if (going || n === id) return; const my = ++gateN; gating = true;
       try {
-        if (n !== 'star') starStop(); make(n).catch(() => 0); const lim = G.T + 20; yield () => done[n] || G.T > lim || my !== gateN || going; const w = done[n]; if (!w || my !== gateN || going) return; map(false); yield () => !MP || MP.k <= 0 || my !== gateN || going; if (my !== gateN || going || id === 'hall') return;
-        const scr = { cube: 'cube', lily: 'flip' }[id] || '';
+        if (n !== 'star') starStop(); make(n).catch(() => 0); const lim = G.T + 90; yield () => done[n] || G.T > lim || my !== gateN || going; const w = done[n]; if (!w || my !== gateN || going) return; map(false); yield () => !MP || MP.k <= 0 || my !== gateN || going; if (my !== gateN || going || id === 'hall') return;
+        const scr = { cube: 'cube', dawn: 'flip' }[id] || ''; if (VX.held) hush();
         if (!scr && id !== 'wave') { let y0 = me.yaw, t0 = G.T, q = 0; const T9 = G.T + 2.5; yield () => { if (my !== gateN || going) return true; const d = Math.abs(wrap(me.yaw - y0)), e = Math.max(.001, G.T - t0); y0 = me.yaw; t0 = G.T; q = d / e < 1.2 ? q + e : 0; return q > .15 || G.T > T9; }; }
         if (my !== gateN || going || id === 'hall') return; if (gate) shut();
         const q = PL[n]; if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } const y = me.p.y;
         gate = { n, w, O: new V3(me.p.x, y, me.p.z), D: new V3(q.p[0], w.h ? w.h(q.p[0], q.p[1]) : 0, q.p[1]), yaw: me.yaw, phi: q.p[2], sc: 1, k: 0, w0: walked, scr };
-        if (n === 'cube' || id === 'wave') gate.sc = .25;
+        if (n === 'cube' || id === 'wave') gate.sc = .25; if (n === 'wave') gate.sc = .3; if (n === 'dawn' || n === 'scream') gate.sc = .5;
         if (gate.scr) { gate.sc = .3; X.noise(gate.scr === 'cube' ? 1300 : 480, 1.2, .12, 'lowpass', 200); } else if (!put()) { gate = null; run(go(n)); return; }
         const ln = GOES[id]; if (!told(ln)) want.unshift(ln);
       } finally { if (my === gateN) gating = false; }
@@ -24286,9 +24297,9 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     // 迈过去：人还在走，脚底下已经是那边了
     const cross = () => {
       const g = gate, a = g.phi - g.yaw, s = Math.sin(a), k = Math.cos(a), f = FREE[g.n]; cam.updateMatrixWorld(); see(cam); let x = dc.position.x, z = dc.position.z; for (let i = 0; i < 20 && !f(x, z, g.w); i++) { x += (g.D.x - x) * .2; z += (g.D.z - z) * .2; } if (!f(x, z, g.w)) { x = g.D.x; z = g.D.z; }
-      const vx = me.v.x * k + me.v.z * s, vz = -me.v.x * s + me.v.z * k, yaw = me.yaw + a, pt = me.pitch, dn = g.down; gateN++; shut(); want.length = 0; hush && hush(); land(g.n, g.w, [x, z, yaw, pt]); me.v.set(vx, 0, vz); const t = Math.atan2(Math.sin(g.phi - yaw), Math.cos(g.phi - yaw)); if (Math.abs(t) > .5) me.look = { yaw: yaw + t, pitch: PL[g.n].p[3], t: 1.2 }; if (dn) me.on = true; visits++; const first = !seen[g.n]; seen[g.n] = 1; run(talk(first)); ahead();
+      const vx = me.v.x * k + me.v.z * s, vz = -me.v.x * s + me.v.z * k, yaw = me.yaw + a, pt = me.pitch, dn = g.down; gateN++; shut(); const V0 = X.voice(), keep = V0 && V0.shown && V0.id === GOES[id]; want.length = 0; if (!keep) hush && hush(); land(g.n, g.w, [x, z, yaw, pt]); me.v.set(vx, 0, vz); const t = Math.atan2(Math.sin(g.phi - yaw), Math.cos(g.phi - yaw)); if (Math.abs(t) > .5) me.look = { yaw: yaw + t, pitch: PL[g.n].p[3], t: 1.2 }; if (dn) me.on = true; visits++; const first = !seen[g.n]; seen[g.n] = 1; run(talk(first)); ahead();
     };
-    const gl_ = R.getContext(), fences = [];
+    let held = false; const gl_ = R.getContext(), fences = [];
     const gpuPace = () => {
       if (!gl_ || !gl_.fenceSync) return;
       while (fences.length && gl_.getSyncParameter(fences[0], gl_.SYNC_STATUS) === gl_.SIGNALED) { gl_.deleteSync(fences.shift()); }
@@ -24310,54 +24321,61 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     const blockers = p => { if (!cur) return null; if (id === 'cube') { const d = Math.hypot(p.x, p.z); if (d === 0) { p.x = prev[0]; p.z = prev[1]; } else if (d <= 1.65 || d >= 6.5) { const r = clamp(d, 1.66, 6.49); p.x *= r / d; p.z *= r / d; } prev[0] = p.x; prev[1] = p.z; return null; } const f = FREE[id]; let hit = null; if (!f(p.x, p.z, cur)) { hit = 'W'; const a = f(p.x, prev[1], cur), b = f(prev[0], p.z, cur); if (a) p.z = prev[1]; else if (b) p.x = prev[0]; else { const c = cur.path ? cur.path(p.z) : null, e = c === null ? 0 : [.03, .07, .14, .25].find(e => f(prev[0] + Math.sign(c - prev[0]) * e, p.z, cur)), q = e ? prev[0] + Math.sign(c - prev[0]) * e : 0; if (e) { p.x = q; hit = null; } else { p.x = prev[0]; p.z = prev[1]; } } if (a || b) hit = null; } prev[0] = p.x; prev[1] = p.z; return hit; };
     const sit = (x, z, yaw, pitch) => { me.p.set(x, cur && cur.h ? cur.h(x, z) : 0, z); me.v.set(0, 0, 0); me.yaw = yaw; me.pitch = pitch; me.look = null; prev = [x, z]; cam.position.set(x, me.p.y + me.eye, z); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld(); };
     G.tick = dt => {
-      clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; stillHere = v < .08 ? stillHere + dt : 0; if (busy()) lastSaid = clock;
-      if (cur) { cam.updateMatrixWorld(); cur.tick(dt, cam); if (tickA) tickA(dt, v); if (gate) step(dt, v); else trick(dt, v); }
+      clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; stillHere = v < .08 ? stillHere + dt : 0; if (busy()) lastSaid = clock; if (id === 'bauhaus') jn = G.jumps - j0; if (cuts.length && cur && !gating) { const b = cuts.find(b => !told(b.id) && b.when()); if (b) { cuts.splice(cuts.indexOf(b), 1); if (busy()) hush(); } }
+      if (cur) { cam.updateMatrixWorld(); cur.tick(dt, cam); if (tickA) tickA(dt, v); if (gate) step(dt, v); else trick(dt, v); VX.tick(dt, { v, cur, tp, gate, ears: held && id === 'scream' && me.on }); }
       if (MP) { mcam.position.copy(cam.position); mcam.rotation.copy(cam.rotation); mcam.fov = cam.fov; mcam.aspect = cam.aspect; mcam.updateProjectionMatrix(); const q = done.star; if (id !== 'star' && MP.on) { } MP.tick(dt, clock); }
     };
     // —— 地图
     const map = v => { if (!MP || going) return; if (v === undefined) v = !MP.on; if (v === MP.on) return; if (v) hint(''); MP.open(v); X.noise(v ? 2600 : 1800, .28, .10, 'highpass'); me.on = !v; if (v) { me.v.set(0, 0, 0); G.grab = (x, y) => MP.move(x * 1.15, y * 1.15); const n = NINE.filter(k => seen[k]).length; MP.door = n >= 3; if (n >= 3 && !spoke.door) { spoke.door = 1; want.push(46); } else if (n >= 2 && !spoke.ring) { spoke.ring = 1; want.push(44); } } else G.grab = null; };
     const pick = () => { if (!MP || !MP.on) return false; const h = MP.hov; if (h === 'hall') { FX.tick(); run(go(h)); } else if (h && h !== id) { FX.tick(); MP.aim = null; run(go(h)); } else if (h === id) map(false); return true; };
     // —— 说话：到了先说两句，做了什么说什么，没人说话了就往下讲
-    const want = []; const told = n => !!spoke['l' + n]; const speak = function* (n, gap = .5) { spoke['l' + n] = 1; yield* say('wp' + n, gap); };
-    // q：按顺序讲；LONG：「待了很久」那句，得真待够了才讲；e：碰上了才讲
-    const LONG = { 6: 1, 10: 1, 23: 1, 26: 1, 29: 1, 38: 1, 43: 1 }, TALK = {
-      star: { q: [4, 5, 7, 6] }, bauhaus: { q: [8, 9, 10] }, ink: { q: [12], e: [[13, () => told(12) && walked > 2.5], [14, () => told(13) && G.still > 2.6 && walked > 6], [15, () => told(13) && walked > 22]] },
-      wave: { q: [16, 18], e: [[17, () => told(16) && walked > 3 && G.still > 1.6], [19, () => told(17) && G.still > 4.5]] },
-      dots: { q: [20, 23], e: [[21, () => told(20) && cur.st.some(s => s.n)], [22, () => told(21) && !cur.st.some(s => s.n)]] }, cube: { q: [24, 26], e: [[25, () => told(24) && walked > 3.4]] },
-      gold: { q: [28, 29], e: [[30, () => told(28) && me.p.z < -52]] }, lily: { q: [32, 35], e: [[33, () => told(32) && walked - far.at > 0 && me.p.z > far.z + 5 && far.z < -34], [34, () => told(33) && sec > 60 && walked > 70]] },
-      cut: { q: [36, 38], e: [[37, () => told(36) && cur.sheets.some(s => s.st >= 2)], [39, () => told(37) && me.p.z < cur.sheets[cur.sheets.length - 1].z + 8.5]] }, pop: { q: [40, 41, 43], e: [[42, () => told(41) && Math.hypot(me.v.x, me.v.z) > 3.6]] },
-    }; const far = { z: 0, at: 0 };
+    // 每幅画一小段戏：id 哪句，when 什么时候说，cut 打断正说着的，go 自己另有演法。since 是上一句说完多久了
+    const want = []; const told = n => !!spoke['l' + n]; let since = 0, cuts = []; const speak = function* (n, gap = .5) { spoke['l' + n] = 1; const s = typeof n === 'string' ? n : 'wp' + n; if (X.L[s]) yield* say(s, gap); };
+    const lit = () => cur.st.some(s => s.n), BEAT = {
+      star: [{ id: 'pq10', when: () => sec > 1 }, { id: 'pq11', when: () => told('pq10') && since > 3 && (walked > 16 || since > 14) }, { id: 'pq12', when: () => told('pq11') && since > 7 && (walked > 55 || since > 20) }],
+      ink: [{ id: 'pq20', when: () => sec > 1.4 }, { id: 'pq21', when: () => told('pq20') && walked > 2.5 && since > .6 }, { id: 'pq22', when: () => told('pq21') && walked > 20 && since > 3 }, { id: 'pq23', when: () => told('pq22') && since > 6 && (walked > 38 || since > 16) }],
+      wave: [{ id: 'pq30', when: () => sec > 1 }, { id: 'pq31', when: () => told('pq30') && walked > 6 && since > 1.5 }, { id: 'pq32', when: () => told('pq31') && walked > 14 && since > 3 && me.v.length() > .4 }],
+      dots: [{ id: 'pq40', when: () => sec > 1 }, { id: 'pq41', when: () => jn && !lit() && since > .4 }, { id: 'pq42', when: () => told('pq41') && since > 1.6 }, { id: 'pq43', when: () => told('pq42') && since > 5 && jn > 1 }],
+      bauhaus: [{ id: 'pq50', when: () => sec > 1 }, { id: 'pq53', cut: 1, when: () => jn >= 3 }, { id: 'pq51', when: () => told('pq50') && !told('pq53') && since > 3 && (walked > 14 || since > 12) }, { id: 'pq52', when: () => told('pq51') && !told('pq53') && since > 6 && (walked > 45 || since > 12) }],
+      cube: [{ id: 'pq60', when: () => sec > 1 }, { id: 'pq61', when: () => told('pq60') && since > .8, go: function* () { spoke.lpq61 = 1; yield* VX.triple(['pq61', 'pq62', 'pq63']); } }, { id: 'pq64', when: () => told('pq61') && since > 3.5 }],
+      dawn: [{ id: 'pq70', when: () => sec > 1.2 }, { id: 'pq71', when: () => told('pq70') && since > 2.5 && (me.p.z < -8 || since > 14) }, { id: 'pq72', when: () => told('pq71') && since > 5 && (me.p.z < -24 || since > 12) }, { id: 'pq73', when: () => told('pq72') && me.v.z > .5 && since > .4 }],
+      scream: [{ id: 'pq80', when: () => sec > 1.2 }, { id: 'pq81', when: () => told('pq80') && since > 2 && (walked > 9 || since > 9) }, { id: 'pq82', when: () => told('pq81') && since > 4 && (walked > 26 || since > 9) }, { id: 'pq83', when: () => told('pq82') && ears > .9, go: function* () { yield* speak('pq83', 1.4); if (cur && id === 'scream') cur.calm = 1; } }],
+      abs: [{ id: 'pq90', when: () => sec > 1.4 }, { id: 'pq92', cut: 1, when: () => cur.n >= 3 && told('pq90') && (told('pq91') || cur.n >= 5) }, { id: 'pq91', when: () => told('pq90') && !told('pq92') && since > 1.6 }, { id: 'pq93', when: () => told('pq92') && since > 5 && cur.n >= 5 && cur.n < 8 }],
+      gold: [{ id: 'pq100', when: () => sec > 1.2 }, { id: 'pq101', when: () => told('pq100') && me.p.z < -26 && since > 1 }, { id: 'pq102', when: () => told('pq101') && me.p.z < -72 && since > 1.4 }, { id: 'pq103', when: () => told('pq102') && (ts.k || 0) > .9 }],
+      cut: [{ id: 'pq110', when: () => sec > 1 }, { id: 'pq111', when: () => told('pq110') && since > 1.4 && cur.sheets.some(s => s.st === 1) }, { id: 'pq112', when: () => told('pq111') && since > 1.6 && cur.sheets.some(s => s.st >= 2) }, { id: 'pq113', when: () => told('pq112') && since > 5 && cur.sheets.some(s => s.st === 1) }],
+      pop: [{ id: 'pq120', when: () => sec > 1 }, { id: 'pq121', when: () => told('pq120') && walked > 9 && since > 2, go: function* () { K.tone(784, 1.3, .13, 'sine'); K.tone(622, 1.6, .13, 'sine', 0, .42); yield 1.25; yield* speak('pq121'); } }, { id: 'pq122', when: () => told('pq121') && walked > 24 && since > 3 }, { id: 'pq123', when: () => told('pq122') && since > 5 }],
+    };
+    const VX = window.PAINTVOX(K, X); G.vox = VX; G.paintVox = VX;
     let talkN = 0; function* talk(first) {
-      const my = ++talkN;
-      const T = TALK[id], q = first ? T.q.slice() : [], e = (T.e || []).filter(x => !told(x[0])); if (!first) { yield* speak(47); if (my !== talkN) return; if (re && visits < 2) { yield .3; map(true); } } let last = clock, idle = 0;
+      const my = ++talkN, L = first ? BEAT[id].filter(b => !told(b.id)) : []; again = first ? 0 : 1; cuts = L.filter(b => b.cut); hintAt = 0; if (!first) { yield* speak(47); if (my !== talkN) return; if (re && visits < 2) { yield .3; map(true); } } let last = clock;
       for (;;) {
-        yield 0; if (going || my !== talkN) return; if (busy()) { last = clock; continue; }
-        if (want.length) { yield* speak(want.shift()); last = clock; continue; } if (MP && MP.on) { continue; }
-        if (!first && !told(48) && G.still > 9) { yield* speak(48); continue; }
-        const x = e.find(x => x[1]()); if (x) { e.splice(e.indexOf(x), 1); yield* speak(x[0]); last = clock; continue; }
-        if (q.length && clock - last > (q.length === T.q.length ? .8 : 5) && (q[0] !== 7 || (walked > 45 && sec > 50)) && (!LONG[q[0]] || sec > 42)) { const n = q.shift(); yield* speak(n); last = clock; if (n === 7) { yield .3; if (!going && my === talkN) map(true); } continue; }
-        if (q.length && q[0] !== 7 && !LONG[q[0]]) continue; idle = clock - last;
-        if (!gate && first && tp < .5 && idle > 9) { const h = HINT[id]; if (!told(h) && sec > 75) { yield* speak(h); last = clock; continue; } }
-        if (first && visits > 3 && !told(44) && idle > 7) { yield* speak(44); last = clock; continue; }
-        if (visits > 1 && !told(46) && idle > 11) { yield* speak(46); last = clock; continue; }
+        yield 0; if (going || my !== talkN) return; if (busy()) { last = clock; since = 0; continue; } since = clock - last;
+        if (want.length) { yield* speak(want.shift()); last = clock; continue; } if (MP && MP.on || gate || gating) continue;
+        const b = L.find(b => !told(b.id) && b.when()); if (b) { hintAt = 0; if (b.go) yield* b.go(); else yield* speak(b.id); last = clock; since = 0; continue; }
+        if (!first && !told(48) && G.still > 9) { yield* speak(48); last = clock; continue; }
+        // 他已经把办法说漏嘴了，人还没动：过一阵给一行小字
+        const lim = id === 'scream' ? 9 : 48; if (first && told(ONCE[id]) && since > lim && tp < .5 && !hintAt && !(id === 'scream' && cur.calm)) { hintAt = 1; hint(HINT[id]); const h0 = hintN = (hintN || 0) + 1; run(function* () { yield 7; if (h0 === hintN) hint(''); }()); }
+        if (visits > 3 && !told(44) && since > 9) { yield* speak(44); last = clock; continue; }
       }
-    }
+    } let hintN = 0;
     // —— 每处自己的小事：颜色、声音
     const EACH = {
       star: () => { let a = 0, w = 0; return dt => { a += dt; w -= dt; if (a > .08) { a = 0; const x = me.p.x, z = me.p.z, fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), y = clamp(z, -78, 20); cur.paint(x, z, 15, .11); cur.paint(x + fx * 14, z + fz * 14, 22, .034); if (z > y) y; cur.U.uAll.value = Math.min(1, cur.U.uAll.value + .0032 * (Math.hypot(me.v.x, me.v.z) > .3 ? 1 : .35)); } if (w < 0) { w = 2.2 + Math.random() * 2; X.noise(300 + Math.random() * 260, 3.2, .045, 'bandpass', 700); } }; },
       bauhaus: () => { let w = 1; return dt => { if ((w -= dt) < 0) { w = 1.6 + Math.random() * 1.8; X.noise(240, .5, .06, 'lowpass', 120); run(function* () { yield .5; X.noise(1400, .05, .07, 'bandpass'); }()); } }; },
       ink: () => { let w = 2; return dt => { if ((w -= dt) < 0) { w = 3 + Math.random() * 3; X.noise(900, 1.1, .02, 'bandpass', 380); } }; },
       wave: () => { let n = cur.T, w = 0; return dt => { if (cur.T !== n) { n = cur.T; X.noise(210, .7, .20, 'lowpass', 70); X.noise(2400, .35, .035, 'highpass'); } if ((w -= dt) < 0) { w = 2.6; X.noise(420, 2.8, .05, 'lowpass', 220); } }; },
-      dots: () => { let w = 1, s = []; return dt => { cur.st.forEach((q, i) => { if (q.n && !s[i]) for (let k = 0; k < 6; k++) K.tone(900 + Math.random() * 1500, .07, .03, 'sine', 0, k * .05); s[i] = q.n; }); if ((w -= dt) < 0) { w = 2.6 + Math.random() * 3; for (let k = 0; k < 3; k++) K.tone(2300 + Math.random() * 900, .06, .012, 'sine', 0, k * .09); } }; },
+      dots: () => { let w = 1, s = []; return dt => { cur.st.forEach((q, i) => { if (q.n && !s[i]) jn++; if (q.n && !s[i]) for (let k = 0; k < 6; k++) K.tone(900 + Math.random() * 1500, .07, .03, 'sine', 0, k * .05); s[i] = q.n; }); if ((w -= dt) < 0) { w = 2.6 + Math.random() * 3; for (let k = 0; k < 3; k++) K.tone(2300 + Math.random() * 900, .06, .012, 'sine', 0, k * .09); } }; },
       cube: () => { let n = cur.n; return () => { if (cur.n !== n) { n = cur.n; for (let k = 0; k < 5; k++) run(function* () { yield k * .13; X.noise(1500 - k * 160, .07, .09, 'bandpass'); }()); } }; },
       gold: () => { let w = 1; return dt => { if ((w -= dt) < 0) { w = .5 + Math.random() * 1.6; K.tone(1900 + Math.random() * 1900, .5, .012, 'sine'); } }; },
-      lily: () => { far.z = me.p.z; let w = 1; return (dt, v) => { if (me.p.z < far.z) { far.z = me.p.z; far.at = walked; } if ((w -= dt * (1 + v * .6)) < 0) { w = 2.4; X.noise(620, .9, .04, 'bandpass', 300); } }; },
-      cut: () => { let w = 0; return (dt, v) => { w -= dt; if (!gate && me.on) { const f = fwd(), q = cur.sheets.find(o => o.st === 1); cur.off = !!(q && f[1] * Math.sign(q.z - me.p.z) < -.25); } else cur.off = false; if (v > .4) for (const s of cur.sheets) { const d = Math.abs(me.p.z - s.z); if (s.st > 0 && d < 7.5 && d > .1) { me.p.x += (s.x - me.p.x) * Math.min(1, dt * v * .55); prev[0] = me.p.x; } } if (w < 0 && !cur.off && cur.sheets.some(s => s.st === 1)) { w = .24; X.noise(4200, .05, .10, 'highpass'); X.noise(2600, .10, .05, 'bandpass', 1500); } }; },
+      dawn: () => { let w = 1, g = 5; return (dt, v) => { if ((w -= dt * (1 + v * .5)) < 0) { w = 1.7 + Math.random(); X.noise(560 + Math.random() * 200, .8, .035, 'bandpass', 280); } if ((g -= dt) < 0) { g = 6 + Math.random() * 8; if (cur.D > .8) for (let k = 0; k < 3; k++) K.tone(1500 - k * 110, .16, .010, 'triangle', 1050, k * .24); else K.tone(98, 2.6, .035, 'sine', 92); } }; },
+      scream: () => { let w = 0; cur.calm = 0; return (dt, v) => { if (held) ears += dt; else ears = 0; if ((w -= dt) < 0) { w = .5; const L = cur.L || 0; X.noise(cur.calm ? 300 : 380 + 900 * L, 1.1, .020 + (cur.calm ? 0 : .085 * L), 'bandpass', cur.calm ? 220 : 520 + 1500 * L); } }; },
+      abs: () => { const q = X.ac(); cur.reset(); if (q && X.on()) cur.sound(q[0], q[1], BASE); return () => 0; },
+      cut: () => { let w = 0; return (dt, v) => { w -= dt; cur.wait = !again && !(told('pq113') && !busy() && since > 14); if (!gate && me.on) { const f = fwd(), q = cur.sheets.find(o => o.st === 1); cur.off = !!(q && f[1] * Math.sign(q.z - me.p.z) < -.25); } else cur.off = !!gate; if (v > .4 && !gate) for (const s of cur.sheets) { const d = Math.abs(me.p.z - s.z); if (s.st > 0 && d < 7.5 && d > .1) { me.p.x += (s.x - me.p.x) * Math.min(1, dt * v * .55); prev[0] = me.p.x; } } if (w < 0 && !cur.off && cur.sheets.some(s => s.st === 1)) { w = .24; if (Math.random() < .42) VX.snip(); X.noise(4200, .05, .10, 'highpass'); X.noise(2600, .10, .05, 'bandpass', 1500); } }; },
       pop: () => { let a = 0; X.hum(.012); return (dt, v) => { a += v * dt; if (a > 1.5) { a = 0; K.tone(1180, .05, .035, 'square'); } }; },
     };
     // —— 去
-    const land = (n, w, at) => { cur = w; id = n; gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = stillHere = 0; me.jv = 4.2; ts = {}; tp = 0; };
-    const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, lily: 480, cut: 3600, pop: 1500, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
+    const land = (n, w, at) => { if (cur && cur !== w && cur.hush) cur.hush(); cur = w; id = n; jn = 0; j0 = G.jumps; ears = 0; cuts = []; hint(''); if (X.pre) { const q = BEAT[n].map(b => b.id).concat(GOES[n]); if (n === 'cube') q.push('pq62', 'pq63'); X.pre(q.sort((a, b) => +a.slice(2) - +b.slice(2))); } VX.enter(n); gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = stillHere = 0; me.jv = 4.2; ts = {}; tp = 0; };
+    const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, dawn: 420, scream: 340, abs: 1100, cut: 3600, pop: 1500, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
     function* go(n) {
       if (going) return; going = true; gateN++; gating = false; want.length = 0; hush && hush(); if (n !== 'star') starStop(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { const rel = holdNet(); trim(n); make(n).catch(() => 0); let tries = 0, nextTry = 0, shown = 0; const tWait = G.T, lim = G.T + 60; yield () => { if (done[n]) return true; if (!shown && G.T - tWait > .35) { shown = 1; hint('正在展开下一处画境……'); } if (!Ws[n] && tries < 2 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make(n).catch(() => 0); } return G.T > lim; }; hint(''); rel(); w = done[n]; if (!w) { going = false; return; } }
       going = false; map(false); going = true; me.on = false; const mt0 = G.T; yield () => !MP || MP.k <= 0 || G.T - mt0 > 2; P.have = 0; P.shot = 1; const pt0 = G.T; yield () => P.have || G.T - pt0 > 3; if (gate) shut(); P.k = 0; P.mode = n;
@@ -24365,8 +24383,8 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       want.length = 0; hush && hush(); land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
     }
     // 走着路的时候，只悄悄搭好下一处，旧处清掉省内存（轻量程序化世界优先，避免提前拉 2.8MB man.bin 堵连接）
-    const PREF = ['bauhaus', 'wave', 'cube', 'cut', 'ink', 'dots', 'lily', 'gold', 'pop'];
-    const SLICED = new Set(['bauhaus', 'wave', 'cube', 'cut', 'ink', 'dots']);
+    const PREF = NINE;
+    const SLICED = new Set(['bauhaus', 'wave', 'cube', 'cut', 'ink', 'dots', 'dawn', 'scream', 'abs']);
     const dropW = k => { if (!done[k] || k === 'star' || k === id || (gate && gate.n === k) || (MP && MP.aim === k)) return; trash(done[k]); delete done[k]; delete Ws[k]; delete eager[k]; };
     const trim = keep => { for (const k of Object.keys(done)) if (k !== keep) dropW(k); };
     let busyB = false, wantAhead = false;
@@ -24399,8 +24417,9 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       } finally { busyB = false; }
     };
     G.onM = () => map(); G.pick = pick; me.on = false;
+    const dn = e => { if (e.button === 0) held = true; }, up = e => { if (e.button === 0) held = false; }, offH = () => { held = false; }; addEventListener('mousedown', dn, true); addEventListener('mouseup', up, true); addEventListener('blur', offH); const unH = () => { removeEventListener('mousedown', dn, true); removeEventListener('mouseup', up, true); removeEventListener('blur', offH); }; G.paintHold = v => { held = v; };
     // 掉下来
-    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1; G.warm('wp', 12); hint('按 M 打开地图，点击画境可直接前往'); setTimeout(() => { if (id === 'star' && !going) hint(''); }, 8000);
+    P.mode = 'star'; P.k = 0; land('star', done.star); if (!re) run(say('wp3', .2)); yield* swap('star'); me.on = true; seen.star = 1; visits = 1; G.warm('pq', 8); hint('按 M 打开地图，点击画境可直接前往'); setTimeout(() => { if (id === 'star' && !going) hint(''); }, 8000);
     // 进场后再异步补远处山谷村庄（cl.bin），避免堵死入口与其它流派脚本
     setTimeout(() => {
       if (id !== 'star' || going || gating || !done.star || done.star._hasV) return;
@@ -24414,25 +24433,28 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
         if (G.paintMap && G.paintMap.refresh) G.paintMap.refresh();
       }).catch(() => 0);
     }, 3500);
-    mscene = new T3.Scene(); mcam = new T3.PerspectiveCamera(62, cam.aspect, .05, 10); mcam.rotation.order = 'YXZ'; mscene.add(mcam); MP = window.OPENMAP(T3, done.star, mcam); G.paintMap = MP; t0 = performance.now(); MP.prep(nap); run(talk(!re)); ahead(); G.paintAt = () => ({ id, seen, visits, going, map: MP && MP.on, spoke, k: P.k, mode: P.mode, built: Object.keys(done) }); G.paintGo = n => run(go(n)); G.paintGate = n => run(gateTo(n)); G.paintCast = () => cur.cast; G.paintTrick = () => [+tp.toFixed(2), gate ? gate.n : '']; G.paintNow = () => gate && { n: gate.n, scr: gate.scr, k: gate.k, o: GP.o, near: GP.n, d0: GP.d0 }; G.paintStop = () => { cur = null; };
+    mscene = new T3.Scene(); mcam = new T3.PerspectiveCamera(62, cam.aspect, .05, 10); mcam.rotation.order = 'YXZ'; mscene.add(mcam); MP = window.OPENMAP(T3, done.star, mcam); G.paintMap = MP; t0 = performance.now(); MP.prep(nap); run(talk(!re)); ahead(); G.paintAt = () => ({ id, seen, visits, going, map: MP && MP.on, spoke, k: P.k, mode: P.mode, built: Object.keys(done) }); G.paintGo = n => run(go(n)); G.paintGate = n => run(gateTo(n)); G.paintCast = () => cur.cast; G.paintTrick = () => [+tp.toFixed(2), gate ? gate.n : '']; G.paintNow = () => gate && { n: gate.n, scr: gate.scr, k: gate.k, o: GP.o, near: GP.n, d0: GP.d0, yaw: gate.yaw }; G.paintStop = () => { cur = null; }; G.paintCur = () => cur; G.paintTold = told; G.paintPeek = () => ({ id, sec, walked, since, tp, jn, ears, cuts: cuts.length, held: VX.held, mode: VX.mode, n: cur && cur.n });
 
     // ===================== 回走廊：洞没补，钉了个画框 =====================
     function* back() {
-      const star = done.star, all = NINE.every(k => seen[k]); cur = null; tickA = null; id = 'hall'; G.onM = () => 0; G.pick = null; G.grab = null; cam.fov = 60; cam.near = .05; cam.updateProjectionMatrix(); X.sky(0xd6d3cb, 34, 150); X.sun(X.LAMP, 1.15); X.hemi.intensity = 1.95; X.hemi.groundColor.set(0xe2dccf); X.hum(.010);
+      const star = done.star, all = NINE.every(k => seen[k]); if (cur && cur.hush) cur.hush(); VX.leave(); unH(); hint(''); cur = null; tickA = null; id = 'hall'; G.onM = () => 0; G.pick = null; G.grab = null; cam.fov = 60; cam.near = .05; cam.updateProjectionMatrix(); X.sky(0xd6d3cb, 34, 150); X.sun(X.LAMP, 1.15); X.hemi.intensity = 1.95; X.hemi.groundColor.set(0xe2dccf); X.hum(.010);
       const g = new T3.Group(); W.add(g); const HX = 3.4; X.floor(() => 0);
       for (let z = 5; z > -17; z -= 2) for (let x = -3; x < 4; x += 2) box(2, .1, 2, M.floor, x, -.05, z, g); for (let z = 4.4; z > -16; z -= 2.2) box(2.2, .03, 2.2, M.path, 0, .008, z, g);
       for (let i = 0; i < 5; i++) { box(.2, 4.6, 4.99, M.wall, -HX - .1, 2.3, 4.5 - i * 5, g); box(.2, 4.6, 4.99, M.wall, HX + .1, 2.3, 4.5 - i * 5, g); box(HX * 2, .1, 4.99, M.panel, 0, 4.6, 4.5 - i * 5, g); box(1.5, .04, .5, M.lamp, 0, 4.53, 4.5 - i * 5, g); } box(.05, .14, 26, M.trim, -HX + .02, .07, -5, g); box(.05, .14, 26, M.trim, HX - .02, .07, -5, g); const D = door(1.15, 2.25, 'THE END'); D.position.set(0, 0, -15.3); g.add(D); box(HX * 2, 4.6, .2, M.wall, 0, 2.3, -15.6, g); box(HX * 2, 4.6, .2, M.wall, 0, 2.3, 6, g);
       // 洞里还是那个晚上，风还在转
       const wx = -HX + .012, pw = 2.1, ph = 1.4, py = 1.72, pz = -1, rt = new T3.WebGLRenderTarget(1260, 840, { type: T3.HalfFloatType, samples: 4 }), pc = new T3.PerspectiveCamera(50, pw / ph, .2, 900); pc.rotation.order = 'YXZ'; star.all(); star.U.uAll.value = 1; let acc = 0, run0 = true;
-      live = () => { if (!run0) return; const tm = R.toneMapping, sx = (me.p.z - pz) * .55, d = clamp(me.p.x + HX, .8, 6), x = -3 + sx, z = 8; pc.position.set(x, star.h(x, z) + 2.5, z); pc.rotation.set(.12, clamp((me.p.z - pz) * .10, -.35, .35), 0); pc.fov = clamp(2 * Math.atan(ph / 2 / d) * 57.3, 34, 74); pc.updateProjectionMatrix(); pc.updateMatrixWorld(); star.tick(acc, pc); acc = 0; R.toneMapping = T3.NoToneMapping; R.setRenderTarget(rt); R.render(star.S, pc); R.setRenderTarget(null); R.toneMapping = tm; }; tickA = null; const tk = G.tick; G.tick = dt => { tk(dt); acc += dt; };
+      live = () => { if (!run0) return; const tm = R.toneMapping, sx = (me.p.z - pz) * .55, d = clamp(me.p.x + HX, .8, 6), x = -3 + sx, z = 8; pc.position.set(x, star.h(x, z) + 2.5, z); pc.rotation.set(.12, clamp((me.p.z - pz) * .10, -.35, .35), 0); pc.fov = clamp(2 * Math.atan(ph / 2 / d) * 57.3, 34, 74); pc.updateProjectionMatrix(); pc.updateMatrixWorld(); star.tick(acc, pc); acc = 0; R.toneMapping = T3.NoToneMapping; R.setRenderTarget(rt); R.render(star.S, pc); R.setRenderTarget(null); R.toneMapping = tm; }; tickA = null; const tk = G.tick; G.tick = dt => { tk(dt); acc += dt; VX.tick(dt, { v: 0, cur: null, tp: 0, gate: null, ears: false }); };
       const hole = new T3.Mesh(new T3.PlaneGeometry(pw, ph), new T3.ShaderMaterial({ transparent: true, toneMapped: false, uniforms: { t: { value: rt.texture }, f: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `uniform sampler2D t;uniform float f;varying vec2 u;float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
         void main(){vec2 p=(u-.5)*vec2(1.5,1.);float a=atan(p.y,p.x),e=.455+(vn(vec2(a*2.6+9.,1.))-.5)*.10+(vn(vec2(a*9.,4.))-.5)*.05+(vn(p*46.)-.5)*.022,d=e-length(p*vec2(.70,1.));d=mix(d,1.,f);if(d<-.022)discard;vec3 c=texture2D(t,u).rgb;float r=smoothstep(.0,.012,d);c*=mix(.45,1.,smoothstep(0.,.06,d));c=mix(vec3(.80,.77,.69)*(.7+.4*vn(p*90.)),c,r);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}` })); hole.position.set(wx, py, pz); hole.rotation.y = Math.PI / 2; g.add(hole);
       const fr = new T3.Group(), wood = new T3.MeshStandardMaterial({ color: 0x7a5434, roughness: .5 }), gilt = new T3.MeshStandardMaterial({ color: 0xb98a3e, roughness: .42, metalness: .35 }); fr.rotation.y = Math.PI / 2; for (const s of [-1, 1]) { box(pw + .26, .13, .09, wood, 0, s * (ph / 2 + .055), .03, fr); box(.13, ph + .26, .09, wood, s * (pw / 2 + .055), 0, .03, fr); box(pw + .02, .022, .10, gilt, 0, s * (ph / 2 + .0), .035, fr); box(.022, ph + .02, .10, gilt, s * (pw / 2 + .0), 0, .035, fr); } fr.visible = false; g.add(fr);
       const sg = sign(T3, label, box, M); sg.rotation.y = Math.PI / 2; sg.position.set(wx + .02, 1.60, pz + 1.95); g.add(sg); sit(-.3, -1, Math.PI / 2, .02); X.clamp(p => { p.x = clamp(p.x, -HX + 1.15, HX - .5); p.z = clamp(p.z, -6, 2.8); });
-      if (re) { fr.visible = true; fr.position.set(wx, py, pz); hole.material.uniforms.f.value = 1; } run(function* () { if (all) { G.paintAll = 1; yield* say('wp54', .5); yield* say('wp49', .6); } else yield* say('wp53', .5); }()); yield* swap('hall'); me.on = true; going = false; yield () => !busy(); yield .4; yield () => !busy(); if (!re) { 
-      run(say('wp51', .8)); yield 2.6; fr.visible = true; yield tween(1.7, k => { fr.position.set(lerp(wx + 2.0, wx, k), lerp(py - .7, py, k) + Math.sin(k * Math.PI) * .12, pz); fr.rotation.x = (1 - k) * .3; }); FX.bump(); hole.material.uniforms.f.value = 1; tween(1.4, k => { fr.rotation.x = Math.sin(k * 14) * .018 * (1 - k); }, x => x); for (let i = 0; i < 2; i++) { yield .42; X.noise(900, .06, .22, 'bandpass'); }
+      if (re) { fr.visible = true; fr.position.set(wx, py, pz); hole.material.uniforms.f.value = 1; } // 重念最后一页：照真走过的次序，一处一句；念到哪一处，口气就又成了那一处的
+      let read = false; const rd = G.paintRead || (G.paintRead = {}), ORD = ['star', ...NINE], fresh = Object.keys(seen).filter(k => ORD.includes(k) && !rd[k]), last = all && !G.paintAll;
+      run(function* () { if (fresh.length) { yield* say('pq130', .5); for (const k of fresh) { VX.enter(k); yield* say('pq' + (131 + ORD.indexOf(k)), .45); rd[k] = 1; } VX.leave(); yield* say('pq143', .6); if (last) { G.paintAll = 1; yield 2.6; yield* say('pq144', .8); } } else yield* say('wp53', .5); read = true; }());
+      yield* swap('hall'); me.on = true; going = false; yield () => read; if (!re) {
+      run(say('pq145', .8)); yield 2.6; fr.visible = true; yield tween(1.7, k => { fr.position.set(lerp(wx + 2.0, wx, k), lerp(py - .7, py, k) + Math.sin(k * Math.PI) * .12, pz); fr.rotation.x = (1 - k) * .3; }); FX.bump(); hole.material.uniforms.f.value = 1; tween(1.4, k => { fr.rotation.x = Math.sin(k * 14) * .018 * (1 - k); }, x => x); for (let i = 0; i < 2; i++) { yield .42; X.noise(900, .06, .22, 'bandpass'); }
       yield () => !busy(); yield 1.6; } else yield 1.6; G.seen.paint = 1; me.on = false; yield fade(1, 1.8); run0 = false; live = null;
-      if (G.painting && G.painting !== rt) G.painting.dispose(); G.painting = rt; while (fences.length) gl_.deleteSync(fences.shift()); cam.near = near0; cam.far = far0; cam.fov = fov0; cam.updateProjectionMatrix(); G.post = null; G.tick = null; G.onM = G.pick = G.grab = null; X.hum(0); P.dispose(); GP.stop(); cancel++; for (const n in done) { trash(done[n]); delete done[n]; } for (const n in Ws) delete Ws[n]; MP.mesh.geometry.dispose(); MP.mesh.material.uniforms.t.value.dispose(); MP.mesh.material.dispose(); MP = null; delete G.paintAt;
+      if (G.painting && G.painting !== rt) G.painting.dispose(); G.painting = rt; while (fences.length) gl_.deleteSync(fences.shift()); cam.near = near0; cam.far = far0; cam.fov = fov0; cam.updateProjectionMatrix(); VX.leave(); G.vox = null; G.post = null; G.tick = null; G.onM = G.pick = G.grab = null; X.hum(0); P.dispose(); GP.stop(); cancel++; for (const n in done) { trash(done[n]); delete done[n]; } for (const n in Ws) delete Ws[n]; MP.mesh.geometry.dispose(); MP.mesh.material.uniforms.t.value.dispose(); MP.mesh.material.dispose(); MP = null; delete G.paintAt;
       yield* home(0);
     }
   }

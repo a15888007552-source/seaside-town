@@ -14,7 +14,7 @@ window.PLAY_gf = K => {
   // =========================================================================
   // 0. 42 句录音完备性校验（缺一句就不许上）
   // =========================================================================
-  const ALL_WB = Array.from({ length: 17 }, (_, i) => 'wb' + (i + 1));
+  const ALL_WB = Array.from({ length: 18 }, (_, i) => 'wb' + (i + 1));
   const ALL_GF = Array.from({ length: 25 }, (_, i) => 'gf' + (i + 1));
   const ALL_IDS = ALL_WB.concat(ALL_GF);
   const audioComplete = () => {
@@ -1922,6 +1922,8 @@ if(id3>=0){
     startTvLoop('wall', 1.0);
     ws.phase = 'knock1';
     yield* speakAndWait('wb2', 0.25);
+    yield 1.1; // 停一拍，让墙里那台电视自己说上半句
+    yield* speakAndWait('wb18', 0.2);
 
     // ---- 步骤 2：第一次敲墙（wb3）----
     if (ws.knocks < 1) {
@@ -2560,6 +2562,7 @@ if(id3>=0){
       for (const t of clickTargets) {
         // 室外不穿过墙点室内物件
         if ((t.name === 'freezer' || t.name === 'tv' || t.name.startsWith('shelf')) && !ss.inRoom) continue;
+        if (t.name === 'tv' && t.box.containsPoint(cam.position)) continue; // 站在电视底下低头看冰柜，不算点电视
         if (shopRay.ray.intersectBox(t.box, rayHitPoint)) {
           const d = rayHitPoint.distanceTo(cam.position);
           if (d < Math.min(t.r, bd)) { bd = d; best = t; }
@@ -2758,7 +2761,7 @@ if(id3>=0){
         // 在小电视前站着看（(-1.45, -1.42)）
         const dTv = Math.hypot(me.p.x - (-1.25), me.p.z - (-1.42));
         const lookTv = Math.cos(angDiff(me.yaw, Math.atan2(-(-1.45 - me.p.x), -(-1.42 - me.p.z))));
-        if (dTv < 2.2 && lookTv > 0.55) {
+        if (dTv < 2.2 && me.pitch > -0.3 && lookTv > 0.55) {
           ss.tvStareT += dt;
           if (ss.tvStareT > 2.2 && !st.played.has('gf9')) watchTv();
         } else {
@@ -2792,9 +2795,9 @@ if(id3>=0){
           const fromDir = Math.sign(me.p.x);
           run(function* () {
             yield fade(0.75, 0.25, '#e2b98a');
-            me.p.set(-fromDir * 9.5, floorYAt(-fromDir * 9.5, 2.35), 2.35);
+            me.p.set(-fromDir * 9.5, floorYAt(-fromDir * 9.5, 4.2), 4.2);
             prevX = me.p.x; prevZ = me.p.z;
-            me.yaw = fromDir > 0 ? -Math.PI * 0.42 : Math.PI * 0.42;
+            me.yaw = fromDir > 0 ? -Math.PI * 0.49 : Math.PI * 0.49;
             yield fade(0, 0.35, '#e2b98a');
             enqueueLine('gf16', { once: true, gap: 0.25 });
           }());
@@ -2833,6 +2836,8 @@ if(id3>=0){
 
     const hv = st.hallVend;
     if (!hv || G.stage !== 'hall' || X.W !== hv.W) return;
+    // 站着听他说话不算“一动不动”
+    { const v = G.voice && G.voice(); if (hv.greeting || st.queue.length || (v && /^gf/.test(v.id))) G.still = 0; }
 
     // 按钮按下回弹
     if (hv.btnPulse > 0) {
@@ -2864,7 +2869,7 @@ if(id3>=0){
     //    - 否则若是第二圈自然遇到（未从新面壁过来）：走近播 gf1（只一次）
     if (dist < 4.8) {
       if (G.once.gfDone) {
-        if (!hv.sawCan && dist < 3.4 && !G.once.gf22) {
+        if (!hv.sawCan && !hv.greeting && !busy() && !st.queue.length && G.T - st.lastEndT > 1.2 && dist < 3.4 && !G.once.gf22) { // 先把送客那句说完，再说那一罐
           hv.sawCan = true;
           G.once.gf22 = 1;
           enqueueLine('gf22', { once: true, gap: 0.3 });
@@ -2893,6 +2898,8 @@ if(id3>=0){
   // 回程结束后的走廊收尾语音入口
   const onReturnedToHall = ({ side, z, quickLeave, firstDone }) => {
     const hv = mountHallVending({ side, z, fromWall: true });
+    if (hv) hv.greeting = true;
+    G.still = 0;
     if (hv && hv.overlay) hv.overlay.setLit(true);
     // 玩家站在贩卖机前 1.8m，面向机器
     me.p.set(side * (6.0 - 2.15), 0, z);
@@ -2908,6 +2915,7 @@ if(id3>=0){
       } else {
         enqueueLine('gf24', { gap: 0.3 });
       }
+      if (hv) hv.greeting = false;
     }());
   };
 

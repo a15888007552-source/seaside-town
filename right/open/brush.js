@@ -1,0 +1,26 @@
+// 笔：把画面用一笔一笔重新盖一遍。先铺大笔，再盖中笔，看不清的地方才补小笔；笔顺着形走。
+window.BRUSH = (T3, R, o) => {
+  const mkRT = (w, h, s) => { const r = new T3.WebGLRenderTarget(w, h, { type: T3.HalfFloatType, samples: s, depthBuffer: s > 0, generateMipmaps: true, minFilter: T3.LinearMipmapLinearFilter, magFilter: T3.LinearFilter }); return r; };
+  const A = mkRT(1600, 900, 4), B = mkRT(400, 225, 0), Q = new T3.Scene(), C = new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1), sz = new T3.Vector2(), M = new T3.Mesh(new T3.PlaneGeometry(2, 2)); M.frustumCulled = false; Q.add(M);
+  const VS = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', N = `float h1(float a){return fract(sin(a*12.9898+4.1)*43758.5453);}float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*40.);}vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yzz)*p.zyx);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`;
+  // 形往哪走：四分之一大小，记梯度
+  const g = new T3.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { a: { value: A.texture }, e: { value: new T3.Vector2() } }, vertexShader: VS, fragmentShader: `uniform sampler2D a;uniform vec2 e;varying vec2 u;vec3 S(float x,float y){return sqrt(max(textureLod(a,u+vec2(x,y)*e,1.6).rgb,0.));}void main(){vec3 l=S(-1.,-1.)+2.*S(-1.,0.)+S(-1.,1.),r=S(1.,-1.)+2.*S(1.,0.)+S(1.,1.),d=S(-1.,-1.)+2.*S(0.,-1.)+S(1.,-1.),t=S(-1.,1.)+2.*S(0.,1.)+S(1.,1.),x=r-l,y=t-d;gl_FragColor=vec4(dot(x,x),dot(y,y),dot(x,y),1.);}` });
+  const L = o.s.length, U = { a: { value: A.texture }, b: { value: B.texture }, res: { value: sz }, t: { value: 0 }, off: { value: new T3.Vector2() }, ...(o.uniforms || {}) }, f1 = x => (+x).toFixed(4);
+  const m = new T3.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: U, vertexShader: VS, fragmentShader: `uniform sampler2D a,b;uniform vec2 res,off;uniform float t;varying vec2 u;${N}${o.head || ''}
+    vec3 src(vec2 v,float l){v=1.-abs(1.-mod(v,2.));return textureLod(a,v,l).rgb;}
+    void main(){float q=res.y/1080.;vec2 px=1./res,p0=u*res;vec2 v0=u;float hv=0.;${o.warp || ''}vec2 pp=v0*res;
+      vec3 T3=textureLod(b,v0,2.2).rgb+textureLod(b,v0,3.4).rgb*.6;float pw=${f1(o.pw || .02)};vec2 bd=normalize(vec2(${(o.bias || [1, 0]).map(f1)}));vec2 bn=vec2(-bd.y,bd.x);T3+=pw*vec3(bn.x*bn.x,bn.y*bn.y,bn.x*bn.y);float th=.5*atan(2.*T3.z,T3.x-T3.y)+1.5708;vec2 D=vec2(cos(th),sin(th)),P=vec2(-D.y,D.x);
+      vec3 full=src(v0,0.),c=src(v0,${f1(Math.log2(o.s[0] * .5))}+log2(q));float hh=.5,cov=0.;vec2 G=pp+off;
+      ${o.s.map((s, k) => `{float S=${f1(s)}*q;vec2 g=G/S-.5;vec2 I=floor(g);vec3 c1=vec3(0),c2=vec3(0);float b1=-1.,b2=-1.,a1=0.,a2=0.,y1=.5,y2=.5;
+        for(int j=-${o.r || 0};j<=1+${o.r || 0};j++)for(int i=-${o.r || 0};i<=1+${o.r || 0};i++){vec2 id=I+vec2(i,j);vec3 r0=h3(vec3(id,${k * 17 + 3}.));float ts=floor(t*${f1(o.fps || .9)}+r0.x*7.);vec3 r=h3(vec3(id,ts+${k * 31}.));vec3 r2=h3(vec3(id.yx,ts*1.7+${k * 13 + 5}.));vec2 ce=(id+.5+(r.xy-.5)*.9)*S;vec2 d=G-ce;float an=(r.z-.5)*${f1(o.wob || .5)};vec2 dr=D*cos(an)+P*sin(an);float x=dot(d,dr)/(S*${f1((o.len || .95))}*(.75+.5*r2.x)),y=dot(d,vec2(-dr.y,dr.x))/(S*${f1((o.wid || .33) * (k ? 1 : 1.55))}*(.7+.6*r2.y));y+=.22*(r2.z-.5)*x*x*2.;
+          float br=vn(vec2(x*1.7+r.x*60.,y*${f1(o.bri || 4.2)}+r.y*60.)),e=abs(y)+pow(abs(x),4.)*.9+(br-.5)*${f1(o.dry || .7)}*(.45+.55*smoothstep(-.4,1.,x));float al=1.-smoothstep(.78,1.02,e);if(al<=.01)continue;vec3 cc=src((ce-off)*px,${f1(Math.max(0, Math.log2(s * (o.wid || .33)) - .3))}+log2(q));
+          cc*=1.+(r2.x-.5)*${f1(o.jv || .16)};cc+=(r-.5)*${f1(o.jh || .05)}*(dot(cc,vec3(.33))+.02);cc*=.93+.15*br;float hy=br*.7+.3*(1.-abs(y))+y*P.y*.45;if(r.z>b1){b2=b1;c2=c1;a2=a1;y2=y1;b1=r.z;c1=cc;a1=al;y1=hy;}else if(r.z>b2){b2=r.z;c2=cc;a2=al;y2=hy;}}
+        ${k ? `float w=smoothstep(${f1((o.det || [.05, .16])[0])},${f1((o.det || [.05, .16])[1])},distance(sqrt(max(src(v0,${f1(Math.max(0, Math.log2(s * .3)))}+log2(q)),0.)),sqrt(max(c,0.)))+${f1((o.keep || [0, .5, .0, 0])[k])}*vn(G/(S*3.)+${k * 9}.));a1*=w;a2*=w;` : ''}
+        c=mix(c,c2,a2);hh=mix(hh,y2,a2);c=mix(c,c1,a1);hh=mix(hh,y1,a1);cov=max(cov,max(a1,a2));}`).join('\n')}
+      c*=1.+(hh-.55)*${f1(o.imp || .22)};c=mix(c,full,${f1(o.mixf || 0)});${o.tail || ''}gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }` });
+  return { A, U, warm() { const o = R.getRenderTarget(); M.material = g; R.setRenderTarget(B); R.compile(Q, C); M.material = m; R.setRenderTarget(null); R.compile(Q, C); R.setRenderTarget(o); }, tick(t) { U.t.value = t; }, dispose() { A.dispose(); B.dispose(); g.dispose(); m.dispose(); },
+    render(S, cam, over) { R.getDrawingBufferSize(sz); const w = sz.x, h = sz.y, bw = Math.ceil(w / 4), bh = Math.ceil(h / 4); if (A.width !== w || A.height !== h) { A.setSize(w, h); B.setSize(bw, bh); } g.uniforms.e.value.set(1 / bw, 1 / bh);
+      const f = h * .5 / Math.tan(cam.fov * Math.PI / 360); U.off.value.set(-cam.rotation.y * f % 1e5, cam.rotation.x * f); R.setRenderTarget(A); R.render(S, cam); if (over) over(w, h); M.material = g; R.setRenderTarget(B); R.render(Q, C); M.material = m; R.setRenderTarget(null); R.render(Q, C); } };
+};

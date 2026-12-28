@@ -83,3 +83,10 @@ Painting: The Dutch room (open/glass). The two landscapes on the walls are open-
   Jacob van Ruisdael, "Landscape with a Church by a Torrent" (c. 1670), 1962.256
 
 The hands around the candle flame in the Nameless place start from the MakeHuman base mesh (CC0 1.0) by Data Collection AB, Joel Palmius and Jonas Hauquier, makehumancommunity.org. Re-posed, re-skinned and given new sleeves here.
+
+Painting: The painted cave (open/cave). The animals are cut from photographs of real cave paintings and of replicas of them. Only the pigment layer was lifted off the stone; it was re-lit, jointed and animated here:
+  "Lascaux 019" by JoJan, CC BY 4.0, commons.wikimedia.org/wiki/File:Lascaux_019.jpg
+  "Lascaux, horse" by HTO, public domain, commons.wikimedia.org/wiki/File:Lascaux,_horse.JPG
+  "Lascaux horse replica" by patrick janicek, CC BY 2.0, commons.wikimedia.org/wiki/File:Lascaux_horse_replica.jpg
+  "Cave Paintings" (Altamira bison and hind) by GOC53, CC BY 2.0, flickr.com/photos/30659367@N00/8976341639 and flickr.com/photos/30659367@N00/8976345999
+Rock and mud surfaces: Poly Haven, polyhaven.com (CC0 1.0). The hands start from the MakeHuman base mesh (CC0 1.0). Torch, flints, skull, lamp, shell and dripstone were modelled for this piece.

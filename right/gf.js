@@ -15,7 +15,7 @@ window.PLAY_gf = K => {
   // 0. 42 句录音完备性校验（缺一句就不许上）
   // =========================================================================
   const ALL_WB = Array.from({ length: 18 }, (_, i) => 'wb' + (i + 1));
-  const ALL_GF = Array.from({ length: 25 }, (_, i) => 'gf' + (i + 1));
+  const ALL_GF = Array.from({ length: 30 }, (_, i) => 'gf' + (i + 1));
   const ALL_IDS = ALL_WB.concat(ALL_GF);
   const audioComplete = () => {
     const VO = window.VO || {};
@@ -27,7 +27,7 @@ window.PLAY_gf = K => {
   };
 
   // =========================================================================
-  // 1. 无切断语音队列 & 遥测记录（保证每句说完才播下一句，绝不切音）
+  // 1. 语音队列：旁白跟着人走。莱特又做了新的事，他说完手上这一句就转过来；人走了，话留在原地
   // =========================================================================
   const st = {
     queue: [],
@@ -68,6 +68,12 @@ window.PLAY_gf = K => {
     }
   };
 
+  const LEAST = { gf8: 4.5 }; // 忘关电视那句，好歹让他说完
+  // 话说到一半人就没影了：他追到走廊里来埋怨。先挑跟那半句对得上的，再按气头往下排，一句只用一回
+  const RUNS = [['gf26', /^gf[89]$/, () => st.played.has('gf8')], ['gf27', /^gf1[01]$/, () => st.played.has('gf8')], ['gf28', /^gf1[89]$/, () => st.played.has('gf18') && st.ran > 0], ['gf29', /^$/, () => true]];
+  const pickRun = id => { const o = RUNS.filter(r => !st.played.has(r[0]) && r[2]()), r = o.find(r => r[1].test(id)) || o[0]; st.ran = (st.ran || 0) + 1; return r ? r[0] : null; };
+  const inHall = z => () => G.stage === 'hall' && !G.route && Math.abs(me.p.z - z) < 17;
+
   const enqueueLine = (id, opts = {}) => {
     if (!audioComplete()) return false;
     if (opts.once && st.played.has(id)) return false;
@@ -76,8 +82,10 @@ window.PLAY_gf = K => {
       id,
       gap: opts.gap !== undefined ? opts.gap : 0.35,
       priority: opts.priority || 0,
-      check: typeof opts.check === 'function' ? opts.check : null
+      check: typeof opts.check === 'function' ? opts.check : null,
+      now: !!opts.now, hold: !!opts.hold, at: G.T, life: opts.life || 6
     };
+    if (opts.now) st.queue = st.queue.filter(q => q.hold); // 新的事来了，还没出口的旧话就不提了
     if (opts.front) st.queue.unshift(item);
     else st.queue.push(item);
     return true;
@@ -85,8 +93,9 @@ window.PLAY_gf = K => {
 
   const pumpVoiceQueue = () => {
     trackVoice();
+    st.queue = st.queue.filter(q => G.T - q.at < q.life); // 等太久的话已经不对景了
     if (!st.queue.length) return;
-    if (busy()) return;
+    if (busy()) { const v = G.voice(); if (v && st.queue[0].now && v.id !== st.queue[0].id && /^(gf|wb)/.test(v.id)) G.breath(LEAST[v.id] || 1.1); return; }
     // 丢弃玩家已经离开对应地点的过期台词，不跨地点补说
     while (st.queue.length && st.queue[0].check && !st.queue[0].check()) {
       st.queue.shift();
@@ -1659,7 +1668,7 @@ if(id3>=0){
       hv.tilted = true;
       // 首次进店播 gf5；重访不重讲开头
       if (!G.once.gfDone) {
-        enqueueLine('gf5', { once: true, gap: 0.2 });
+        G.warm('gf', 40); enqueueLine('gf5', { once: true, gap: 0.15, now: true });
       }
     }());
   };
@@ -1685,9 +1694,9 @@ if(id3>=0){
 
     if (!revisit) {
       if (hv.presses === 1 || hv.presses === 2) {
-        enqueueLine('gf2', { once: true, gap: 0.25 });
+        enqueueLine('gf2', { once: true, gap: 0.2, now: true });
       } else if (hv.presses >= 6) {
-        enqueueLine('gf3', { once: true, gap: 0.25 });
+        enqueueLine('gf3', { once: true, gap: 0.2, now: true });
       }
     }
 
@@ -1731,12 +1740,14 @@ if(id3>=0){
         me.p.z = lerp(z0, tz, ease(k));
         me.roll = Math.sin(k * Math.PI) * 0.22 * hv.side;
       });
+      // 他还在走廊里喊别过去，人已经过去了
+      const v = G.voice(), first = !G.once.gfDone, calling = first && (v ? /^gf[45]$/.test(v.id) && v.d - v.t > 1.2 : !st.played.has('gf5')) || first && st.queue.some(q => q.id === 'gf5');
+      st.queue.length = 0; G.quit(0.4);
       yield fade(1, 0.45, '#f2a45a');
       me.roll = 0;
       const fromSide = hv.side, fromZ = hv.z;
-      G.keepV = 1; // 绝不切掉正在说的 gf5 或其他旁白！
       X.clearWorld(); // 先清场再启动新协程，避免 clearWorld 把 enterShopStage 自己清掉！
-      run(enterShopStage({ fromSide, fromZ }));
+      run(enterShopStage({ fromSide, fromZ, calling }));
     }());
   };
 
@@ -2416,8 +2427,8 @@ if(id3>=0){
         ch.vel += (Math.random() > 0.5 ? 1 : -1) * (2.6 + Math.random() * 1.4);
       }
       const nearChime = () => st.shopActive && !ss.inRoom && Math.hypot(me.p.x - (-0.58), me.p.z - 0.52) < 4.5;
-      if (ss.chimeHits === 1) enqueueLine('gf14', { once: true, gap: 0.25, check: nearChime });
-      else if (ss.chimeHits === 2) enqueueLine('gf15', { once: true, gap: 0.25, check: nearChime });
+      if (ss.chimeHits === 1) enqueueLine('gf14', { once: true, gap: 0.25, now: true, check: nearChime });
+      else if (ss.chimeHits === 2) enqueueLine('gf15', { once: true, gap: 0.2, now: true, check: nearChime });
     };
 
     const sitBench = seatIdx => {
@@ -2447,7 +2458,7 @@ if(id3>=0){
           me.eye = lerp(e0, eyeSeat, e);
         });
       }());
-      enqueueLine('gf18', { once: true, gap: 0.25, check: () => st.shopActive && ss.seated });
+      enqueueLine('gf18', { once: true, gap: 0.25, now: true, check: () => st.shopActive && ss.seated });
     };
 
     const standUpBench = () => {
@@ -2473,14 +2484,14 @@ if(id3>=0){
       ss.touchedIndoor = true;
       FX.tick();
       K.tone(520, 0.08, 0.07, 'sine', 640);
-      enqueueLine('gf10', { once: true, gap: 0.25, check: () => st.shopActive && ss.inRoom });
+      enqueueLine('gf10', { once: true, gap: 0.15, now: true, check: () => st.shopActive && ss.inRoom });
     };
 
     const openFreezer = () => {
       ss.touchedIndoor = true;
       ss.mistTimer = 4.6;
       sndFreezer();
-      enqueueLine('gf11', { once: true, gap: 0.25, check: () => st.shopActive && ss.inRoom && Math.hypot(me.p.x - (-1.15), me.p.z - (-0.65)) < 3.2 });
+      enqueueLine('gf11', { once: true, gap: 0.15, now: true, check: () => st.shopActive && ss.inRoom && Math.hypot(me.p.x - (-1.15), me.p.z - (-0.65)) < 3.2 });
     };
 
     const watchTv = () => {
@@ -2497,6 +2508,9 @@ if(id3>=0){
       me.v.set(0, 0, 0);
       const stayDur = G.T - ss.enterT;
       const quickLeave = !revisit && stayDur < 16 && !ss.touchedIndoor && !st.played.has('gf18');
+      // 话说到一半被撂下的是哪句（他自己正撵人走的那几句不算）
+      const v = G.voice(), q0 = st.queue[0], mid0 = v && /^gf/.test(v.id) ? (v.d - v.t > 1.2 ? v.id : null) : q0 ? q0.id : null, mid = mid0 && !/^gf(7|12|13)$/.test(mid0) ? mid0 : null;
+      st.queue.length = 0; G.quit(0.42);
 
       run(function* () {
         if (X && X.noise) X.noise(480, 0.48, 0.14, 'bandpass', 220);
@@ -2517,14 +2531,15 @@ if(id3>=0){
         // 标记已去过归帆杂货（回走廊后「售罄」格亮着、多一罐）
         const firstDone = !G.once.gfDone;
         G.once.gfDone = 1;
-        G.keepV = 1; // 绝不掐断正在说的旁白
 
         // 回到走廊同一位置（右墙 z ≈ -27.5，或从面壁过来时的原位）
         const retSide = opts.fromSide || 1;
         const retZ = opts.fromZ !== undefined ? opts.fromZ : -27.5;
-        G.returnToHallFromGf && G.returnToHallFromGf({ side: retSide, z: retZ, quickLeave, firstDone });
+        G.returnToHallFromGf && G.returnToHallFromGf({ side: retSide, z: retZ, quickLeave, firstDone, mid });
       }());
     };
+
+    ss.act = { touchShelf, openFreezer, sitBench, standUpBench, ringChime, watchTv };
 
     // ---- 自定义小店场景射线点击（不干扰 game.js 的 W 场景） ----
     const shopRay = new T3.Raycaster();
@@ -2734,7 +2749,7 @@ if(id3>=0){
           setSeaVol(0.06, 320);
           if (!ss.enteredRoomOnce) {
             ss.enteredRoomOnce = true;
-            enqueueLine('gf8', { once: true, gap: 0.25 });
+            enqueueLine('gf8', { once: true, gap: 0.15, now: true, hold: true, life: 9 });
           }
         } else {
           // 出店：海浪声清朗，小电视变轻；若是旁白关灯打烊的，一出门天又亮！
@@ -2742,7 +2757,7 @@ if(id3>=0){
           setSeaVol(0.18, 560);
           if (ss.closedByHost && !ss.naturalNight) {
             ss.hourTarget = 0;
-            enqueueLine('gf13', { once: true, gap: 0.25 });
+            enqueueLine('gf13', { once: true, gap: 0.25, now: true });
           }
         }
       }
@@ -2756,7 +2771,7 @@ if(id3>=0){
           ss.closedByHost = true;
           ss.hourTarget = 1;
           sndSwitch();
-          enqueueLine('gf12', { once: true, gap: 0.25 });
+          enqueueLine('gf12', { once: true, gap: 0.15, now: true });
         }
         // 在小电视前站着看（(-1.45, -1.42)）
         const dTv = Math.hypot(me.p.x - (-1.25), me.p.z - (-1.42));
@@ -2814,7 +2829,8 @@ if(id3>=0){
     if (revisit) {
       enqueueLine('gf25', { gap: 0.25 });
     } else {
-      enqueueLine('gf6', { once: true, gap: 0.25 });
+      if (opts.calling) st.played.add('gf6');
+      enqueueLine(opts.calling ? 'gf30' : 'gf6', { once: true, gap: 0.2, hold: true });
     }
   }
 
@@ -2826,7 +2842,7 @@ if(id3>=0){
     if (!audioComplete()) return;
     // 第一圈且未走过新面壁时绝不放贩卖机（不拖慢开场，0 小店资源请求）
     if (G.loop === 0 && !G.once.wall && !G.once.gfDone && !opts.force) return;
-    mountHallVending({ side: opts.side || 1, z: opts.z !== undefined ? opts.z : -27.5 });
+    mountHallVending({ side: opts.side || 1, z: opts.z !== undefined ? opts.z : -27.5 }); G.warm('gf', 5); // 先把门口这几句备好，走近了张口就来
   };
 
   const watch = dt => {
@@ -2883,7 +2899,7 @@ if(id3>=0){
     // 2) 未歪倒时试图绕到机器侧面/背后张望（gf4）
     if (!hv.tilted && !G.once.gfDone && !hv.peeked && dist < 2.25 && Math.abs(me.p.z - hv.z) > 0.72 && Math.abs(me.p.x - hv.side * 5.6) < 0.95) {
       hv.peeked = true;
-      enqueueLine('gf4', { once: true, gap: 0.25 });
+      enqueueLine('gf4', { once: true, gap: 0.15, now: true });
     }
 
     // 3) 歪倒后挤进背后墙缝 -> 进入归帆杂货小店
@@ -2896,7 +2912,7 @@ if(id3>=0){
   };
 
   // 回程结束后的走廊收尾语音入口
-  const onReturnedToHall = ({ side, z, quickLeave, firstDone }) => {
+  const onReturnedToHall = ({ side, z, quickLeave, firstDone, mid }) => {
     const hv = mountHallVending({ side, z, fromWall: true });
     if (hv) hv.greeting = true;
     G.still = 0;
@@ -2908,12 +2924,16 @@ if(id3>=0){
     me.on = true;
     run(function* () {
       yield fade(0, 0.65, '#e8e4da');
+      const here = inHall(z), ran = mid && !quickLeave ? pickRun(mid) : null, sorry = firstDone && !st.played.has('gf20');
       if (quickLeave) {
-        enqueueLine('gf21', { once: true, gap: 0.3 });
-      } else if (firstDone && !st.played.has('gf20')) {
-        enqueueLine('gf20', { once: true, gap: 0.3 });
+        enqueueLine('gf21', { once: true, gap: 0.2, check: here });
+      } else if (ran) {
+        enqueueLine(ran, { once: true, gap: 0.1, check: here });
+        if (sorry) enqueueLine('gf20', { once: true, gap: 1.5, life: 30, check: here }); // 埋怨完，走廊一静，他又后悔了
+      } else if (sorry) {
+        enqueueLine('gf20', { once: true, gap: 0.3, check: here });
       } else {
-        enqueueLine('gf24', { gap: 0.3 });
+        enqueueLine('gf24', { gap: 0.3, check: here });
       }
       if (hv) hv.greeting = false;
     }());
@@ -2936,10 +2956,12 @@ if(id3>=0){
       loadStageA,
       loadStageB,
       pressSoldOut: () => st.hallVend && onPressSoldOut(st.hallVend),
+      pressSoldOut: () => st.hallVend && onPressSoldOut(st.hallVend),
       enterShopNow: () => st.hallVend && beginEnterShop(st.hallVend),
       forceShopAction: act => {
         const ss = st.shopState;
         if (!ss) return false;
+        if (ss.act && ss.act[act]) { ss.act[act](); return true; }
         if (act === 'night') { ss.closedByHost = true; ss.hourTarget = 1; shopAssets.hour.value = 1; ss.hourCur = 1; return true; }
         if (act === 'naturalNight') { ss.naturalNight = true; ss.hourTarget = 1; shopAssets.hour.value = 1; ss.hourCur = 1; return true; }
         if (act === 'day') { ss.naturalNight = false; ss.closedByHost = false; ss.hourTarget = 0; shopAssets.hour.value = 0; ss.hourCur = 0; return true; }

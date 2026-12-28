@@ -37,7 +37,7 @@ window.PAINTVOX = (K, X) => {
   let S = {}, T = 0, c = { v: 0, cur: null, tp: 0, gate: null }; const buf = new Float32Array(1024), tw = [];
   const loud = () => { const V = X.voice(); if (!V || !V.shown) return 0; if (!N || !V.real) return .32 + .30 * Math.abs(Math.sin(V.t * 5.1)) * Math.abs(Math.sin(V.t * 1.3 + 1)); N.an.getFloatTimeDomainData(buf); let s = 0; for (let i = 0; i < 1024; i++) s += buf[i] * buf[i]; return clamp((20 * Math.log10(Math.sqrt(s / 1024) + 1e-5) + 40) / 28, 0, 1); };
   const stopRev = () => { if (S.rs) { try { S.rs.stop(); } catch (e) {} S.rs = null; } };
-  const HOLD = {}, REV = { pq70: 1, pq71: 1 }, PA = { pq121: 1, pq123: 1 };
+  const HOLD = {}, REV = {}, PA = { pq121: 1, pq123: 1 };
 
   const M = {
     // 声音绕着头转；人顺着风转起来，它就一直停在面前

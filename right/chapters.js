@@ -6,12 +6,12 @@
 // K: T3 M C box door label tone FX me run tween fade say busy hush G hit(o, r, f) wait(seconds, until) room(w, d, h) home(line)
 window.CHAPTERS = [
   { n: 40, name: ['莱特坐了一会儿', 'WRIGHT SAT DOWN'], *play(K) {
-    const { T3, M, box, me, G } = K; if (G.L && G.L.sat40 && !G.L.packed) { yield* G.LO.chairs(); return; } if (G.L) G.L.sat40 = 1; const g = K.room(9, 12, 4.2);
+    const { T3, M, box, me, G } = K; if (G.L && G.L.sat40 && !G.L.packed) { yield* G.LO.chairs(); return; } if (G.L && G.L.packed) { const g = K.room(9, 12, 4.2), D = K.door(1.15, 2.25, 'THE END'); D.position.set(0, 0, -9.8); g.add(D); yield .6; yield D.open(); if (!G.once.nx8) { K.run(function* () { while (K.busy()) yield 0; if (G.stage !== 'chapter' || G.chapter !== 40 || Math.hypot(me.p.x, me.p.z + 9.8) < 1.1) return; G.once.nx8 = 1; yield* K.say('nx8'); }); } yield K.wait(12, () => Math.hypot(me.p.x, me.p.z + 9.8) < 1.1); if (Math.hypot(me.p.x, me.p.z + 9.8) >= 1.1) yield () => !K.busy() || Math.hypot(me.p.x, me.p.z + 9.8) < 1.1; yield* K.home(0); return; } if (G.L) G.L.sat40 = 1; const g = K.room(9, 12, 4.2);
     const seat = new T3.Group(); box(.52, .06, .52, M.door, 0, .46, 0, seat); box(.52, .56, .05, M.door, 0, .80, .235, seat); for (const x of [-.22, .22]) for (const z of [-.22, .22]) box(.05, .45, .05, M.door, x, .225, z, seat); seat.position.set(0, 0, -5.2); seat.rotation.y = Math.PI; g.add(seat);
     let sat = false; K.hit(seat, 4, () => { sat = true; }); yield .8; yield* K.say('ch40a'); yield K.wait(16, () => sat || Math.hypot(me.p.x, me.p.z + 5.2) < .75 || (G.L && G.L.sulkCh40No));
     yield () => !(G.L && G.L.sulkCh40T > 0 && !G.L.sulkCh40No); if (G.L && G.L.sulkCh40No) return; if (!sat && Math.hypot(me.p.x, me.p.z + 5.2) >= .75) { yield* K.say('ch40c', .8); yield* K.home('ch40e'); return; }
     me.on = false; const p0 = me.p.clone(), e0 = me.eye; me.look = { yaw: Math.PI, pitch: 0, t: 1.6 }; yield K.tween(1.6, k => { me.p.x = p0.x * (1 - k); me.p.z = p0.z + (-5.15 - p0.z) * k; me.eye = e0 + (1.12 - e0) * k; });
-    yield 7; yield* K.say('ch40b', .4); me.free = true; const t = G.T; yield K.wait(12, () => G.key.KeyW || G.key.KeyS || G.key.KeyA || G.key.KeyD || G.key.Space); if (G.T - t > 11.5) yield* K.say('ch40d', 1); me.eye = e0; yield* K.home('ch40e'); } },
+    yield 7; yield* K.say('ch40b', .4); me.free = true; const t = G.T; yield K.wait(12, () => G.key.KeyW || G.key.KeyS || G.key.KeyA || G.key.KeyD || G.key.Space); if (G.T - t > 11.5) yield* K.say('ch40d', 1); me.eye = e0; yield* K.home('nx1'); } },
   // the only man who ever disagreed with Wright: a chair in a coat, who says two and two is four
   { n: 39, name: ['莱特的死对头', "WRIGHT'S WORST ENEMY"], *play(K) {
     const { T3, M, box, label, me, G, FX, tween, run } = K, g = K.room(10, 13, 4.4), here = () => G.stage === 'chapter' && G.chapter === 39, black = new T3.MeshStandardMaterial({ color: 0x1b1a1c, roughness: .92, side: T3.DoubleSide }), red = new T3.MeshStandardMaterial({ color: 0xb3382a, roughness: .38 }), stem = new T3.MeshStandardMaterial({ color: 0x4d3a28, roughness: .9 }), zb = -10.93;
@@ -21,9 +21,9 @@ window.CHAPTERS = [
     const tb = new T3.Group(); box(2.3, .06, 1.0, M.white, 0, .80, 0, tb); for (const x of [-1.05, 1.05]) for (const z of [-.4, .4]) box(.06, .78, .06, M.frame, x, .39, z, tb); tb.position.set(0, 0, -7.6); g.add(tb);
     const ag = new T3.SphereGeometry(.085, 20, 14), sg = new T3.CylinderGeometry(.006, .008, .06, 6), apple = (x, y, z, h, far) => { const a = new T3.Group(), b = new T3.Mesh(ag, red), s = new T3.Mesh(sg, stem); b.scale.y = .9; b.castShadow = b.receiveShadow = true; s.position.y = .095; s.rotation.z = .3; a.add(b, s); g.add(a); const r = Math.random() * 6.3, ox = far ? Math.cos(r) * .8 : 0, oz = far ? Math.sin(r) * .8 : 0; a.position.set(x - ox, y + h, z - oz); a.rotation.y = r; if (h) { tween(.30 + h * .09, k => { a.position.y = y + h * (1 - k); }, q => q < .7 ? (q / .7) ** 2 : 1 - .07 * Math.sin((q - .7) / .3 * Math.PI)); if (far) tween(1.5, k => { a.position.x = x - ox * (1 - k); a.position.z = z - oz * (1 - k); a.rotation.x = 9 * (1 - k); }, q => 1 - (1 - q) ** 3); } return a; };
     const seatOf = i => i < 4 ? [[-.62, -.36, .36, .62][i], .905, -7.5, 0] : i < 14 ? [-.95 + ((i - 4) % 5) * .475, .905, i < 9 ? -7.88 : -7.28, 0] : [(Math.random() - .5) * 8.6, .078, -10.2 + Math.random() * 10.6, 1], A = [], holes = [], hm = new T3.MeshBasicMaterial({ color: 0x14110f });
-    let n = 4, hits_ = 0, last = G.T, over = false; const said = { 4: 1 }, LINE = { 5: 'n5', 6: 'n6', 10: 'n10', 20: 'n20', 3: 'n3', 0: 'n0', [-1]: 'nm', 4: 'n4' }, speak = id => { K.hush(); run(function* () { yield* K.say('ch39' + id, .2); }); };
+    let n = 4, hits_ = 0, last = G.T, over = false; const said = (G.L && (G.L.ch39Said = G.L.ch39Said || { 4: 1 })) || { 4: 1 }, LINE = { 5: 'n5', 6: 'n6', 10: 'n10', 20: 'n20', 3: 'n3', 0: 'n0', [-1]: 'nm', 4: 'n4' }, speak = id => { K.hush(); run(function* () { yield* K.say('ch39' + id, .2); }); };
     const lay = () => { const w = Math.max(0, Math.min(70, n)), v = Math.max(0, Math.min(5, -n)); while (A.length < w) { const s = seatOf(A.length); A.push(apple(s[0], s[1], s[2], bd ? 2.9 : 0, s[3])); } while (A.length > w) { const a = A.pop(); tween(.16, k => a.scale.setScalar(Math.max(.01, 1 - k))); run(function* () { yield .2; g.remove(a); }); } while (holes.length < v) { const h = new T3.Mesh(new T3.CircleGeometry(.09, 24), hm); h.rotation.x = -Math.PI / 2; h.position.set([-.62, .62, -.2, .3, 0][holes.length], .8325, -7.5); g.add(h); holes.push(h); } while (holes.length > v) g.remove(holes.pop()); };
-    const set = (v, mute) => { n = Math.max(-9, Math.min(100, v)); if (G.L) G.L.appleNow = n; hits_++; last = G.T; write(n); lay(); FX.tick(); if (LINE[n] && !said[n] && !over && !mute) { said[n] = 1; speak(LINE[n]); } }; lay(); write(n); said[4] = 0;
+    const set = (v, mute) => { n = Math.max(-9, Math.min(100, v)); if (G.L) G.L.appleNow = n; hits_++; last = G.T; write(n); lay(); FX.tick(); if (LINE[n] && !said[n] && !over && !mute) { said[n] = 1; speak(LINE[n]); } }; lay(); write(n); if (!said._init4) { said[4] = 0; said._init4 = 1; }
     for (const s of [-1, 1]) { const b = new T3.Group(); box(.62, .46, .14, s > 0 ? M.star : M.door, 0, 0, 0, b); const l = label([[s > 0 ? '+' : '−', .52, .92, '#fff8ea', 700]], .5, .36, { bg: s > 0 ? '#c27a24' : '#a5402c' }); l.position.z = .073; b.add(l); b.position.set(s * .62, 1.42, zb + .07); g.add(b); K.hit(b, 11, () => { tween(.16, k => { b.position.z = zb + .07 - .05 * Math.sin(k * Math.PI); }); set(n + s); }); }
     // him
     const him = new T3.Group(), X = -3.0, Z = -8.3; box(.52, .06, .52, M.door, 0, .46, 0, him); box(.52, .56, .05, M.door, 0, .80, .235, him); for (const x of [-.22, .22]) for (const z of [-.22, .22]) box(.05, .45, .05, M.door, x, .225, z, him); him.position.set(X, 0, Z); him.rotation.y = Math.PI + .38; g.add(him);
@@ -34,16 +34,18 @@ window.CHAPTERS = [
     const dr = K.door(1.15, 2.25, null); dr.position.set(-4.94, 0, Z); dr.rotation.y = Math.PI / 2; const lt = new T3.Mesh(new T3.PlaneGeometry(1.15, 2.25), M.lamp); lt.position.set(0, 1.125, -.045); dr.add(lt); g.add(dr);
     run(function* () { while (here()) { const p = me.p; for (const [x, z, w, d] of [[0, -7.6, 1.45, .80], [him.position.x, him.position.z, .62, .62]]) { const a = p.x - x, b = p.z - z; if (Math.abs(a) < w && Math.abs(b) < d) { if (w - Math.abs(a) < d - Math.abs(b)) p.x = x + Math.sign(a || 1) * w; else p.z = z + Math.sign(b || 1) * d; } } yield 0; } });
     // the telling
-    yield .8; for (const id of ['a', 'b', 'c', 'd']) if (!hits_) yield* K.say('ch39' + id, .5); yield K.wait(24, () => hits_); if (!hits_) { yield* K.say('ch39q', .1); if (!hits_) { said[5] = 1; set(5); yield 1; } }
+    yield .8; for (const id of ['a', 'b', 'c', 'd']) if (!hits_ && !said['o_' + id]) { said['o_' + id] = 1; yield* K.say('ch39' + id, .5); } yield K.wait(24, () => hits_); if (!hits_) { if (!said.q) { said.q = 1; yield* K.say('ch39q', .1); } if (!hits_) { said[5] = 1; set(5); yield 1; } }
     if (G.L && hits_ < 1) G.L.appleNow = n; const t39 = G.T; // however long one goes on pressing, he closes the book within the minute
     for (;;) { yield () => !K.busy() && (G.T - last > 5.2 || G.T - t39 > 45); if (n !== 4) break; if (!said.v1) { said.v1 = 1; const h = hits_; yield* K.say('ch39v1'); yield K.wait(5.5, () => hits_ !== h); if (hits_ !== h && G.T - t39 < 45) continue; } break; }
     over = true; const turn = (o, b, d) => { const a = o.rotation.y; return tween(d, k => { o.rotation.y = a + (b - a) * k; }); };
     if (n === 4) { // nobody left to disagree with: he is a chair and always was
       const fall = (o, y, rz, d) => { const p = o.position.clone(), r = o.rotation.z; return tween(d, k => { o.position.y = p.y + (y - p.y) * k; o.rotation.z = r + (rz - r) * k; }, q => q * q); };
-      yield .4; yield tween(1.5, k => { him.rotation.x = .16 * Math.sin(k * Math.PI); }); yield .9; yield* K.say('ch39v4', .3); // he nods: they are of one mind, and the story is in trouble
-      yield fall(hat, .10, 1.45, .42); FX.bump(); hat.position.x = .5; yield fall(card, .02, 1.57, .34); FX.tick(); yield .25; const s0 = coat.scale.clone(); yield tween(.55, k => { coat.scale.set(s0.x * (1 + .35 * k), 1 - .93 * k, s0.z * (1 + .35 * k)); }, q => q * q); FX.thud(); yield 2.2; yield* K.say('ch39v2', .4); FX.creak(); yield turn(him, him.rotation.y + Math.PI * .92, 2.6); yield .5; yield* K.say('ch39v3', 1.4); if (G.L) G.L.four = 1; if (G.mood) G.mood.note('ch39_four'); yield* K.home('ch39k'); return; }
-    yield* K.say('ch39w1', .5); FX.creak(); yield turn(card, card.rotation.y + Math.PI * 2, 2.8); K.tone(196, .8, .16); yield 1.5; yield* K.say('ch39w2', .4); FX.creak(); dr.open(-1.75, .8); yield 1.0; yield tween(2.6, k => { him.position.x = X + (-5.9 - X) * k; him.rotation.z = .02 * Math.sin(k * 40); }); yield .3; yield tween(.45, k => { dr.leaf.rotation.y = -1.75 * (1 - k); }, q => q * q); FX.slam(.5); him.visible = false; yield .9; yield* K.say('ch39w3', .8);
-    for (const x of [-.16, .16, .62, .94]) { apple(X + x - .4, .078, Z + .1 * Math.sin(x * 9), 1.4, 0); FX.tick(); yield x === .16 ? 1.1 : .28; } yield .5; yield* K.say('ch39w4', 1.8); if (G.L) { G.L.apples = n; G.L.spilt = G.L.paid = 0; } yield* K.home('ch39h'); } },
+      const firstV = !said.vEnd; said.vEnd = 1;
+      yield .4; yield tween(1.5, k => { him.rotation.x = .16 * Math.sin(k * Math.PI); }); yield .9; if (firstV) yield* K.say('ch39v4', .3); // he nods: they are of one mind, and the story is in trouble
+      yield fall(hat, .10, 1.45, .42); FX.bump(); hat.position.x = .5; yield fall(card, .02, 1.57, .34); FX.tick(); yield .25; const s0 = coat.scale.clone(); yield tween(.55, k => { coat.scale.set(s0.x * (1 + .35 * k), 1 - .93 * k, s0.z * (1 + .35 * k)); }, q => q * q); FX.thud(); yield firstV ? 2.2 : .8; if (firstV) yield* K.say('ch39v2', .4); FX.creak(); yield turn(him, him.rotation.y + Math.PI * .92, 2.6); yield .5; if (firstV) yield* K.say('ch39v3', 1.4); if (G.L) G.L.four = 1; if (G.mood) G.mood.note('ch39_four'); yield* K.home(firstV ? 'nx3' : 0); return; }
+    const firstW = !said.wEnd; said.wEnd = 1;
+    if (firstW) yield* K.say('ch39w1', .5); FX.creak(); yield turn(card, card.rotation.y + Math.PI * 2, 2.8); K.tone(196, .8, .16); yield firstW ? 1.5 : .6; if (firstW) yield* K.say('ch39w2', .4); FX.creak(); dr.open(-1.75, .8); yield 1.0; yield tween(2.6, k => { him.position.x = X + (-5.9 - X) * k; him.rotation.z = .02 * Math.sin(k * 40); }); yield .3; yield tween(.45, k => { dr.leaf.rotation.y = -1.75 * (1 - k); }, q => q * q); FX.slam(.5); him.visible = false; yield .9; if (firstW) yield* K.say('ch39w3', .8);
+    for (const x of [-.16, .16, .62, .94]) { apple(X + x - .4, .078, Z + .1 * Math.sin(x * 9), 1.4, 0); FX.tick(); yield x === .16 ? 1.1 : .28; } yield .5; if (firstW) yield* K.say('ch39w4', 1.8); if (G.L) { G.L.apples = n; G.L.spilt = G.L.paid = 0; } yield* K.home(firstW ? 'nx2' : 0); } },
 ];
 // a chapter still being written stays out of the corridor; ?draft lets it in
 window.CHAPTERS = window.CHAPTERS.filter(c => !c.draft || /draft/.test(location.search));
@@ -125,7 +127,7 @@ window.LOOSE = K => {
   const INK = { zh: [['地板', '地木', '土'], ['墙', '土', '丶'], ['灯', '火', '丿'], ['窗户', '穴户', '穴'], ['门', '丨', '丶'], ['椅子', '木子', '木'], ['天花板', '天花', '大']], en: [['floor', 'flo', 'f'], ['wall', 'wal', 'w'], ['lamp', 'lam', 'l'], ['window', 'wind', 'wi'], ['door', 'doo', 'd'], ['chair', 'chai', 'ch'], ['ceiling', 'ceili', 'c']] };
   const word = (s, h, up) => { const w = Math.max(1, s.length) * h * (/[a-z]/.test(s) ? .62 : 1.06), t = X.canvasTex(Math.min(1024, Math.round(256 * w / h)), 256, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = '#26231f'; g.font = '500 205px Georgia, "Songti SC", "SimSun", "Noto Serif CJK SC", serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const k = Math.min(1, W * .97 / g.measureText(s).width); g.translate(W / 2, H * .54); g.scale(k, k); g.fillText(s, 0, 0); }), m = new T3.Mesh(new T3.PlaneGeometry(w, h), new T3.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 })), g = new T3.Group(); if (!up) m.rotation.x = -Math.PI / 2; g.add(m); g.m = m; return g; };
   const chair = () => { const s = new T3.Group(); box(.52, .06, .52, M.door, 0, .46, 0, s); box(.52, .56, .05, M.door, 0, .80, .235, s); for (const x of [-.22, .22]) for (const z of [-.22, .22]) box(.05, .45, .05, M.door, x, .225, z, s); return s; };
-  function* paper() { me.on = false; hush(); yield fade(1, .4, '#fbfaf5'); const la = G.last; X.clearWorld(); B = []; T = null; G.last = la; G.stage = G.route = 'paper'; X.H = { solid: false, walls: [], Ln: 0 }; X.floor(() => 0); X.clamp(null); X.sky(0xf7f5ee, 12, 62); X.sun(X.DAY, 1.1); X.hemi.intensity = 2.5; X.hemi.groundColor.set(0xe9e5da); me.p.set(0, 0, 0); me.yaw = me.pitch = 0; const sp = new T3.Mesh(new T3.PlaneGeometry(400, 400), new T3.ShadowMaterial({ opacity: .20 })); sp.rotation.x = -Math.PI / 2; sp.receiveShadow = true; X.W.add(sp); follow(false); fade(0, 1.1, '#fbfaf5'); run(margin()); }
+  function* paper() { if (L.been && L.been.dg) { if (!G.once.end_b) yield* K.onward('margin', 0); else yield* K.home(0); return; } if (G.once.margin) { if (!G.once.end_b) yield* K.onward('margin', 0); else yield* X.toRoom(); return; } me.on = false; hush(); yield fade(1, .4, '#fbfaf5'); const la = G.last; X.clearWorld(); B = []; T = null; G.last = la; G.stage = G.route = 'paper'; X.H = { solid: false, walls: [], Ln: 0 }; X.floor(() => 0); X.clamp(null); X.sky(0xf7f5ee, 12, 62); X.sun(X.DAY, 1.1); X.hemi.intensity = 2.5; X.hemi.groundColor.set(0xe9e5da); me.p.set(0, 0, 0); me.yaw = me.pitch = 0; const sp = new T3.Mesh(new T3.PlaneGeometry(400, 400), new T3.ShadowMaterial({ opacity: .20 })); sp.rotation.x = -Math.PI / 2; sp.receiveShadow = true; X.W.add(sp); follow(false); fade(0, 1.1, '#fbfaf5'); run(margin()); }
   function* write() { const W = X.W, zh = X.cc() !== 2, ink = INK[zh ? 'zh' : 'en'], soft = X.coarse, pen = { x: 0, z: -2.2, on: false }, st = G.L.st = { lv: 0, t: 0, far: 0, lead: 9, n: 0 }; let yaw = 0, acc = 0, side = 0, last = me.p.clone();
     const put = (o, x, z, a) => { o.position.x = x; o.position.z = z; o.rotation.y = a; W.add(o); return o; }, scratch = () => { if (X.noise) X.noise(2600, .09, .07, 'bandpass', 3800); };
     const lay = (x, z, a) => { const lv = st.lv; st.n++; scratch(); const f = word(ink[0][Math.min(2, lv)], 1.0); f.position.y = .012; put(f, x, z, a); if (!lv) { const b = box(2.2, .05, 2.2, M.path, 0, 0, 0); b.castShadow = false; b.scale.set(.6, .01, .6); run(function* () { yield .42; put(b, x, z, a); b.position.y = .0; tween(.4, k => { b.scale.set(.6 + .4 * k, Math.max(.01, k), .6 + .4 * k); }, X.back); FX.step(); yield .3; W.remove(f); }); }
@@ -138,7 +140,7 @@ window.LOOSE = K => {
       st.t += dt; const ahead = lead < 1.1 && v > 1.2; if (st.lv === 0) { if (!talked && st.far > 7 && !ahead) { talked = 1; talk('u3'); } if (ahead) { lost += dt; if (lost > .25) { st.lv = 1; st.t = 0; hush(); talk('u4'); } } else lost = 0; if (st.far > (soft ? 40 : 52) && !end) { end = door(1.15, 2.25, 'THE END'); end.position.set(me.p.x + fx * 6.5, 0, me.p.z + fz * 6.5); end.rotation.y = yaw; end.scale.setScalar(.01); W.add(end); FX.pop(); tween(.6, k => end.scale.setScalar(Math.max(.01, k)), X.back); talk('u8'); run(function* () { yield 1.2; yield end.open(); }); } if (end && Math.hypot(me.p.x - end.position.x, me.p.z - end.position.z) < .8) { G.last = 'path'; run(L.been && L.been.dg ? K.onward('margin', 0) : X.toRoom()); return; } if (end && st.lv) end = null; }
       else if (st.lv === 1) { if (still > 7) { st.lv = 0; lost = 0; pen.x = me.p.x + fx * 2; pen.z = me.p.z + fz * 2; } if (st.t > 3 && v > 1.2 && !busy()) { st.lv = 2; st.t = 0; talk('u5'); } } else if (st.lv === 2) { if (st.t > 4 && v > 1.2 && !busy()) { st.lv = 3; st.t = 0; run(function* () { yield 1.6; talk('u6'); }); } } else if (st.lv === 3) { jt -= dt; if (jt < 0) { jt = .16 + R() * .3; junk(); } if (st.t > 6.5 && v > 1.2 && !busy()) { st.lv = 4; st.t = 0; st.f0 = st.far; talk('u7'); } } else { if (st.t > 4 && !busy() && L.four && !G.once.u9) talk('u9'); if (st.t > 3 && !busy() && st.far - st.f0 > 9) { run(margin()); return; } } } }
   // ---- outside. What stood in the middle of the picture all along gets up and goes
-  function* margin() { G.stage = 'margin'; me.on = false; const cv = X.cv, D = $('#dot'), cap = $('#cap'), b = document.body, cc0 = X.cc(), st = G.L.out = { x: 0, y: 0, r: 2.5, off: 0, hits: 0 }, old = [cv, D, cap, b].map(e => e.getAttribute('style')); document.documentElement.style.background = b.style.background = '#fbfaf5'; cv.style.pointerEvents = 'none'; cv.style.boxShadow = '0 0 0 1px rgba(43,42,40,.28)'; D.style.cssText = 'transition:none;opacity:1;mix-blend-mode:normal;background:#2b2a28'; D.classList.remove('hot');
+  function* margin() { G.once.margin = 1; G.stage = 'margin'; me.on = false; const cv = X.cv, D = $('#dot'), cap = $('#cap'), b = document.body, cc0 = X.cc(), st = G.L.out = { x: 0, y: 0, r: 2.5, off: 0, hits: 0 }, old = [cv, D, cap, b].map(e => e.getAttribute('style')); document.documentElement.style.background = b.style.background = '#fbfaf5'; cv.style.pointerEvents = 'none'; cv.style.boxShadow = '0 0 0 1px rgba(43,42,40,.28)'; D.style.cssText = 'transition:none;opacity:1;mix-blend-mode:normal;background:#2b2a28'; D.classList.remove('hot');
     const wd = document.createElement('div'); wd.style.cssText = 'position:fixed;left:0;top:0;padding:0;font:600 clamp(20px,3.1vh,36px)/1.35 "Helvetica Neue",Arial,"Microsoft YaHei",sans-serif;color:#2b2a28;white-space:nowrap;pointer-events:none;opacity:0;text-align:center'; b.appendChild(wd); let tx = 0, ty = 0, t0 = null; const on = e => { const q = e.touches[0]; if (e.target.closest && e.target.closest('#ui')) return; if (e.type === 'touchstart') t0 = [q.clientX, q.clientY]; else if (e.type === 'touchmove' && t0) { tx = clamp((q.clientX - t0[0]) / 45, -1, 1); ty = clamp((q.clientY - t0[1]) / 45, -1, 1); } else if (!e.touches.length) { tx = ty = 0; t0 = null; } }; for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(k, on, { passive: true });
     const undo = () => { for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) removeEventListener(k, on); wd.remove(); [cv, D, cap, b].forEach((e, i) => old[i] === null ? e.removeAttribute('style') : e.setAttribute('style', old[i])); document.documentElement.style.background = ''; X.setcc(cc0); }; G.L.undo = undo;
     const w = () => innerWidth, h = () => innerHeight; let sc = 1; const place = () => { D.style.left = w() / 2 + st.x + 'px'; D.style.top = h() / 2 + st.y + 'px'; D.style.width = D.style.height = st.r * 2 + 'px'; D.style.margin = -st.r + 'px'; }; st.x = 0; st.y = 0; place(); FX.rise(); yield tween(2.0, k => { sc = lerp(1, .42, k); cv.style.transform = `scale(${sc})`; st.r = lerp(2.5, 7, k); place(); }); yield 1.0;
@@ -3201,6 +3203,8 @@ window.PLAY_almost = K => {
     let visSeg = 1;         // 视觉布景阶段（严格等上一阶段话讲完才切换！）
     let subPhase = 'approach'; // 阶段 1-3: 'approach' | 'ready' | 'retreat'
     let phaseT = 0;
+    const skipPack = !!(G.once && G.once.packEnd);
+    let packSkipped = false;
 
     // 动态视觉插值量（全部用 damp 刷新率无关驱动）
     let prepAmt = 0;        // 0: 收回就绪 -> 1: 乐队举弓/椅子站立/彩纸漫天全展开
@@ -3343,9 +3347,19 @@ window.PLAY_almost = K => {
       playChairsMove(false);
       if (curSeg === 1) {
         playOrchDrop1();
-        if (byTurn) enqueueOnce('al2');
-        enqueueOnce('al3');
-        enqueueOnce('al4');
+        if (skipPack) {
+          packSkipped = true;
+          if (byTurn) enqueueOnce('al2');
+          if (G.once && !G.once.nx6) {
+            G.once.nx6 = 1;
+            enqueueOnce('nx6');
+          }
+        } else {
+          if (G.once) G.once.packEnd = 1;
+          if (byTurn) enqueueOnce('al2');
+          enqueueOnce('al3');
+          enqueueOnce('al4');
+        }
       } else if (curSeg === 2) {
         playOrchDrop2();
         if (byTurn) enqueueOnce('al6');
@@ -4045,13 +4059,14 @@ window.PLAY_almost = K => {
           }
 
           const roundDoneVoice =
-            (curSeg === 1 && usedOnce.has('al4')) ||
+            (curSeg === 1 && (packSkipped || usedOnce.has('al4'))) ||
             (curSeg === 2 && usedOnce.has('al8')) ||
             (curSeg === 3 && usedOnce.has('al12'));
 
           const walkedBackEnough = me.p.z > -4.6 || phaseT >= 4.2;
-          if (roundDoneVoice && voicesQuiet() && sweepProg >= .82 && walkedBackEnough) {
-            curSeg++;
+          if (roundDoneVoice && voicesQuiet() && (packSkipped ? phaseT >= .6 : (sweepProg >= .82 && walkedBackEnough))) {
+            curSeg = packSkipped ? 4 : curSeg + 1;
+            packSkipped = false;
             subPhase = 'approach';
             phaseT = 0;
             autoNudgeActive = false;
@@ -7091,7 +7106,10 @@ window.PLAY_down = K => {
     ];
 
     let vProgCap = 0;
+    const skipTrilogy = !!(G.once && G.once.trilogy);
+    let trilogySkipped = false, nx5Queued = false, nx5At = -9;
     const spokenBeats = new Set();
+    if (skipTrilogy) for (let i = 5; i <= 14; i++) spokenBeats.add('dn' + i);
     const usedOnce = new Set(); // 严格保证 dn22 / dn23 / dn24 / dn25 各自最多说一次
     const speechQueue = [];
 
@@ -7773,6 +7791,23 @@ window.PLAY_down = K => {
           }
 
           // 按进度触发 dn1 - dn18
+          if (!skipTrilogy && prog >= 18.2 && G.once) G.once.trilogy = 1;
+          if (skipTrilogy && !trilogySkipped && spokenBeats.has('dn4')) {
+            if (busy() || speechQueue.length > 0 || (nx5Queued && G.T - nx5At < .35)) prog = Math.min(prog, 17.8);
+            else if (prog >= 17.4 || nx5Queued) {
+              if (!nx5Queued && G.once && !G.once.nx5) {
+                nx5Queued = true;
+                nx5At = G.T;
+                G.once.nx5 = 1;
+                enqueueLine('nx5');
+                prog = Math.min(prog, 17.8);
+              } else {
+                trilogySkipped = true;
+                mtCrackSound = boatPassSound = true;
+                prog = vProg = vProgCap = 67.2;
+              }
+            }
+          }
           vProgCap = Math.max(vProgCap, prog);
           for (const b of BEATS) {
             if (prog >= b.p && !spokenBeats.has(b.id)) {
@@ -10344,6 +10379,7 @@ window.PLAY_end_b = K => {
     const prevLast = G.last, prevLoop = G.loop;
 
     G.stage = G.route = 'end_b';
+    if (G.once) G.once.end_b = 1;
     G.last = prevLast;
     G.loop = prevLoop;
     const t0 = G.T;
@@ -11834,7 +11870,7 @@ window.PLAY_end_b = K => {
 
         // ---- 第 2 段：试写角废纸团、私心踢纸条、半画椭圆镜框
         if (curSeg === 2) {
-          if (!eb3Said) { eb3Said = true; qTalk('eb3', .3); }
+          if (!eb3Said) { eb3Said = true; if (G.once && G.once.draftScraps) said.eb3c = true; else if (G.once) G.once.draftScraps = 1; qTalk('eb3', .3); }
           if (!eb4Said && (me.p.z < -52.5 || G.T - segStartT > 14)) { eb4Said = true; qTalk('eb4', .3); }
 
           if (!secretKicked && (me.p.z < -54.5 || G.T - segStartT > 20)) {
@@ -13207,6 +13243,9 @@ window.PLAY_end_c = K => {
       mkMat(new T3.MeshBasicMaterial({ color: 0x67aef8, transparent: true, opacity: .16, side: T3.BackSide, fog: false, depthWrite: false }))
     );
     earthG.add(earthMesh, earthCloudMesh, earthHaloMesh);
+    const skipEarth = !!(G.seen && G.seen.jump || G.once && G.once.earthSeen);
+    if (skipEarth) earthG.visible = false;
+    else if (G.once) G.once.earthSeen = 1;
     addObj(earthG);
 
     // 跟随飘上月亮的半颗红苹果（在月面踢出不会轻易落地的超长抛物线）
@@ -14183,17 +14222,23 @@ window.PLAY_end_c = K => {
 
         enqueueTalk('ec14', .35);
         while (alive && (!said.ec14 || busy())) yield 0;
-        yield 1.4;
-        enqueueTalk('ec15', .35);
-        while (alive && (!said.ec15 || busy())) yield 0;
+        if (!skipEarth) {
+          yield 1.4;
+          enqueueTalk('ec15', .35);
+          while (alive && (!said.ec15 || busy())) yield 0;
+        } else if (G.once && !G.once.nx7 && X.L && X.L.nx7) {
+          yield 1.2;
+          enqueueTalk('nx7', .35);
+          while (alive && (talkQ.length || busy())) yield 0;
+        }
 
         let seg5NoDoneT = 0;
         while (alive) {
           yield 0;
-          speakBridgeIfNeeded(['ec15b', 'ec15c']);
+          speakBridgeIfNeeded(skipEarth ? ['ec15c'] : ['ec15b', 'ec15c']);
           if (said.ec15c && !busy() && !talkQ.length) {
             if (!seg5NoDoneT) seg5NoDoneT = G.T;
-            if (G.T - seg5NoT >= 46.0 && (G.T - stageStartT >= minTotalAfterSeg5 || G.T - seg5NoDoneT >= 4.2)) break;
+            if (G.T - seg5NoT >= (skipEarth ? 28.0 : 46.0) && (G.T - stageStartT >= minTotalAfterSeg5 || G.T - seg5NoDoneT >= 4.2)) break;
           }
         }
       } else {
@@ -14217,9 +14262,15 @@ window.PLAY_end_c = K => {
         FX.step();
         me.on = true;
         while (alive && (!said.ec19 || busy())) yield 0;
-        yield 1.6;
-        enqueueTalk('ec15', .35);
-        while (alive && (!said.ec15 || busy())) yield 0;
+        if (!skipEarth) {
+          yield 1.6;
+          enqueueTalk('ec15', .35);
+          while (alive && (!said.ec15 || busy())) yield 0;
+        } else if (G.once && !G.once.nx7 && X.L && X.L.nx7) {
+          yield 1.2;
+          enqueueTalk('nx7', .35);
+          while (alive && (talkQ.length || busy())) yield 0;
+        }
 
         let seg5IdleDoneT = 0;
         while (alive) {
@@ -14227,7 +14278,7 @@ window.PLAY_end_c = K => {
           speakBridgeIfNeeded(['ec19b']);
           if (said.ec19b && !busy() && !talkQ.length) {
             if (!seg5IdleDoneT) seg5IdleDoneT = G.T;
-            if (G.T - seg5IdleT >= 22.0 && (G.T - stageStartT >= minTotalAfterSeg5 || G.T - seg5IdleDoneT >= 4.2)) break;
+            if (G.T - seg5IdleT >= (skipEarth ? 14.0 : 22.0) && (G.T - stageStartT >= minTotalAfterSeg5 || G.T - seg5IdleDoneT >= 4.2)) break;
           }
         }
       }
@@ -16369,7 +16420,7 @@ window.PLAY_idle = K => {
     if (busy() || !ok(s)) { still = 0; return; } still += dt; if (talking || still < (round ? 14 : s === 'quiz' ? 6.5 : 7.5)) return;
     const [p, max] = S[s], used = G.L.idleSaid = G.L.idleSaid || {}; let i = 0;
     if (s === 'quiz') { for (i = 1; i <= max && (used[p + i] || !has(p + i)); i++); if (i > max) return; }
-    else { i = ++n; if (i > max) { n = 1; i = 1; round++; } (G.L.idleAt = G.L.idleAt || {})[s] = n; if (!has(p + i)) return; }
+    else { i = ++n; if (i > max) return; (G.L.idleAt = G.L.idleAt || {})[s] = n; if (!has(p + i)) return; }
     const id = p + i; used[id] = 1; talking = true; still = 0; run(function* () { if (s === 'road') hop(); yield* say(id, .2); talking = false; });
   } };
 };
@@ -24000,12 +24051,13 @@ window.PLAY_nc = K => {
 window.PLAY_paint = K => {
   const { T3, M, box, door, label, FX, me, run, tween, fade, say, hush, busy, G, home, X } = K;
   const V3 = T3.Vector3, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, sm = (x, a, b) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-  const BASE = 'open/', NINE = ['ink', 'wave', 'dots', 'bauhaus', 'cube', 'dawn', 'scream', 'speed', 'abs', 'gold', 'cut', 'pop']; // 也是没自己挑的时候，一幅接一幅的次序：他的话是按这个次序往下说的
+  const BASE = 'open/', NINE = ['ink', 'wave', 'dots', 'bauhaus', 'cube', 'dawn', 'scream', 'speed', 'glass', 'abs', 'mask', 'gold', 'etch', 'cut', 'bone', 'page', 'pop']; // 也是没自己挑的时候，一幅接一幅的次序：他的话是按这个次序往下说的
   // f 文件，g 全局名，p 起点 x z 朝向 俯仰，sky 字幕按它定深浅
   const PL = {
     star: { f: 'world', g: 'OPEN', p: [-3, 6, 0, .10], sky: 0x101a34 }, bauhaus: { f: 'bauhaus', g: 'BAUHAUS', p: [0, 30, 0, .06], sky: 0xe9e4d8 }, ink: { f: 'ink', g: 'INK', p: [0, 14, 0, .06], sky: 0xeee9dc },
-    wave: { f: 'wave', g: 'WAVE', p: [0, 21, 0, .14], sky: 0xe6dcc0 }, dots: { f: 'dots', g: 'DOTS', p: [0, 5, .12, 0], sky: 0xcfd8c4 }, cube: { f: 'cube', g: 'CUBE', p: [0, 4.6, 0, -.08], sky: 0x3a2f22 },
+    wave: { f: 'wave', g: 'WAVE', p: [0, 21, 0, .14], sky: 0xe6dcc0 }, dots: { f: 'dots', g: 'DOTS', p: [0, 5, .12, 0], sky: 0xcfd8c4 }, cube: { f: 'cube', g: 'CUBE', pre: ['oil', 'cafe'], p: [0, 4.6, 0, -.08], sky: 0x3a2f22 },
     gold: { f: 'gold', g: 'GOLD', p: [0, 17, 0, .04], sky: 0x4a3414 }, dawn: { f: 'dawn', g: 'DAWN', pre: ['brush'], p: [0, 3, 0, .02], sky: 0x9fb0bd }, scream: { f: 'scream', g: 'SCREAM', pre: ['brush'], p: [0, 30, 0, .08], sky: 0x7a2a18 }, speed: { f: 'speed', g: 'SPEED', pre: ['brush'], p: [0, 0, 0, .05], sky: 0x2c2450 }, abs: { f: 'abs', g: 'ABS', p: [0, 3, 0, 0], sky: 0xefe6cc }, cut: { f: 'cut', g: 'CUT', p: [0, 8, 0, .02], sky: 0xefe8d8 }, pop: { f: 'pop', g: 'POP', p: [0, 1, 0, 0], sky: 0xf0e6d8 },
+    mask: { f: 'mask', g: 'MASK', pre: ['oil'], p: [0, 6, 0, .05], sky: 0x9fb6c8 }, bone: { f: 'bone', g: 'BONE', pre: ['oil'], p: [0, 0, 0, .04], sky: 0x6a2f1e }, etch: { f: 'etch', g: 'ETCH', p: [0, 0, 0, .08], sky: 0xe6dfcc }, page: { f: 'page', g: 'PAGE', p: [0, 0, 0, 0], sky: 0xe9dfc4 }, glass: { f: 'glass', g: 'GLASS', pre: ['oil'], p: [.6, 2.6, .10, .02], sky: 0xa8977a },
   };
 
   // ------------------------------------------------------------- 搭地方：每次只占几毫秒，走着路也不顿
@@ -24189,10 +24241,20 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     cut: `vec3 go(){vec2 p=u*vec2(as,1.);float l=.52+.10*sin(p.x*3.1+.6)+.05*sin(p.x*8.3+2.)+.02*sin(p.x*19.);float s=clamp(k/.44,0.,1.),o=ez((k-.42)/.58),hd=s*as;float cutn=step(p.x,hd);if(o<=0.){float d=abs(p.y-l);vec3 c=A(u);c=mix(c,c*.55,cutn*(1.-smoothstep(.004,.022,abs(p.y-l+.012))));return mix(c,vec3(.98,.96,.91),cutn*(1.-smoothstep(.0035,.0050,d)));}vec3 c=B(u);for(int j=0;j<2;j++){float g=j==0?1.:-1.;vec2 pv=vec2(as*(j==0?.25:.72),g>0.?1.2:-.2);vec2 q=ro(g*.42*o)*(p-pv-vec2(0.,g*o*1.35))+pv;vec2 q2=q+vec2(-.022,.030);float a=(q.y-l)*0.;float L=.52+.10*sin(q.x*3.1+.6)+.05*sin(q.x*8.3+2.)+.02*sin(q.x*19.),L2=.52+.10*sin(q2.x*3.1+.6)+.05*sin(q2.x*8.3+2.)+.02*sin(q2.x*19.);float in2=smoothstep(-.02,.02,(q2.y-L2)*g)*step(0.,q2.x)*step(q2.x,as);c*=1.-.42*in2*(1.-.5*o);float d=(q.y-L)*g;bool ok=d>0.&&q.x>0.&&q.x<as&&(g>0.?q.y<1.:q.y>0.);if(ok){c=A(q/vec2(as,1.));c=mix(vec3(.98,.96,.91),c,smoothstep(.0035,.0048,d));}}return c;}`,
     // 印成四张，一张一张换版
     pop: `vec3 ink3(vec3 c,float q){float l=dot(c,vec3(.3,.59,.11));vec3 a=q<.5?vec3(.93,.13,.33):q<1.5?vec3(.05,.55,.80):q<2.5?vec3(.97,.80,.05):vec3(.16,.62,.36),b=q<.5?vec3(1.,.86,.12):q<1.5?vec3(1.,.55,.70):q<2.5?vec3(.90,.18,.13):vec3(.98,.93,.84);vec2 g=ro(.6)*u*vec2(as,1.)*110.;float d=length(fract(g)-.5);return l<.26?vec3(.05):l<.58?mix(b,a,step(d,.20+.42*(.58-l)*2.2)):b;}vec3 go(){float t=floor(k*12.);if(t<1.)return A(u);if(t>=11.)return B(u);vec2 g=u*2.,i=floor(g),f=fract(g);float n=i.x+i.y*2.,on=step(n*1.1+1.,t),nw=step(n*1.1+5.5,t);vec3 c=on>.5?ink3(nw>.5?B(f):A(f),mod(n+t,4.)):A(u);vec2 e=min(f,1.-f)*res*.5;if(on>.5&&min(e.x,e.y)<3.)c=vec3(.04);return c;}`,
+    // 眼前这块景软了，从上沿往下瘫，后头是亮堂堂的海滩
+    mask: `vec3 go(){float x=u.x*as,w=.6*sin(x*2.1+.7)+.3*sin(x*4.7+2.)+.25*vn(vec2(x*2.6,3.)),e=ez(k);float sag=e*e*(1.18+.34*w);float y0=1.-sag+.05*sin(x*3.+k*5.)*e;if(u.y>y0){float d=u.y-y0;vec3 c=B(u);return c*(1.-.34*exp(-d*26.)*(1.-e*.6));}float t=u.y/max(y0,.001);float bend=.10*e*sin(t*3.1+x*1.6)*(1.-t*.4);vec2 q=vec2(u.x+bend,mix(u.y,1.-pow(1.-t,1.+1.7*e),min(1.,e*1.4)));vec3 c=A(q);float rim=smoothstep(.055,0.,y0-u.y)*e;c*=.86+.26*sin(t*2.6+w*2.)*e;return mix(c,c*1.5+.06,rim*.55);}`,
+    // 红雾漫上来，把眼前的吃掉；雾散了，已经不知道是哪儿
+    bone: `vec3 go(){vec2 p=u*vec2(as,1.);float f=.5*vn(p*3.+vec2(k*1.3,-k*2.2))+.3*vn(p*7.-vec2(k*2.,k*3.))+.2*vn(p*17.+k*4.);float a=smoothstep(0.,.30,k*1.9-u.y*.62-f*.55),b=smoothstep(0.,.34,k*2.05-.95-(1.-u.y)*.42-f*.40);vec3 F=mix(vec3(.34,.10,.05),vec3(.80,.36,.13),clamp(f*1.3-.15+u.y*.25,0.,1.));F*=.80+.35*vn(p*vec2(40.,11.));vec3 c=mix(A(u+a*(f-.5)*.05),F,a);return mix(c,B(u+(1.-b)*(f-.5)*.05),b);}`,
+    // 铜版画：整张画化成刻线，再揭出那边
+    etch: `float hx_(vec2 p,float a,float f,float d){float s=p.x*sin(a)+p.y*cos(a)+.0022*sin(p.x*29.+p.y*17.)+.004*vn(p*9.);float q=abs(fract(s*f)-.5)*2.;return smoothstep(d-.16,d+.16,q);}vec3 pr_(vec3 c,vec2 p){float D=1.-dot(c,vec3(.3,.59,.11));float l=min(min(hx_(p,.62,112.,D*1.25-.05),hx_(p,-.55,112.,(D-.42)*1.6)),hx_(p,1.52,128.,(D-.68)*2.4));return mix(vec3(.085,.07,.06),vec3(.93,.895,.81)*(.95+.08*vn(p*40.)),l);}vec3 go(){vec2 p=u*vec2(as,1.);float n=vn(p*2.6)*.6+vn(p*7.)*.4;vec3 a=A(u),b=B(u);float f1=smoothstep(0.,.10,k*2.5-u.x*.85-n*.42),f2=smoothstep(0.,.10,(k-.40)*2.35-(1.-u.y)*.62-n*.40),w=smoothstep(.44,.60,k+.10*(n-.5));vec3 c=mix(a,pr_(mix(a,b,w),p),f1);return mix(c,b,f2);}`,
+    // 眼前这幅画越缩越小，缩成书页上一张插图；人从画框底下掉到了页边上
+    page: `vec3 go(){vec2 p=(u-.5)*vec2(as,1.);float e=ez(k/.72),s=mix(1.,.20,e),o=ez((k-.46)/.54);vec2 c=vec2(-.10*as*e,.10*e+.86*o);float z=mix(.34,1.,ez(k/.95));vec2 bu=vec2(.5)+(u-.5)*z+vec2(0.,.10*(1.-z)-.0);vec3 b=B(clamp(bu,.002,.998));vec2 q=(p-c)/s,h=vec2(as,1.)*.5;vec2 d=abs(q)-h;float m=max(d.x,d.y)*s;float w=.030*smoothstep(0.,.25,k);if(m<0.)return A(q/vec2(as,1.)+.5);float sh=exp(-max(max(abs(p.x-c.x+.008)-h.x*s,abs(p.y-c.y+.014)-h.y*s)-w,0.)*42.);b*=1.-.38*sh*smoothstep(0.,.2,k);if(m<w){float t=m/w,l=d.x>d.y?q.y*s:q.x*s;float g=.5+.5*sin(l*38.);vec3 gd=mix(vec3(.62,.42,.12),vec3(1.,.86,.48),vn(vec2(l*60.,t*4.))*.7+.3*smoothstep(.2,.6,t));vec3 bl=mix(vec3(.12,.23,.55),vec3(.62,.24,.26),step(.5,g));vec3 f=t<.10||t>.90?vec3(.10,.07,.05):t<.42?gd:t<.50?vec3(.12,.08,.05):mix(bl,vec3(.93,.90,.82),step(.86,vn(vec2(l*90.,t*9.)))*.8);return f;}return b;}`,
+    // 一道水银从左抹到右：抹过去的地方，左右就反了
+    glass: `vec3 go(){float e=ez(k/.56),x=mix(-.06,1.06,e),d=(u.x-x)*as,s=smoothstep(.40,.98,k);vec3 a=A(u);float w=.5+.5*sin(k*3.14159);if(d>0.){float n=exp(-d*26.)*w;return a+vec3(.80,.86,.88)*n*.45;}vec2 m=vec2(1.-u.x,u.y);float r=.004*vn(vec2(u.y*7.,u.x*3.))*(1.-s);vec3 q=A(m+r);float g=dot(q,vec3(.3,.55,.15));q=mix(q,vec3(g)*vec3(.92,.97,.96),.28)*.93;q+=vec3(.75,.80,.82)*(exp(d*15.)*.65*w+.10*exp(d*2.6)*w);float t=.62*vn(u*vec2(as,1.)*3.1)+.38*vn(u*vec2(as,1.)*11.);float o=smoothstep(0.,.20,s*1.22-t);return mix(q,B(u),o);}`,
     // 颜料自己往下淌，底下是走廊
     hall: `vec3 go(){float x=u.x*as,v=.55*vn(vec2(x*5.,1.))+.30*vn(vec2(x*17.,4.))+.15*vn(vec2(x*46.,9.));float t=pow(k,1.7)*2.3*(.45+v),y=1.-t;float d=u.y-y;if(d>0.)return B(u);float h=smoothstep(-.09,0.,d);vec2 q=vec2(u.x+(vn(vec2(x*20.,u.y*4.+t*3.))-.5)*.02*k,u.y+t*.86);vec3 c=A(q);c*=1.+.35*h*(vn(vec2(x*70.,2.))-.35);return mix(c,c*.55,smoothstep(-.012,0.,d)*.8);}`,
   };
-  const LEN = { star: 3.0, bauhaus: 2.7, ink: 3.6, wave: 2.6, dots: 2.8, cube: 2.8, gold: 2.8, dawn: 3.6, scream: 3.2, speed: 2.5, abs: 2.8, cut: 3.0, pop: 2.6, hall: 3.4 };
+  const LEN = { star: 3.0, bauhaus: 2.7, ink: 3.6, wave: 2.6, dots: 2.8, cube: 2.8, gold: 2.8, dawn: 3.6, scream: 3.2, speed: 2.5, abs: 2.8, cut: 3.0, pop: 2.6, mask: 3.2, bone: 3.4, etch: 3.4, page: 3.4, glass: 2.9, hall: 3.4 };
   const lens = () => {
     const Q = new T3.Scene(), C = new T3.OrthographicCamera(-1, 1, 1, -1, 0, 1), P = { tA: null, tB: null, mode: null, shot: 0, k: 0 }, U = { tA: { value: null }, tB: { value: null }, k: { value: 0 }, h: { value: .5 }, as: { value: 1 }, res: { value: new T3.Vector2(1, 1) } }, z = new T3.Vector2(), ms = {};
     const m = new T3.Mesh(new T3.PlaneGeometry(2, 2)); m.frustumCulled = false; Q.add(m);
@@ -24210,18 +24272,23 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
   const rad = {}; const near2 = (x, z, L, q) => { for (const o of L) if (Math.hypot(x - o[0], z - o[1]) < o[2] + q) return true; return false; };
   const FREE = {
     star: (x, z, w) => { if (!rad.star) rad.star = w.S.children.filter(m => m.userData.nm).map(m => { const n = m.userData.nm, r = (m.userData.lod || [0, 3])[1]; return [m.position.x, m.position.z, n[0] === 't' ? .28 : Math.min(2.4, r * .20)]; }); return Math.hypot(x / 1.15, z + 26) < 122 && !near2(x, z, rad.star, .22); },
-    bauhaus: (x, z, w) => z < 64 && z > -580 && Math.abs(x) < (z > 24 ? 70 : 125) && !w.blocked(x, z, me.p.y),
-    ink: (x, z, w) => w.lim(x, z) && z < 40 && z > -460 && w.h(x, z) < 1.6, /* the foot of a peak, never up its face */
+    bauhaus: (x, z, w) => z < 64 && z > -580 && Math.abs(x) < (z > 24 ? 70 : 125) && !w.blocked(x, z, G.paintAt().id === 'bauhaus' ? me.p.y : w.h(x, z)),
+    ink: (x, z, w) => w.pst ? Math.hypot(x - w.U.pk.value.x, z - w.U.pk.value.y) < 1.9 : w.lim(x, z) && z < 40 && z > -460 && w.h(x, z) < 1.6, /* the foot of a peak, never up its face */
     wave: (x, z, w) => Math.abs(x) < (w && w.inv ? 7 : 1.15) && z < 23.5 && z > -212,
-    cube: (x, z) => { const d = Math.hypot(x, z); return d > 1.65 && d < 6.5; },
+    cube: (x, z, w) => { if (w && w.fixed >= 1) return !w.blocked(x, z); const d = Math.hypot(x, z); return d > 1.65 && d < 6.5; },
     dots: (x, z, w) => !w.blocked(x, z) && x < 75 && z < 60 && z > -135,
     dawn: (x, z, w) => !w.blocked(x, z),
     scream: (x, z) => Math.abs(x) < 1.32 && z < 43 && z > -150,
-    speed: (x, z, w) => Math.abs(x) < 1.8 && !(w.near && (z - w.zr) * w.dir > .3),
+    speed: (x, z, w) => Math.abs(x) < (w.pap && Math.abs(z - w.zr) > 9 ? 4.2 : w.pap ? 1.8 + .45 * Math.max(0, Math.abs(z - w.zr) - 1) : 1.8) && !(w.near && (z - w.zr) * w.dir > .3),
     abs: (x, z, w) => !w.blocked(x, z),
-    gold: (x, z, w) => !w.blocked(x, z) && !w.trees.some(q => Math.hypot(x - q.x, z - q.z) < .55) && z > -120,
+    gold: (x, z, w) => !w.blocked(x, z) && !w.trees.some(q => Math.hypot(x - q.x, z - q.z) < .55),
     cut: (x, z, w) => !w.blocked(x, z),
     pop: (x, z, w) => !w.blocked(x, z),
+    mask: (x, z, w) => z < 46 && Math.abs(x) < 130 && !w.blocked(x, z),
+    bone: (x, z, w) => !w.blocked(x, z),
+    page: () => true,
+    glass: (x, z, w) => !w.blocked(x, z),
+    etch: (x, z, w) => !w.blocked(x, z) && (!w._gate || -z >= 106.1 || -z > w.u),
   };
 
   function* play() {
@@ -24235,85 +24302,162 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
 
   function* stage(P, cam) {
     G.stage = 'paint'; G.route = 'paint'; G.quiet = false; G.hold0 = 0; const W = X.W; X.H = { solid: false, walls: [], Ln: 0 };
-    let cur = null, id = '', sec = 0, stillHere = 0, tickA = null, prev = [0, 0], visits = 0, tell = null, moved = 0, walked = 0, live = null, MP = null, mscene = null, mcam = null, clock = 0, lastSaid = 0, going = false, gating = false, gate = null, gateN = 0; const re = !!G.painting, seen = G.paintSeen || (G.paintSeen = {}), spoke = {}, near0 = cam.near, far0 = cam.far, fov0 = cam.fov;
+    let cur = null, id = '', sec = 0, stillHere = 0, tickA = null, prev = [0, 0], visits = 0, tell = null, moved = 0, walked = 0, live = null, MP = null, mscene = null, mcam = null, clock = 0, lastSaid = 0, going = false, gating = false, gate = null, gateN = 0; const re = !!G.painting, seen = G.paintSeen || (G.paintSeen = {}), spoke = G.paintSpoke || (G.paintSpoke = {}), near0 = cam.near, far0 = cam.far, fov0 = cam.fov;
     cam.near = .2; cam.far = 1600; cam.fov = 62; cam.updateProjectionMatrix(); X.hum(0);
     // —— 口子：下一处就开在这一处里，自己走进去。dc 是站在那边的眼睛，跟这边的人一步不差
     const GP = window.PASS(T3), dc = new T3.PerspectiveCamera(62, cam.aspect, .2, 1600); dc.rotation.order = 'YXZ'; GP.warm(R, cam);
-    const GOES = { star: 'pq13', ink: 'pq24', wave: 'pq33', dots: 'pq44', bauhaus: 'pq54', cube: 'pq65', dawn: 'pq74', scream: 'pq84', speed: 'pq154', abs: 'pq94', gold: 'pq104', cut: 'pq114', pop: 'pq124' };
+    const GOES = { star: 'pq13', ink: 'pq24', wave: 'pq33', dots: 'pq44', bauhaus: 'pq54', cube: 'pq68', dawn: 'pq74', scream: 'pq84', speed: 'pq154', abs: 'pq94', gold: 'pq104', cut: 'pq118', pop: 'pq124', mask: 'pq164', bone: 'pq174', etch: 'pq183', page: 'pq194', glass: 'pq204' };
     const see = c => { const g = gate, a = g.phi - g.yaw, s = Math.sin(a), k = Math.cos(a), x = (c.position.x - g.O.x) * g.sc, z = (c.position.z - g.O.z) * g.sc; c.updateMatrixWorld(); dc.position.set(g.D.x + x * k + z * s, g.D.y + c.position.y - g.O.y + (g.up || 0), g.D.z - x * s + z * k); dc.rotation.set(c.rotation.x, c.rotation.y + a, 0); dc.fov = c.fov; dc.aspect = c.aspect; dc.near = c.near; dc.far = c.far; dc.updateProjectionMatrix(); dc.updateMatrixWorld(); };
     const spot = () => { const f = FREE[id], K = GP.fit(id), y0 = me.yaw, A = [0, .18, -.18, .4, -.4].map(a => y0 + a).concat([0, Math.PI].sort((a, b) => Math.cos(b - y0) - Math.cos(a - y0)), [.8, -.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, 3.1].map(a => y0 + a)); for (const lim of [K[Math.max(0, K.length - 3)], 0]) for (const t of A) for (const d of K) { if (d < lim) break; let ok = true; for (let s = .3; s <= d + .2 && ok; s += .3) ok = f(me.p.x - Math.sin(t) * s, me.p.z - Math.cos(t) * s, cur); if (ok) return { t, d }; } return null; };
-    const put = () => { const g = gate; if (id === 'speed') { g.O.set(0, 0, cur.zr); g.yaw = cur.dir > 0 ? Math.PI : 0; GP.start(id, g.O, g.yaw, Math.max(6, Math.abs(cur.zr - me.p.z))); X.noise(900, 1.6, .07, 'bandpass', 300); return true; } if (id === 'cut' && cur.shape) { const q = cur.shape, sd = q.f; cur.open(); g.O.set(q.x, 0, q.s.z + sd * .22); g.yaw = sd > 0 ? 0 : Math.PI; GP.start(id, g.O, g.yaw, Math.max(4.2, Math.abs(me.p.z - q.s.z))); X.noise(3000, .30, .22, 'highpass'); run(function* () { yield .5; X.noise(900, .5, .16, 'bandpass', 380); yield .45; X.noise(320, .30, .30, 'lowpass', 90); me.shake = Math.max(me.shake || 0, .02); }()); return true; } if (id === 'dawn') { const b = cur.bn; g.O.set(cur.U.bd.value.x + b.x * 15, .05, cur.U.bd.value.y + b.y * 15); g.yaw = -cur.az; GP.start(id, g.O, g.yaw, Math.max(8, Math.hypot(me.p.x - g.O.x, me.p.z - g.O.z))); X.noise(340, 1.8, .10, 'lowpass', 120); return true; } if (id === 'star' && cur.SK.to && Math.hypot(cur.SK.to.x - me.p.x, cur.SK.to.z - me.p.z) < 26) { const K = cur.SK.to, t = Math.atan2(me.p.x - K.x, me.p.z - K.z), d = Math.hypot(me.p.x - K.x, me.p.z - K.z), w = Math.atan2(Math.sin(t - me.yaw), Math.cos(t - me.yaw)); g.O.set(K.x, cur.h(K.x, K.z), K.z); g.yaw = t; GP.start(id, g.O, t, Math.max(4, d)); if (Math.abs(w) > .75 || me.pitch > .30) me.look = { yaw: Math.abs(w) > .75 ? t : undefined, pitch: -.22, t: 1.1 }; X.noise(2600, 1.8, .10, 'highpass', 700); X.noise(260, 1.8, .16, 'lowpass', 70); return true; } const q = spot(); if (!q) return false; const x = me.p.x - Math.sin(q.t) * q.d, z = me.p.z - Math.cos(q.t) * q.d; g.O.set(x, cur.h ? cur.h(x, z) : 0, z); g.yaw = q.t; GP.start(id, g.O, q.t, q.d); if (Math.abs(Math.atan2(Math.sin(q.t - me.yaw), Math.cos(q.t - me.yaw))) > .3 || Math.abs(me.pitch) > .35) me.look = { yaw: q.t, pitch: .03, t: .9 }; X.noise({ star: 420, bauhaus: 300, ink: 520, wave: 240, dots: 1800, gold: 3000, cut: 3600, pop: 1500, scream: 330, abs: 900 }[id] || 500, 1.4, .13, id === 'gold' || id === 'dots' || id === 'cut' ? 'bandpass' : 'lowpass', 200); return true; };
-    const shut = () => { gate = null; GP.stop(); P.mode = null; };
+    const put = () => { const g = gate; if (id === 'page' || id === 'glass') return false; if (id === 'speed') { g.O.set(0, 0, cur.zr); g.yaw = cur.dir > 0 ? Math.PI : 0; GP.start(id, g.O, g.yaw, Math.max(6, Math.abs(cur.zr - me.p.z))); X.noise(900, 1.6, .07, 'bandpass', 300); return true; } if (id === 'cut' && cur.shape) { const q = cur.shape, sd = q.f; cur.open(); g.O.set(q.x, 0, q.s.z + sd * .22); g.yaw = sd > 0 ? 0 : Math.PI; GP.start(id, g.O, g.yaw, Math.max(4.2, Math.abs(me.p.z - q.s.z))); X.noise(3000, .30, .22, 'highpass'); if (!q.np) run(function* () { yield .5; X.noise(900, .5, .16, 'bandpass', 380); yield .45; X.noise(320, .30, .30, 'lowpass', 90); me.shake = Math.max(me.shake || 0, .02); }()); return true; } if (id === 'mask') { const m = cur.ME.position; g.O.set(m.x, 0, m.z); g.yaw = Math.atan2(me.p.x - m.x, me.p.z - m.z); GP.start(id, g.O, g.yaw, Math.max(4, Math.hypot(me.p.x - m.x, me.p.z - m.z))); X.noise(420, 1.5, .10, 'lowpass', 150); K.tone(196, 2.4, .05, 'sine', 131); return true; } if (id === 'bauhaus' && cur.wl) { const z = cur.wl.Z, b = me.p.z < z; cur.wl.open = 1; g.O.set(0, 0, z + (b ? -2.9 : .22)); g.yaw = b ? Math.PI : 0; GP.start(id, g.O, g.yaw, Math.max(4, Math.hypot(me.p.x, me.p.z - z))); X.noise(260, 2.2, .24, 'lowpass', 110); X.noise(1500, .06, .16, 'bandpass'); run(function* () { yield 2.0; if (id !== 'bauhaus') return; X.noise(180, .22, .36, 'lowpass', 60); me.shake = Math.max(me.shake || 0, .02); }()); return true; } if (id === 'bone' && cur.door) { const d = cur.door; g.O.set(d.x, 0, d.z); g.yaw = d.yaw; GP.start(id, g.O, g.yaw, Math.max(3.2, Math.hypot(me.p.x - d.x, me.p.z - d.z))); K.tone(92, 1.5, .07, 'sawtooth', 138); X.noise(700, 1.1, .12, 'bandpass', 240); return true; } if (id === 'cube' && cur.C || id === 'abs') { const d = cur.door; g.O.set(d.x, 0, d.z); g.yaw = d.yaw; GP.start(id, g.O, g.yaw, Math.max(3.2, Math.hypot(me.p.x - d.x, me.p.z - d.z))); return true; } if (id === 'etch') { const d = cur.door; cur._gate = 1; g.O.set(d.x, 0, d.z); g.yaw = d.yaw; GP.start(id, g.O, g.yaw, Math.max(3.2, Math.hypot(me.p.x - d.x, me.p.z - d.z))); K.tone(262, 1.6, .05, 'triangle', 392); X.noise(2600, 1.2, .08, 'bandpass', 900); return true; } if (id === 'dawn') { const b = cur.bn; g.O.set(cur.U.bd.value.x + b.x * 15, .05, cur.U.bd.value.y + b.y * 15); g.yaw = -cur.az; GP.start(id, g.O, g.yaw, Math.max(8, Math.hypot(me.p.x - g.O.x, me.p.z - g.O.z))); X.noise(340, 1.8, .10, 'lowpass', 120); return true; } if (id === 'star' && cur.SK.to && Math.hypot(cur.SK.to.x - me.p.x, cur.SK.to.z - me.p.z) < 26) { const K = cur.SK.to, t = Math.atan2(me.p.x - K.x, me.p.z - K.z), d = Math.hypot(me.p.x - K.x, me.p.z - K.z), w = Math.atan2(Math.sin(t - me.yaw), Math.cos(t - me.yaw)); g.O.set(K.x, cur.h(K.x, K.z), K.z); g.yaw = t; GP.start(id, g.O, t, Math.max(4, d)); if (Math.abs(w) > .75 || me.pitch > .30) me.look = { yaw: Math.abs(w) > .75 ? t : undefined, pitch: -.22, t: 1.1 }; X.noise(2600, 1.8, .10, 'highpass', 700); X.noise(260, 1.8, .16, 'lowpass', 70); return true; } const q = spot(); if (!q) return false; const x = me.p.x - Math.sin(q.t) * q.d, z = me.p.z - Math.cos(q.t) * q.d; g.O.set(x, cur.h ? cur.h(x, z) : 0, z); g.yaw = q.t; GP.start(id, g.O, q.t, q.d); if (Math.abs(Math.atan2(Math.sin(q.t - me.yaw), Math.cos(q.t - me.yaw))) > .3 || Math.abs(me.pitch) > .35) me.look = { yaw: q.t, pitch: .03, t: .9 }; X.noise({ star: 420, bauhaus: 300, ink: 520, wave: 240, dots: 1800, gold: 3000, cut: 3600, pop: 1500, scream: 330, abs: 900 }[id] || 500, 1.4, .13, id === 'gold' || id === 'dots' || id === 'cut' ? 'bandpass' : 'lowpass', 200); return true; };
+    const shut = () => { if (cur && cur._gate) cur._gate = 0; gate = null; GP.stop(); P.mode = null; };
     // —— 怪办法：每幅画一件怪事，做成了才穿得过去。返回做到几成
-    let ts = {}, tp = 0; const HINT = { star: '按住鼠标左键，把天上的星星拖走', ink: '站到山脚下，抬起头，一直看到山顶上', wave: '在船上左右来回跑，跟着船晃的劲儿', dots: () => cur.mir.on ? '走到他面前去' : '走近他们看看', bauhaus: '连着蹦', cube: '朝一个方向，绕着桌子走', dawn: '扭头去看小船，再猛地回头', scream: '按住鼠标左键，捂住耳朵', speed: '顺着街一直往前跑，跑到他的话前头去', abs: '把没响过的都踩一遍', gold: '点鼠标左键，把手里的金箔贴到他们身上', cut: '按住鼠标左键，拖着剪刀，在纸上剪个门出来', pop: '对着货架上的罐子，点一下鼠标左键' }, ONCE = { star: 'pq11', ink: 'pq23', wave: 'pq31', dots: 'pq40', bauhaus: 'pq52', cube: 'pq64', dawn: 'pq70', scream: 'pq82', speed: 'pq151', abs: 'pq93', gold: 'pq101', cut: 'pq112', pop: 'pq121' }; let again = 0, ears = 0, jn = 0, j0 = 0, hintAt = 0; const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fwd = () => [-Math.sin(me.yaw), -Math.cos(me.yaw)];
+    let ts = {}, tp = 0; const PEN = { geese: 'pq25', moon: 'pq26', rain: 'pq27', hill: 'pq28' }; const HINT = { star: '按住鼠标左键，拖住天上的星星；甩一下再松手，它会飞出去', ink: () => told('pq22') && !cur.pdone ? '往左挪三步，使劲跳一下' : '站到山脚下，抬起头，看天上', wave: '在船上左右来回跑，跟着船晃的劲儿', dots: () => cur.mir.on ? told('pq43') ? '按住鼠标左键，把他吸过来' : '走到他面前去' : told('pq45') ? '按住鼠标左键，把彩点吸进手心；松手，就喷到准星那儿' : '走近他们看看', bauhaus: '走到墙板的黑把手旁边，顶着它横着走', cube: () => cur.fixed >= 1 ? cur.up ? '往门外走' : '按 W 站起来' : '坐到那把蓝椅子上去', dawn: () => cur.ph === 4 ? cur.on ? '抓着绳子别松，往后退' : '到栈桥尽头，按住鼠标左键抓住那根绳子' : '扭头去看小船，再猛地回头', scream: '按住鼠标左键，捂住耳朵', speed: '跑起来，再一下子站住', abs: () => cur.st === 2 ? '看着哪根线，按住 W，就滑上哪根线' : cur.st === 4 ? '往前走两步，再往后退' : cur.st === 0 ? '踩到线上去' : '', gold: () => cur.st === 'spin' || cur.st === 'fly' || cur.done ? '' : cur.st === 'hold' ? '别松手，绕着他们俩跑' : '走到拖在地上的袍角旁边，按住鼠标左键抓起来', cut: '按住鼠标左键，拖着剪刀，在纸上剪个门出来', pop: () => cur.m ? '再印一张：对着货架按住左键，往下一拉' : '看着货架，按住鼠标左键，往下一拉', mask: () => cur.hd() ? '抬起头，举到海平线上，再松手' : '按住鼠标左键，把挡在他脸前头的东西捏走', bone: '往它跟前再走近一点', etch: () => cur.open ? '继续往上，走进亮着的门' : cur.jp > 0 ? '再往前迈一步' : cur.u > cur.OWN - 4 ? '一脚迈出去' : '顺着楼梯一直往上走', glass: '走到凳子旁边，按住鼠标左键，把它抽走' }, ONCE = { star: 'pq11', ink: 'pq22', wave: 'pq31', dots: 'pq40', bauhaus: 'pq52', cube: 'pq66', dawn: 'pq70', scream: 'pq82', speed: 'pq151', abs: 'pq93', gold: 'pq105', cut: 'pq112', pop: 'pq121', mask: 'pq162', bone: 'pq174', etch: 'pq181', page: 'pq195', glass: 'pq202' }; let again = 0, ears = 0, jn = 0, j0 = 0, hintAt = 0; const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), fwd = () => [-Math.sin(me.yaw), -Math.cos(me.yaw)];
     const clack = d => run(function* () { for (let k = 0; k < 11; k++) { const f = d > 0 ? k : 10 - k, q = .16 * Math.pow(.80, f); X.noise(1500 - f * 60, .035, q, 'bandpass'); K.tone(420 - f * 14, .05, q * .3, 'square'); yield .055 + .004 * k; } }());
+    let sitN = 0;
+    function* chair() {
+      const w = cur, s = w.seat, e0 = me.eye, q0 = me.p.clone(), KS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], out = () => cur !== w || going, turn = (x, y) => { me.yaw -= x * .0022; me.pitch = clamp(me.pitch - y * .0020, -1.45, 1.45); }, keep = () => { if (!(MP && MP.on)) { me.on = false; if (!(MP && MP.k > 0)) G.grab = turn; } }; sitN = 1;
+      me.on = false; me.v.set(0, 0, 0); me.look = { yaw: Math.PI, pitch: -.12, t: 1.3 }; X.noise(260, .3, .12, 'lowpass', 90); yield tween(1.35, k => { if (out()) return; me.p.x = lerp(q0.x, s.x, k); me.p.z = lerp(q0.z, s.z, k); me.eye = lerp(e0, s.eye, k); }); K.tone(130, .16, .05, 'sawtooth', 96); X.noise(420, .22, .12, 'bandpass', 160);
+      const t0 = G.T; yield () => { if (!out()) keep(); return out() || w.k >= 1 || G.T - t0 > 3; }; if (!out()) { w.sitn = 1; let t1 = 0, l1 = G.T; yield () => { if (!out()) keep(); if (!(MP && MP.on)) t1 += G.T - l1; l1 = G.T; return out() || (again ? t1 > .3 : told('pq67') && gone('pq67', TT.pq67) || t1 > 6); }; if (!out()) w.sit(); }
+      let t2 = 0; yield () => { if (out()) return true; keep(); if (w.fixed < 1) return false; t2 = t2 || G.T; return G.T - t2 > .8 && !(MP && MP.on) && KS.some(k => G.key[k]); };
+      if (!out()) { hint(''); const c = w.C.seat, a = .95, b = -1.72; me.p.x = c.x; me.p.z = c.z; prev = [c.x, c.z]; X.noise(300, .3, .10, 'lowpass', 90); yield tween(.9, k => { if (out()) return; me.p.x = lerp(c.x, a, k); me.p.z = lerp(c.z, b, k); me.eye = lerp(s.eye, e0, k); }); if (!out()) { prev = [me.p.x, me.p.z]; w.up = 1; } }
+      sitN = 0; me.eye = e0; if (G.grab === turn) G.grab = null; if (cur === w && !(w.fixed >= 1)) ts.on = 0; if (!out() && !(MP && MP.on)) me.on = true;
+    }
+    const WKEY = { CMB: 'pq53', MBC: 'pq55', CBM: 'pq56', BMC: 'pq57', BCM: 'pq58', MCB: 'pq59' }, WALLS = Object.values(WKEY);
     const TRICK = {
       // 颜料没干：星星一颗颗拖走，最后把月亮拽下来
       star: (s, dt) => { const W_ = cur, Q = W_.SK; if (!Q.s.length) return 0; const thud = (v, f = 120) => { X.noise(f, .6, v, 'lowpass', 45); me.shake = Math.max(me.shake || 0, v * .14); };
         if (Q.fall) { if (!Q.to || Q.fall.t < 3.1) { const q = spot(), x = q ? me.p.x - Math.sin(q.t) * q.d : me.p.x + fwd()[0] * 5, z = q ? me.p.z - Math.cos(q.t) * q.d : me.p.z + fwd()[1] * 5; if (!Q.to) Q.to = { x, z }; const a = Math.min(1, dt * 3); Q.to.x += (x - Q.to.x) * a; Q.to.z += (z - Q.to.z) * a; } if (Q.fall.done) return 1; const e = W_.drop(dt, me.p, Q.to);
           if (e === 'hit') { G.quit(.35); [1, 1.19, 1.5, 2.0, 2.74, 3.76].forEach((k, i) => K.tone(196 * k, 4.2 / (1 + i * .5), .11 / (1 + i * .35), 'sine', 196 * k * .985)); X.noise(1500, .22, .34, 'bandpass', 500); thud(.34); } else if (e === 'land') thud(.5, 100); else if (e === 'tree') { for (let k = 0; k < 5; k++) K.tone(300 - k * 24, .07, .05, 'square', 160, k * .045); X.noise(1900, .35, .26, 'bandpass', 500); K.tone(96, 1.2, .05, 'sawtooth', 48); } else if (e === 'down') { thud(.42, 150); X.noise(3200, .9, .12, 'highpass', 1500); } else if (e === 'stop') { X.noise(3000, 1.6, .12, 'highpass', 900); K.tone(420, 1.1, .05, 'sine', 90); }
           if ((s.r = (s.r || 0) - dt) < 0 && Q.fall.t > 1.7 && Q.fall.t < 4.05) { s.r = .13; X.noise(85 + Math.random() * 40, .3, .20, 'lowpass', 50); } return .95; }
-        const e = W_.grab(held && me.on, cam, dt, again ? 1 : told('pq14') && gone('pq14', TT.pq14) ? 0 : 99), N5 = [523, 587, 659, 784, 880, 1047];
+        const e = W_.grab(held && me.on, cam, dt, again ? 1 : told('pq15') ? gone('pq15', TT.pq15) ? 0 : 99 : told('pq14') && gone('pq14', TT.pq14) ? 0 : 99), N5 = [523, 587, 659, 784, 880, 1047];
         if (e === 'take') X.noise(380, .16, .07, 'bandpass'); else if (e === 'out') { const f = N5[Q.n % 6]; K.tone(f * .5, .16, .12, 'sine', f * 1.5); K.tone(f * 2, 1.1, .045, 'sine', 0, .10); X.noise(1300, .22, .16, 'bandpass', 320); me.shake = Math.max(me.shake || 0, .008); } else if (e === 'moon') { K.tone(98, .9, .14, 'sine', 147); X.noise(600, .7, .22, 'bandpass', 140); me.shake = Math.max(me.shake || 0, .02); } else if (e === 'snap') { K.tone(92, .5, .14, 'sine', 196); K.tone(196, .5, .08, 'sine', 92, .12); me.shake = Math.max(me.shake || 0, .014); } else if (e === 'fall') { X.noise(900, 1.2, .24, 'bandpass', 110); K.tone(640, 1.15, .07, 'sine', 130); }
+        for (const [k, v, j] of Q.q.splice(0)) { if (k === 'toss') { X.noise(420 + v * 260, .5, Math.min(.2, .06 + v * .05), 'bandpass', 1500); K.tone(330, .4, .05, 'sine', 330 + v * 220); } else if (k === 'click') { const f = N5[j % 6]; K.tone(f * 2, 1.3, .05 + .09 * v, 'sine'); K.tone(f * 5.4, .5, .02 + .05 * v, 'sine'); X.noise(2600, .06, .10 + .22 * v, 'bandpass', 900); me.shake = Math.max(me.shake || 0, .006 + .010 * v); } else if (k === 'bounce') { K.tone(150, .3, Math.min(.12, .03 + v * .05), 'sine', 90); X.noise(320, .25, Math.min(.12, .02 + v * .05), 'lowpass', 120); } else if (k === 'ding') { [1, 2.0, 2.76, 5.4].forEach((m, i) => K.tone(147 * m, 3.4 / (1 + i * .7), (.06 + .10 * v) / (1 + i * .5), 'sine', 147 * m * .99)); X.noise(1100, .18, .12 + .16 * v, 'bandpass', 300); me.shake = Math.max(me.shake || 0, .012 + .02 * v); } }
         if (Q.h >= 0 && Q.sp > .12 && (s.m = (s.m || 0) - dt) < 0) { s.m = .085; X.noise(210 + 620 * Math.min(1, Q.sp), .22, Math.min(.12, .025 + Q.sp * .05), 'bandpass', 150); } return Math.min(.6, Q.n * .15); },
       // 在最守规矩的街上蹦
-      bauhaus: (s, dt) => { s.n = s.n || 0; s.j ??= G.jumps; if (G.jumps > s.j) { s.n++; s.q = 0; me.shake = Math.max(me.shake, .012 * s.n); X.noise(1400 - s.n * 120, .06, .10, 'bandpass'); } s.j = G.jumps; if ((s.q = (s.q || 0) + dt) > 2.6) s.n = 0; return s.n >= 6 && !me.air ? 1 : s.n / 6.01; },
+      bauhaus: (s, dt) => { const w = cur.wl; if (!w) return 0; const n = again ? w.sw : WALLS.filter(k => told(k)).length; if (n >= 3 && !w.mv && !busy() && (again || since > .5 && !(w.sw && !told(WKEY[w.key])))) return 1; return Math.min(.99, n / 3.2); },
       // 走出一个圈，首尾接上
-      ink: (s, dt, v) => { if (s.go) { s.go += dt; cur.U.pour.value = Math.min(1, s.go / 5.2); return s.go > 5.4 ? 1 : .84; } if (!s.w || (s.w -= dt) < 0) { s.w = .15; s.a = cur.top(me.p.x, me.p.z, me.yaw); } const ok = v < 1.4 && (s.a > .34 && me.pitch > Math.max(.30, Math.min(.72, s.a * .80)) || me.pitch > .66); s.k = ok ? (s.k || 0) + dt : Math.max(0, (s.k || 0) - dt * 2); if (s.k > 1.5 && (again || told('pq23') && !busy())) { s.go = .001; X.noise(240, 3.6, .22, 'lowpass', 70); X.noise(1500, 3.0, .05, 'bandpass', 300); } return Math.min(.6, s.k / 2.5); },
+      ink: (s, dt, v) => { if (cur.U.pour.value >= 1 && !s.go) return 1;
+        // 抬起头，手里多一支饱墨的大笔：按住左键在天上抹一下，抹出什么就成什么
+        const on = !s.go && (again ? sec > 1 : cur.pdone && told('pq23') && gone('pq23', 99)) && !cur.pst, e = cur.pen(dt, on, held, cam, innerWidth / innerHeight);
+        if (s.go) { s.go += dt; cur.U.pour.value = Math.min(1, s.go / 5.2); return s.go > 5.4 ? 1 : .84; }
+        if (!on) return .1; const up = me.pitch > -.02; s.up = up ? (s.up || 0) + dt : 0;
+        if (e === 'down') { hint(''); s.dn = 1; X.noise(620, .16, .10, 'lowpass', 260); }
+        if (cur.spd > 2 && (s.w = (s.w || 0) - dt) < 0) { s.w = .09; X.noise(520 + Math.min(1600, cur.spd * 14), .15, Math.min(.12, .025 + cur.spd * .0011), 'bandpass', 420); }
+        if (PEN[e]) { if (!told(PEN[e])) s.nx = PEN[e]; s.last = e; me.shake = Math.max(me.shake || 0, e === 'hill' ? .012 : .003);
+          if (e === 'geese') { for (let k = 0; k < 9; k++) X.noise(900 + 500 * Math.random(), .07, .07, 'bandpass', 500); for (let k = 0; k < 7; k++) K.tone(460 + 70 * (k % 2) - k * 9, .16, .030 * (1 - k / 9), 'sawtooth', 390, .6 + k * .42 + Math.random() * .1); }
+          else if (e === 'moon') [523.25, 783.99, 1046.5, 1567.98].forEach((f, k) => K.tone(f, 4.2, .032, 'sine', 0, k * .16));
+          else if (e === 'rain') { X.noise(2600, 11, .10, 'bandpass', 1500); X.noise(420, 9, .07, 'lowpass', 220); s.rn = 10; }
+          else { X.noise(75, 3.2, .42, 'lowpass', 46); K.tone(49, 3, .10, 'sawtooth', 73); } }
+        if (s.rn > 0) { s.rn -= dt; if ((s.dr = (s.dr || 0) - dt) < 0) { s.dr = .05 + Math.random() * .12; K.tone(900 + Math.random() * 1500, .04, .006, 'sine', 500); } }
+        if (s.nx && !busy()) { if (!told(s.nx)) want.push(s.nx); s.nx = 0; }
+        const k = Object.keys(cur.got).length, hr = !busy() && !want.length && !s.nx; if (!s.dn && s.up > 2.6 && !s.h1) { s.h1 = 1; hint('按住鼠标左键，在天上随便画一笔'); }
+        // 画够了、手停下来了，墨才从天上浇下来；一直不画，也不把人困在这儿
+        if (hr && up && (again ? cur.n && cur.idle > 2.8 || s.up > 9 : k >= 2 && cur.idle > (k > 3 || cur.n > 7 ? 2.2 : 5.5) || k === 1 && cur.idle > 13 || !cur.n && s.up > 26)) { hint(''); s.go = .001; X.noise(240, 3.6, .22, 'lowpass', 70); X.noise(1500, 3.0, .05, 'bandpass', 300); }
+        return Math.min(.6, .3 + k * .1); },
       // 左右来回跑，把船摇翻。翻过来以后，出口自己开
       wave: (s, dt) => { if (!cur.inv) return Math.min(.95, cur.top / cur.LIM * .9); s.g = (s.g || 0) + dt; return s.g > 2.7 ? 1 : .95; },
       // 不散的那位跟你隔着一面镜子；走到面前，两个人撞在一起
-      dots: (s, dt) => { const m = cur.mir; if (!m.on) { if (again && sec > 5) cur.spawn(me); return .1; } if (m.b) return m.b > .7 ? 1 : .4; const e = cur.mirror(dt, me, again || told('pq43') && gone('pq43', TT.pq43) ? 0 : 3.2); if (e === 'hit') { for (let k = 0; k < 26; k++) K.tone(420 * Math.pow(2, (k * 7 % 24) / 12), .9, .035, 'sine', 0, k * .028); X.noise(2400, 1.4, .16, 'bandpass', 700); X.noise(160, .4, .24, 'lowpass', 60); me.shake = Math.max(me.shake || 0, .05); me.v.multiplyScalar(.2); } return .3; },
+      dots: (s, dt) => { const m = cur.mir; cur.arm = m.on && (held || m.pl > 0); if (!m.on) { if (again && sec > 5) cur.spawn(me); return .1; } if (m.b) return m.b > .7 ? 1 : .4; const fin = again || told('pq43') && gone('pq43', TT.pq43); let e = cur.mirror(dt, me, fin ? 0 : 3.2);
+        // 他也抬起了手：两个人对着吸，点在半道上滚成一团
+        s.f = fin ? (s.f || 0) + dt : 0; if (fin && !e && (m.pl > 0 || held && s.f > .3 || s.f > 7)) { if (!m.pl) { hint(''); X.noise(1500, 2.4, .14, 'bandpass', 3400); X.noise(150, 2.6, .20, 'lowpass', 70); } cur.pull(dt, me, held); if ((s.k = (s.k || 0) - dt) < 0) { s.k = .05; const f = 300 * Math.pow(2, m.pl * 2.2); K.tone(f * (1 + Math.random() * .5), .10, .026, 'sine'); } me.shake = Math.max(me.shake || 0, .004 * m.pl); if (m.pl > 1.28) { m.b = .001; e = 'hit'; } }
+        if (e === 'hit') { for (let k = 0; k < 26; k++) K.tone(420 * Math.pow(2, (k * 7 % 24) / 12), .9, .035, 'sine', 0, k * .028); X.noise(2400, 1.4, .16, 'bandpass', 700); X.noise(160, .4, .24, 'lowpass', 60); me.shake = Math.max(me.shake || 0, .05); me.v.multiplyScalar(.2); } return .3; },
       // 朝一个方向绕桌子一圈半
-      cube: (s, dt, v) => { if (!again && !told('pq64')) return 0; const a = Math.atan2(me.p.x, me.p.z), d = wrap(a - (s.y ?? a)); s.y = a; s.a = (s.a || 0); if (d * s.a < 0) s.a *= Math.exp(-Math.abs(d) * 3); s.a += d; const k = Math.abs(s.a) / 9.4, V = X.voice(); return V && V.id === 'pq64' ? Math.min(k, .98) : k; },
+      // 他说坐哪把都行，就是别坐哥哥那把：偏坐那一把，整间碎屋子就合上了
+      cube: (s, dt) => { if (!cur.C) return told('pq61') ? 1 : 0;
+        // 点一下准星对着的那块碎片，它就翻个面；背面是没碎过的那间屋
+        cur.live = !cur.sat && !s.on && (again ? sec > .6 : told('pq61') && gone('pq61', 6)) ? 1 : 0; cur.hold = again || told('pq66') || told('pq78') ? 2.2 : told('pq77') ? 1.5 : told('pq76') ? 2.4 : 4.2;
+        if (!held) s.h = 0; else if (!s.h) { s.h = 1; if (cur.flip()) { hint(''); X.noise(2100, .05, .16, 'bandpass'); X.noise(700, .20, .10, 'bandpass', 1500); K.tone(330 + 40 * (cur.nf % 5), .9, .018, 'triangle', 0, .22); s.rn = Math.max(s.rn || 0, 2.4); } }
+        if (s.rn > 0) { s.rn -= dt; if ((s.rw = (s.rw || 0) - dt) < 0) { s.rw = .7; X.noise(2500, 1.1, .008 + .006 * Math.min(6, cur.open), 'highpass', 1800); } }
+        if (cur.live && !again && !cur.nf && !told('pq66')) { s.lt = (s.lt || 0) + dt; if (s.lt > 3.2 && !s.hn) { s.hn = 1; hint('对着哪块碎片，点一下鼠标左键'); } if (s.lt > 11 && s.hn === 1) { s.hn = 2; hint(''); } }
+        if (!s.sl && told('pq78')) { s.sl = 1; cur.slap(); for (let k = 0; k < 16; k++) { X.noise(700 + Math.random() * 1500, .05, .14, 'bandpass', 0); K.tone(180 + Math.random() * 500, .05, .02, 'triangle', 0, k * .034); } X.noise(900, .7, .22, 'bandpass', 260); me.shake = Math.max(me.shake || 0, .008); }
+        if (!cur.whole && (again ? sec > 1 : told('pq66') && gone('pq66', TT.pq66) || told('pq78') && gone('pq78', 12.6))) { cur.whole = 1; K.tone(523, .6, .05, 'triangle'); K.tone(784, .8, .035, 'sine', 0, .09); X.noise(1700, .09, .10, 'bandpass'); } if (cur.whole && !cur.fixed && !s.on && Math.hypot(me.p.x - cur.chair.x, me.p.z - cur.chair.z) < .98) { s.on = 1; run(chair()); } return cur.fixed < 1 ? 0 : cur.C.go && cur.C.op > .55 ? 1 : .9; },
       // 替人家遮一遮：手里的金箔往他们身上拍，越遮越显眼
-      gold: (s, dt) => { const V = X.voice(); if (!cur.arm && (again || told('pq101') && !(V && V.id === 'pq101'))) { cur.arm = 1; K.tone(1568, .7, .03, 'sine'); K.tone(2093, .9, .02, 'sine', 0, .09); } if (cur.arm && held && cur.fling(cam)) { X.noise(2600, .22, .10, 'bandpass', 900); } if (cur.n >= (again ? 7 : 9) && (again || told('pq103') && gone('pq103', 12.9))) { s.g = (s.g || 0) + dt; return s.g > .9 ? 1 : .97; } return Math.min(.95, cur.n / 9.6); },
+      gold: () => cur.done && (again || told('pq108') && gone('pq108', 11) || told('pq109') && gone('pq109', TT.pq109d)) ? 1 : cur.st === 'spin' || cur.st === 'fly' || cur.done ? .97 : Math.min(.95, cur.lap / 3.2),
       // 沿着栈桥往回退，退到天亮以前
       // 你一扭头他就动，猛一回头抓现行
       dawn: (s, dt) => { const near = cur.ph < 2 ? cur.TB.position.x * .5 : 0, dx = near - me.p.x, dz = cur.TZ - me.p.z, d = Math.hypot(dx, dz), hf = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect), hid = Math.abs(wrap(Math.atan2(-dx, -dz) - me.yaw)) > Math.min(2.7, hf + Math.atan(2.9 / Math.max(d, .6)) + .03), ok = again || (cur.ph < 2 ? told('pq70') && gone('pq70', TT.pq70a) : told('pq71') && gone('pq71', TT.pq71)), e = cur.push(dt, hid, ok), wood_ = (v, f) => { X.noise(f, .20, v, 'bandpass', f * .55); K.tone(f * .22, .19, v * .30, 'sawtooth', f * .17); };
         if (e === 'drag' && (s.a = (s.a || 0) - dt) < 0) { s.a = .15 + Math.random() * .10; wood_(.17, 620 + Math.random() * 420); if (Math.random() < .3) K.tone(2300 + Math.random() * 500, .06, .03, 'triangle'); } else if (e === 'work' && (s.a = (s.a || 0) - dt) < 0) { s.a = .34; X.noise(190, .09, .16, 'lowpass'); } else if (e === 'splash') { X.noise(700, .9, .32, 'lowpass', 130); X.noise(2600, .5, .10, 'highpass', 1200); K.tone(210, .22, .10, 'sine', 70); } else if (e === 'rope' || e === 'creak') { K.tone(150 + Math.random() * 60, .26, .035, 'sawtooth', 110); X.noise(900, .10, .05, 'bandpass'); } else if (e === 'caught1' || e === 'caught2') { X.noise(1500, .07, .30, 'bandpass'); X.noise(200, .22, .30, 'lowpass', 80); for (let k = 0; k < 7; k++) K.tone(2100 + (k * 577 % 900), .07, .045 * Math.exp(-k * .25), 'triangle', 0, .04 + k * .055); me.shake = Math.max(me.shake || 0, .012); } else if (e === 'plop') { K.tone(170, .45, .28, 'sine', 48); X.noise(420, 1.1, .40, 'lowpass', 70); me.shake = Math.max(me.shake || 0, .03); } else if (e === 'hiss') { X.noise(3400, 3.2, .20, 'highpass', 900); X.noise(900, 2.6, .10, 'bandpass', 300); }
-        if (cur.ph === 4 && (s.q = (s.q || 0) + dt) > 1.4 && (again || told('pq72') && gone('pq72', TT.pq72))) { cur.slip(); X.noise(1800, .5, .24, 'bandpass', 300); K.tone(880, .4, .05, 'sawtooth', 140); } return cur.ph === 5 ? cur.sl > 3.5 ? 1 : .9 : cur.ph * .15; },
+        if (cur.ph === 4 && (s.q = (s.q || 0) + dt) > 1.4) {
+          // 他在桥头往回拽太阳；你抓住绳子往后退，它就越过海面过来了
+          const go = again || told('pq72') && gone('pq72', TT.pq72), cap = !go ? .30 : again || told('pq75') && gone('pq75', TT.pq75) ? 1.5 : .90; if (!cur.hush) cur.hush = () => { delete G.rush; };
+          if (!held) s.on = 0; else if (!s.on && !s.h && cur.reach(me.p) < 3.6) { s.on = 1; hint(''); X.noise(700, .22, .14, 'bandpass', 260); } s.h = held; if (s.on) G.rush = .62; else delete G.rush;
+          const o = cur.hl, r = cur.reel(dt, s.on, me.p, s.on ? (s.v = s.v || new T3.Vector3()).set(.30, -.36, -.74).applyMatrix4(cam.matrixWorld) : null, go ? again ? 2.2 : 1 : 0, cap), hl = cur.hl;
+          if (r === 'heave') { K.tone(120 - 40 * hl, .30, .05 + .03 * hl, 'sawtooth', 64); X.noise(380, .22, .12 + .10 * hl, 'bandpass', 170); X.noise(110, .7, .16 * hl, 'lowpass', 50); me.shake = Math.max(me.shake || 0, .002 + .007 * hl); } else if (r === 'pay') { X.noise(900, .16, .07, 'bandpass', 1500); K.tone(180, .16, .02, 'sawtooth', 240); }
+          if ((s.w = (s.w || 0) - dt) < 0) { s.w = .45; if (hl > .25) X.noise(70 + 60 * hl, .9, .20 * hl * hl, 'lowpass', 45); if (hl > .6) for (let k = 0; k < 3; k++) X.noise(2400 + Math.random() * 2600, .018, .10 * hl * Math.random(), 'bandpass'); }
+          if (r === 'slip') { s.on = 0; delete G.rush; hint(''); cur.slip(); X.noise(1800, .5, .30, 'bandpass', 300); K.tone(880, .4, .06, 'sawtooth', 140); K.tone(64, 1.6, .20, 'sine', 30, 1.0); X.noise(300, 2.2, .5, 'lowpass', 60); me.shake = Math.max(me.shake || 0, .02); } } return cur.ph === 5 ? cur.sl > 3.5 ? 1 : .9 : cur.ph * .15; },
       // 替他捂住耳朵，等他喊完
       scream: (s, dt) => { if (again && ears > 1.2) cur.calm = 1; if (!cur.calm) return 0; s.k = (s.k || 0) + dt; return s.k / 3; },
       // 跑到他的话前头去，一直跑到句号跟前
-      speed: () => cur.past ? cur.near ? 1 : .6 : 0,
+      speed: () => cur.sl ? cur.sl < 3 ? cur.sl * .2 : cur.near && told('pq158') && !busy() ? 1 : .7 : cur.past ? cur.near ? 1 : .6 : 0,
       // 八样都踩响，散着的东西自己拼成一张画
-      abs: (s, dt) => { if (cur.n < 8) return cur.n / 8.01; if (!s.g) { s.g = .001; cur.gather(me.p.x, me.p.y + 1.62, me.p.z, me.yaw); } s.g += dt; return s.g > 5.4 ? 1 : .99; },
+      abs: () => cur.n < 8 ? cur.n / 8.01 : cur.out ? 1 : .99,
       // 剪刀在你手里，剪回了头，那块纸就掉下来
-      cut: (s, dt) => { if (cur.shape) return 1; const V = X.voice(); if (!cur.mine && (again || told('pq112') && !(V && V.id === 'pq112') || held && told('pq110') && cur.sheets.some(q => q.st === 1))) { cur.own(); K.tone(1250, .10, .05, 'triangle'); X.noise(4200, .06, .16, 'highpass'); } const e = cur.cut(dt, cam, held); if (e) { s.d = (s.d || 0) + 1; cur.cutting = s.d; if (s.d % 3 === 1) { X.noise(4200, .05, .13, 'highpass'); X.noise(2600, .09, .06, 'bandpass', 1500); } } if (e === 2) { X.noise(5200, .10, .30, 'highpass'); K.tone(880, .12, .05, 'triangle'); return 1; } return Math.min(.9, cur.len / 9); },
-      // 点一罐，全店的罐子一齐转过去；他赶紧转回来，你再点。转到第四回，他撒手
-      pop: (s, dt) => { if (cur.fin) return cur.fin > 1 ? 1 : .95; cur.look(cam); if (!held) s.h = 0; else if (!s.h) { s.h = 1; const e = cur.poke(); if (e) { clack(1); if (e === 1 && cur.m >= (again ? 2 : 3) && (again || told('pq123') && gone('pq123', 13.8))) { hush(); X.hum(0); const nv = !told('pq124'); nv ? cur.end(4.70, 8.40) : cur.end(); X.noise(300, nv ? 4.70 : 2.1, .20, 'bandpass', 2600); K.tone(120, nv ? 4.70 : 2.0, .07, 'sawtooth', 620); } } } return Math.min(.9, cur.m / 3.4); },
+      // 剪刀到了手里，剪没几下，他就把整片海折起来了；你在那一角上剪，摊开是满天满地的花
+      cut: (s, dt) => { const V = X.voice();
+        if (cur.ph === 5) { if (cur.shape || (again ? cur.pt > 1.6 : gone('pq117', 24) && cur.pt > 5)) { if (!cur.shape) cur.arch(me.p.z); return 1; } return .95; }
+        if (cur.ph === 2) { if (!again && told('pq117')) cur.unfold(V && V.id === 'pq117' ? [3.8, 5.4, 6.9].map(t => Math.max(.3, t - V.t)) : [.4, 1.3, 2.2]); else if (again && (cur.n >= 1 && cur.idle > 2.6 || cur.n >= 7)) cur.unfold([.3, 1.1, 1.9]);
+          if (!cur.n) { s.lt = (s.lt || 0) + dt; if (s.lt > 3.5 && !s.hn) { s.hn = 1; hint('按住鼠标左键，往纸里剪'); } if (s.lt > 24) { s.lt = 18; if (cur.auto()) { s.au = 1; X.noise(4200, .05, .16, 'highpass'); X.noise(2600, .12, .08, 'bandpass', 1500); } } } else { if (s.hn === 1) { s.hn = 2; hint(''); } if (s.au && cur.n < 3 && cur.idle > 5) cur.auto(); } return .7; }
+        if (cur.ph) return .6;
+        if (!again && told('pq115') && gone('pq115', 1.7)) { hint(''); cur.fold(V && V.id === 'pq115' ? [8.6, 10.05, 11.15].map(t => Math.max(.8, t - V.t)) : [.8, 1.8, 2.8]); return .6; }
+        if (!cur.mine && (again || told('pq112') && !(V && V.id === 'pq112') || held && told('pq110') && cur.sheets.some(q => q.st === 1))) { cur.own(); K.tone(1250, .10, .05, 'triangle'); X.noise(4200, .06, .16, 'highpass'); }
+        const e = cur.cut(dt, cam, held); if (e) { s.d = (s.d || 0) + 1; cur.cutting = s.d; if (s.d % 3 === 1) { X.noise(4200, .05, .13, 'highpass'); X.noise(2600, .09, .06, 'bandpass', 1500); } } if (e === 2) { cur.shape = null; s.hole = 1; X.noise(5200, .10, .30, 'highpass'); K.tone(880, .12, .05, 'triangle'); }
+        if (again && (s.hole || s.d > 26)) cur.fold([.8, 1.7, 2.6]); return Math.min(.5, cur.len / 9); },
+      // 样样东西都经不起盯着看。挡脸的苹果软了，他就手忙脚乱往人脸前头扔别的
+      mask: (s, dt) => { if (again || told('pq160') && gone('pq160', TT.pq160a)) cur.go = 1; cur.stv = cur.stare(dt, cam, 0); s.tk = cur.st === 2 ? (s.tk || 0) + dt : 0; cur.can = cur.st === 2 && s.tk > .5 && (again || cur.i > 0 || told('pq160') && gone('pq160', TT.pq160)) ? 1 : 0;
+        // 搁到海里去了：等他说到伸手抓东西的那一下，新的就挡上来
+        if (cur.st === 0 && cur.i < 3) { s.w = (s.w || 0) + dt; const L_ = ['pq166', 'pq167', 'pq168'][cur.i], sg = [2, 2, 1][cur.i], cu = (((window.CUE || {})[L_] || [])[sg] || [[8.4, 9.6, 8][cur.i]])[0] + [.9, 1.3, 1.6][cur.i]; if (again ? s.w > 1.6 : told(L_) && gone(L_, cu) && s.w > 1 || s.w > 26) { s.w = 0; cur.toss(cur.i + 1); X.noise(cur.i === 3 ? 260 : 1200, cur.i === 3 ? .8 : .3, .16, 'bandpass', cur.i === 3 ? 90 : 3200); } } else s.w = 0;
+        const all = cur.st === 0 && cur.i === 3; if (!all) return Math.min(.9, (cur.big || 0) * .2 + (cur.hd() ? .1 : 0)); s.g = (s.g || 0) + dt; return again ? s.g > 5 ? 1 : .95 : told('pq164') && gone('pq164', TT.pq164) ? 1 : .95; },
+      // 跑得越远它越大；肯转身走回去，它就小了，原来背着一扇门
+      // 它一站起来，风把蜡烛全刮灭了。捧起剩下的那一朵，慢慢走过去；最后递给它暖手
+      bone: (s, dt, v) => { if (again && sec > 1 || told('pq171')) cur.go = 1; const d = cur.D; cur.hold = held; cur.spd = v || 0;
+        if (cur.go && !cur.fst && !cur.rl && (again ? cur.up > .5 : gone('pq171', 11.4))) cur.gust();
+        const e = cur.fe; if (e === 'gust') { X.noise(260, 2.6, .5, 'bandpass', 1300); X.noise(90, 3.2, .4, 'lowpass', 40); me.shake = Math.max(me.shake || 0, .03); for (let k = 0; k < 9; k++) X.noise(2400 - k * 120, .16, .05, 'bandpass', 500); s.lt = 0; }
+        else if (e === 'spark') { X.noise(5200, .05, .22, 'highpass'); X.noise(2600, .35, .07, 'bandpass', 900); K.tone(880, 1.4, .02, 'sine'); s.lt = 0; } else if (e === 'take') { hint(''); X.noise(1500, .5, .12, 'bandpass', 500); K.tone(440, 1.6, .035, 'sine'); K.tone(659, 1.9, .022, 'sine', 0, .10); s.lt = s.op = 0; s.tk = 1; }
+        else if (e === 'wind') { X.noise(240, 2.9, .30, 'bandpass', 1050); X.noise(700, 2.2, .10, 'bandpass', 1800); } else if (e === 'out') { X.noise(1900, .45, .26, 'bandpass', 260); X.noise(4200, .9, .05, 'highpass'); K.tone(98, 1.8, .10, 'sine', 55); s.lt = 0; }
+        else if (e === 'offer') X.noise(900, .9, .10, 'bandpass', 420); else if (e === 'given') [220, 277.18, 329.63, 440].forEach((f, k) => K.tone(f, 3.6, .035, 'sine', 0, k * .18)); else if (e === 'relight') { const N = [440, 493.88, 554.37, 659.25, 739.99, 880, 987.77, 1108.73]; for (let k = 0; k < 26; k++) { const t = k * .30 * Math.pow(.97, k); K.tone(N[(k * 3) % 8] * (k > 13 ? 1.5 : 1), 1.5, .020 + .010 * Math.random(), 'sine', 0, t); } for (let k = 0; k < 8; k++) X.noise(5200, .05, .10 - k * .008, 'highpass'); }
+        if (cur.fst === 1 && cur.kp) { s.lt = (s.lt || 0) + dt; const L = cur.outs ? 4 : 6; if (s.lt > L && !s.hk && (again || cur.outs || told('pq176') && gone('pq176', 7))) { s.hk = 1; hint('走到那朵火跟前，按住鼠标左键，把它捧起来'); } if (s.lt > L + 11 && s.hk) { s.hk = 0; s.lt = -14; hint(''); } } else if (cur.fst === 2) { s.hk = 0; s.op = held ? 0 : (s.op || 0) + dt; if (s.op > .35 && !s.ho) { s.ho = 1; hint('按住别松手，慢慢走'); } else if (s.ho === 1 && held) { s.ho = 2; hint(''); } }
+        if (cur.fst === 2 && d < 3.6 && cur.up > .9 && (again || told('pq174') && gone('pq174', 19.6))) cur.offer(); if (cur.fst === 3) cur.ok = again || told('pq178') && gone('pq178', TT.pq178a) ? 1 : 0;
+        if (cur.rl && !cur.gv && (s.rl = (s.rl || 0) + dt) > 1.2 && (again ? s.rl > 2.6 : told('pq178') && gone('pq178', TT.pq178))) { cur.give(me.p); X.noise(500, .5, .14, 'bandpass', 160); }
+        return cur.set ? 1 : cur.gv ? .9 : 0; },
+      // 楼梯拐到墙上，又拐上天花板；稿纸掉光以后，自己踩出一道新楼梯
+      etch: () => { if (again) { if (sec > 1) cur.open = 1; } else { if (!cur.spl && told('pq181') && gone('pq181', TT.pq181)) cur.spill(); if (!cur.rain && told('pq182') && gone('pq182', TT.pq182)) cur.pour(); if (!cur.open && told('pq183') && gone('pq183', TT.pq183)) cur.open = 1; } if (cur.open && cur.u > 106.4) return 1; return cur.open ? .45 + Math.min(.45, Math.max(0, cur.u - 89) / 17.4 * .45) : Math.min(.4, Math.max(0, cur.u) / 89 * .4); },
+      // 它把正文啃穿了，从窟窿里钻过去
+      page: () => cur.done ? 1 : cur.out ? .95 : Math.min(.9, cur.nb / 34),
+      glass: () => cur.done ? 1 : cur.out ? .95 : cur.open ? .8 : cur.fell ? .6 : cur.sat ? .3 : 0,
+      // 对着货架拉一刀丝网：一张、四张、整条过道十六张；墨越印越薄，第四刀只剩黑边，第五刀整间店印白，剩条形码
+      pop: (s, dt) => { if (cur.fin) return cur.fin > 1 ? 1 : .95; cur.rv = again; cur.look(cam); const on = held && me.on; if (on && !s.h && cur.hot && !cur.st) { const n = cur.m + 1, ok = again || n < 4 || (n === 4 ? told('pq123') && gone('pq123', TT.pq123) : told('pq125') && gone('pq125', TT.pq125)); cur.T2 = again ? 3 : TT.pq124; hint(''); hintN = (hintN || 0) + 1; cur.press(ok); } s.h = on; return Math.min(.9, cur.m / (again ? 3.4 : 5.6)); },
     };
-    const trick = (dt, v) => { if (gate || gating || going || !me.on || (MP && MP.on) || sec < 4 || !TRICK[id]) return; let k = TRICK[id](ts, dt, v); if (k >= 1 && !again && !['bauhaus', 'abs', 'scream', 'speed', 'pop', 'wave', 'gold', 'cut', 'star', 'dawn', 'dots'].includes(id) && !told(ONCE[id])) k = .99; if (ts.hit) k = 1; if (k >= 1 && !['wave', 'speed', 'cut', 'pop', 'star', 'dawn', 'dots'].includes(id) && X.voice()) { ts.hit = 1; k = .99; } /* he finishes his sentence, then the way opens */ const n = Math.floor(Math.min(k, 1) * 6), o = Math.floor(tp * 6); if (n > o && n > 1 && !['abs', 'scream', 'speed', 'cut', 'pop', 'wave', 'gold', 'star', 'dawn', 'dots'].includes(id)) K.tone(196 * Math.pow(2, n / 6), .5, .03 + n * .006, 'sine'); tp = Math.min(k, 1); if (k < 1) return; ts = {}; tp = 0; if (cur) cur.off = false; if (id !== 'speed') FX.bump(); const L = NINE.filter(q => q !== id && !seen[q]), a = MP && MP.aim !== id && MP.aim, B = L.length ? L : NINE.filter(q => q !== id), C = B.filter(q => done[q]), E = C.length ? C : B, to = a || (Ws[B[0]] ? B[0] : E[0]); if (MP) MP.aim = null; run(gateTo(to)); };
+    const trick = (dt, v) => { if (gate || gating || going || !me.on || (MP && MP.on) || sec < 4 || !TRICK[id]) return; let k = TRICK[id](ts, dt, v); if (k >= 1 && !again && !['bauhaus', 'abs', 'scream', 'speed', 'pop', 'wave', 'gold', 'cut', 'star', 'dawn', 'dots', 'mask', 'bone', 'etch', 'cube', 'page', 'glass'].includes(id) && !told(ONCE[id])) k = .99; if (ts.hit && !(id === 'bauhaus' && cur.wl && cur.wl.mv)) k = 1; if (k >= 1 && !['wave', 'speed', 'cut', 'pop', 'star', 'dawn', 'dots', 'mask', 'bone', 'etch', 'cube', 'page', 'glass'].includes(id) && X.voice()) { ts.hit = 1; k = .99; } /* he finishes his sentence, then the way opens */ const n = Math.floor(Math.min(k, 1) * 6), o = Math.floor(tp * 6); if (n > o && n > 1 && !['abs', 'scream', 'speed', 'cut', 'pop', 'wave', 'gold', 'star', 'dawn', 'dots', 'mask', 'bone', 'etch', 'cube', 'page', 'glass'].includes(id)) K.tone(196 * Math.pow(2, n / 6), .5, .03 + n * .006, 'sine'); tp = Math.min(k, 1); if (k < 1) return; ts = {}; tp = 0; if (id === 'cut' && cur) cur.off = false; if (id !== 'speed') FX.bump(); const L = NINE.filter(q => q !== id && !seen[q]), a = MP && MP.aim !== id && MP.aim, B = L.length ? L : NINE.filter(q => q !== id), C = B.filter(q => done[q]), E = C.length ? C : B, to = a || (Ws[B[0]] ? B[0] : E[0]); if (MP) MP.aim = null; run(gateTo(to)); };
     function* gateTo(n) {
       if (going || n === id) return; const my = ++gateN; gating = true;
       try {
         if (n !== 'star') starStop(); make(n).catch(() => 0); const lim = G.T + 90; yield () => done[n] || G.T > lim || my !== gateN || going; const w = done[n]; if (!w || my !== gateN || going) return; map(false); yield () => !MP || MP.k <= 0 || my !== gateN || going; if (my !== gateN || going || id === 'hall') return;
-        const scr = { cube: 'cube' }[id] || ''; if (VX.held) hush();
+        const scr = ''; if (VX.held) hush();
         if (!scr) { let y0 = me.yaw, t0 = G.T, q = 0; const T9 = G.T + 2.5; yield () => { if (my !== gateN || going) return true; const d = Math.abs(wrap(me.yaw - y0)), e = Math.max(.001, G.T - t0); y0 = me.yaw; t0 = G.T; q = d / e < 1.2 ? q + e : 0; return q > .15 || G.T > T9; }; }
         if (my !== gateN || going || id === 'hall') return; if (gate) shut();
         const q = PL[n]; if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } const y = me.p.y;
         gate = { n, w, O: new V3(me.p.x, y, me.p.z), D: new V3(q.p[0], w.h ? w.h(q.p[0], q.p[1]) : 0, q.p[1]), yaw: me.yaw, phi: q.p[2], sc: 1, k: 0, w0: walked, scr };
         if (n === 'cube' || id === 'wave') gate.sc = .25; if (n === 'wave') gate.sc = .3; if (n === 'dawn' || n === 'scream') gate.sc = .5;
-        if (id === 'star') { gate.sc = 1; gate.up = { cube: 1.3, pop: 1.3 }[n] || 13; } if (gate.scr) { gate.sc = .3; X.noise(gate.scr === 'cube' ? 1300 : 480, 1.2, .12, 'lowpass', 200); } else if (!put()) { gate = null; run(go(n)); return; }
-        const ln = GOES[id]; if (!told(ln)) want.unshift(ln);
+        if (id === 'star') { gate.sc = 1; gate.up = { cube: 1.3, pop: 1.3 }[n] || 13; } if (gate.scr) { gate.sc = .3; X.noise(gate.scr === 'cube' ? 1300 : 480, 1.2, .12, 'lowpass', 200); } else if (!put()) { gate = null; const V0 = X.voice(); run(go(n, V0 && V0.shown && (V0.id === GOES[id] || id === 'star' && V0.id === 'pq16'))); return; }
+        const ln = id === 'star' && cur.SK && cur.SK.felled ? 'pq16' : GOES[id]; if (!told(ln)) want.unshift(ln);
       } finally { if (my === gateN) gating = false; }
     }
     const step = (dt, v) => {
-      const g = gate; g.w.tick(dt, dc);
+      const g = gate; if (g.n !== 'page') g.w.tick(dt, dc);
       if (g.scr) { if (g.down) { g.k = Math.min(1, g.k + dt / 4.2); if (g.k >= 1) cross(); return; } g.k = Math.min(g.scr === 'flip' ? .5 : 1, g.k + v * dt * (g.scr === 'flip' ? .10 : .09) + dt * .085); if (g.scr === 'flip' && g.k >= .5) { g.down = 1; me.on = false; X.noise(900, 1.6, .22, 'lowpass', 120); X.noise(2600, .5, .06, 'highpass'); } else if (g.k >= 1) cross(); return; }
       if (GP.k.walk && GP.o > .6 && GP.d > -.5) { const s = (2.6 + .6 * v) * dt; g.O.x += Math.sin(g.yaw) * s; g.O.z += Math.cos(g.yaw) * s; GP.O.copy(g.O); }
       const q = GP.tick(dt, me.p.x, me.p.z, () => X.noise(1400, .05, .07, 'bandpass')), f = FREE[id], ready = GP.o >= 1 && (id !== 'cut' || GP.U.fl.value >= .42), s = Math.sin(g.yaw), c = Math.cos(g.yaw), mv = (x, z) => { if (f(x, z, cur)) { me.p.x = x; me.p.z = z; prev = [x, z]; } };
       if (GP.k.flat) { const r = Math.hypot(q.d, q.l); if (g.dr) { me.p.x += (g.O.x - me.p.x) * Math.min(1, dt * 6); me.p.z += (g.O.z - me.p.z) * Math.min(1, dt * 6); prev = [me.p.x, me.p.z]; if (me.p.y + me.eye - g.O.y < .55) cross(); } else if (ready && r < GP.k.R - .55) { g.dr = 1; me.on = false; me.v.set(0, Math.min(0, me.v.y), 0); X.floor(() => -1e3); me.look = { pitch: -1.2, t: .30 }; X.noise(700, .9, .20, 'bandpass', 160); } else if (!ready && r < GP.k.R + .5) { const u = (GP.k.R + .5 - r) * Math.min(1, dt * 8) / Math.max(r, .01); me.p.x += (me.p.x - g.O.x) * u; me.p.z += (me.p.z - g.O.z) * u; prev = [me.p.x, me.p.z]; } else if (r > 70) { gateN++; shut(); } return; }
       g.near = q.d > 0 && q.d < 40 && Math.abs(q.l) < 4; if (q.d < 3.2 && q.d > 0 && Math.abs(q.l) < GP.k.half + .6 && v > .3 && (me.v.x * s + me.v.z * c) < -.3) { const a = Math.min(1, dt * v * (Math.abs(q.l) > 3 ? .1 : .6)), t = Math.atan2(Math.sin(g.yaw - me.yaw), Math.cos(g.yaw - me.yaw)); mv(me.p.x - c * q.l * a, me.p.z + s * q.l * a); if (q.d < 2.4 && !me.look) me.yaw += t * Math.min(1, dt * v * .8); if (GP.k.pull && ready && q.d < 2.6 && v > .3) { const u = dt * 2.6 * (1 - q.d / 5); mv(me.p.x - s * u, me.p.z - c * u); } }
-      if (!ready && q.d < (id === 'cut' ? .75 : 1.5) && q.d > -.5) { const u = (id === 'cut' ? .75 : 1.5) - q.d; me.p.x += s * u; me.p.z += c * u; prev = [me.p.x, me.p.z]; }
+      if (!ready && q.d < (id === 'cut' ? .75 : 1.5) && q.d > -.5 && Math.abs(q.l) < GP.k.half + 1.2 && Math.abs(me.p.y - g.O.y) < 3) { const u = (id === 'cut' ? .75 : 1.5) - q.d; me.p.x += s * u; me.p.z += c * u; prev = [me.p.x, me.p.z]; }
       else if (q.d < .42 && q.d > -.6 && Math.abs(q.l) < GP.k.half) cross();
-      else if (Math.hypot(q.d, q.l) > (id === 'speed' ? 90 : id === 'dawn' ? 130 : 70)) { gateN++; shut(); }
+      else if (!['bauhaus', 'cut', 'mask', 'bone', 'cube', 'abs', 'etch', 'dawn'].includes(id) && Math.hypot(q.d, q.l) > (id === 'speed' ? 90 : 70)) { gateN++; shut(); }
     };
     // 迈过去：人还在走，脚底下已经是那边了
     const cross = () => {
       const g = gate, a = g.phi - g.yaw, s = Math.sin(a), k = Math.cos(a), f = FREE[g.n]; cam.updateMatrixWorld(); see(cam); let x = dc.position.x, z = dc.position.z; for (let i = 0; i < 20 && !f(x, z, g.w); i++) { x += (g.D.x - x) * .2; z += (g.D.z - z) * .2; } if (!f(x, z, g.w)) { x = g.D.x; z = g.D.z; }
-      const vx = me.v.x * k + me.v.z * s, vz = -me.v.x * s + me.v.z * k, yaw = me.yaw + a, pt = me.pitch, dn = g.down, dr = g.dr && [dc.position.y - me.eye, me.v.y]; gateN++; shut(); const V0 = X.voice(), keep = V0 && V0.shown && (V0.id === GOES[id] || V0.id === 'pq113'); want.length = 0; if (!keep) G.quit(.4); else if (id === 'speed') G.breath(.1); land(g.n, g.w, [x, z, yaw, pt]); me.v.set(vx, 0, vz); const t = Math.atan2(Math.sin(g.phi - yaw), Math.cos(g.phi - yaw)); if (Math.abs(t) > .5) me.look = { yaw: yaw + t, pitch: PL[g.n].p[3], t: 1.2 }; if (dn) me.on = true; if (dr) { me.p.y = dr[0]; me.v.set(0, dr[1], 0); me.on = true; me.look = { yaw: g.phi, pitch: PL[g.n].p[3], t: 1.15 }; const n0 = id; X.noise(520, 1.1, .12, 'bandpass', 1500); run(function* () { yield .2; const q0 = G.T; yield () => !me.air || G.T - q0 > 4; if (id !== n0) return; X.noise(130, .5, .40, 'lowpass', 45); X.noise(900, .18, .12, 'bandpass'); me.shake = Math.max(me.shake || 0, .06); }()); } visits++; const first = !seen[g.n]; seen[g.n] = 1; run(talk(first)); ahead();
+      const vx = me.v.x * k + me.v.z * s, vz = -me.v.x * s + me.v.z * k, yaw = me.yaw + a, pt = me.pitch, dn = g.down, dr = g.dr && [dc.position.y - me.eye, me.v.y]; gateN++; shut(); const V0 = X.voice(), keep = V0 && V0.shown && ((V0.id === GOES[id] || id === 'star' && V0.id === 'pq16') || V0.id === 'pq113'); want.length = 0; if (!keep) G.quit(.4); else if (id === 'speed') G.breath(.1); land(g.n, g.w, [x, z, yaw, pt]); me.v.set(vx, 0, vz); const t = Math.atan2(Math.sin(g.phi - yaw), Math.cos(g.phi - yaw)); if (Math.abs(t) > .5) me.look = { yaw: yaw + t, pitch: PL[g.n].p[3], t: 1.2 }; if (dn) me.on = true; if (dr) { me.p.y = dr[0]; me.v.set(0, dr[1], 0); me.on = true; me.look = { yaw: g.phi, pitch: PL[g.n].p[3], t: 1.15 }; const n0 = id; X.noise(520, 1.1, .12, 'bandpass', 1500); run(function* () { yield .2; const q0 = G.T; yield () => !me.air || G.T - q0 > 4; if (id !== n0) return; X.noise(130, .5, .40, 'lowpass', 45); X.noise(900, .18, .12, 'bandpass'); me.shake = Math.max(me.shake || 0, .06); }()); } visits++; const first = !seen[g.n]; seen[g.n] = 1; run(talk(first)); ahead();
     };
     let held = false; const gl_ = R.getContext(), fences = [];
     const gpuPace = () => {
@@ -24324,7 +24468,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
     const gpuMark = () => { if (gl_ && gl_.fenceSync) { fences.push(gl_.fenceSync(gl_.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl_.flush(); } };
     const post = (r, S, c) => {
       if (!P.shot && !P.mode && !gate) gpuPace();
-      const tm = r.toneMapping; if (live) live();
+      const tm = r.toneMapping, rz = (cur && cur.roll) || 0; if (c.rotation.z !== rz) { c.rotation.z = rz; c.updateMatrixWorld(); } if (live) live();
       const draw = (w, c) => { if (w.render) w.render(c); else r.render(w.S, c); }; r.toneMapping = T3.NoToneMapping;
       if (gate) see(c);
       if (gate && gate.scr) { draw(cur, c); P.grab('tA'); draw(gate.w, dc); P.mode = gate.scr; P.k = Math.max(.0001, gate.k); P.U.h.value = clamp(.5 - .5 * Math.tan(c.rotation.x) / Math.tan(c.fov * Math.PI / 360), .02, .98); P.after(); P.mode = null; }
@@ -24334,79 +24478,192 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       gpuMark();
     };
     G.post = post;
-    const blockers = p => { if (!cur) return null; if (id === 'cube') { const d = Math.hypot(p.x, p.z); if (d === 0) { p.x = prev[0]; p.z = prev[1]; } else if (d <= 1.65 || d >= 6.5) { const r = clamp(d, 1.66, 6.49); p.x *= r / d; p.z *= r / d; } prev[0] = p.x; prev[1] = p.z; return null; } const f = FREE[id]; let hit = null; if (!f(p.x, p.z, cur)) { hit = 'W'; const a = f(p.x, prev[1], cur), b = f(prev[0], p.z, cur); if (a) p.z = prev[1]; else if (b) p.x = prev[0]; else { const c = cur.path ? cur.path(p.z) : null, e = c === null ? 0 : [.03, .07, .14, .25].find(e => f(prev[0] + Math.sign(c - prev[0]) * e, p.z, cur)), q = e ? prev[0] + Math.sign(c - prev[0]) * e : 0; if (e) { p.x = q; hit = null; } else { p.x = prev[0]; p.z = prev[1]; } } if (a || b) hit = null; } prev[0] = p.x; prev[1] = p.z; return hit; };
+    const blockers = p => { if (!cur) return null; if (id === 'cube' && !(cur.fixed >= 1)) { const d = Math.hypot(p.x, p.z); if (d === 0) { p.x = prev[0]; p.z = prev[1]; } else if (d <= 1.65 || d >= 6.5) { const r = clamp(d, 1.66, 6.49); p.x *= r / d; p.z *= r / d; } prev[0] = p.x; prev[1] = p.z; return null; } const f = FREE[id]; let hit = null; if (!f(p.x, p.z, cur)) { hit = 'W'; const a = f(p.x, prev[1], cur), b = f(prev[0], p.z, cur); if (a) p.z = prev[1]; else if (b) p.x = prev[0]; else { const c = cur.path ? cur.path(p.z) : null, e = c === null ? 0 : [.03, .07, .14, .25].find(e => f(prev[0] + Math.sign(c - prev[0]) * e, p.z, cur)), q = e ? prev[0] + Math.sign(c - prev[0]) * e : 0; if (e) { p.x = q; hit = null; } else { p.x = prev[0]; p.z = prev[1]; } } if (a || b) hit = null; } prev[0] = p.x; prev[1] = p.z; return hit; };
     const sit = (x, z, yaw, pitch) => { me.p.set(x, cur && cur.h ? cur.h(x, z) : 0, z); me.v.set(0, 0, 0); me.yaw = yaw; me.pitch = pitch; me.look = null; prev = [x, z]; cam.position.set(x, me.p.y + me.eye, z); cam.rotation.set(pitch, yaw, 0); cam.updateMatrixWorld(); };
     G.tick = dt => {
-      clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; stillHere = v < .08 ? stillHere + dt : 0; if (busy()) lastSaid = clock; if (id === 'bauhaus') jn = G.jumps - j0; if (cuts.length && cur && !gating) { const b = cuts.find(b => !told(b.id) && b.when()); if (b) { cuts.splice(cuts.indexOf(b), 1); if (busy()) { if (id === 'speed') b.id === 'pq152' ? G.breath(.2) : G.quit(.22); else hush(); } } }
-      if (cur) { cam.updateMatrixWorld(); cur.tick(dt, cam); if (tickA) tickA(dt, v); if (gate) step(dt, v); else trick(dt, v); VX.tick(dt, { v, cur, tp, gate, ears: held && id === 'scream' && me.on }); }
+      clock += dt; sec += dt; const v = Math.hypot(me.v.x, me.v.z); walked += v * dt; stillHere = v < .08 ? stillHere + dt : 0; if (busy()) lastSaid = clock; if (id === 'ink') jn = G.jumps - j0; if (cuts.length && cur && !gating && !going && !gate && !(MP && MP.on)) { const b = cuts.find(b => !told(b.id) && b.when()); if (b) { cuts.splice(cuts.indexOf(b), 1); if (busy()) { if (id === 'speed') b.id === 'pq152' ? G.breath(.2) : G.quit(.22); else if (id === 'bauhaus') G.breath(.15); else if (id === 'etch') b.id === 'pq186' || b.id === 'pq187' || b.id === 'pq189' ? G.quit(.12) : G.breath(.15); else if (id === 'mask') G.breath(.15); else if (id === 'dawn') G.quit(.16); else if (id === 'gold') b.id === 'pq108' ? G.quit(.15) : G.breath(.2); else if (id === 'pop') b.id === 'pq122' || b.id === 'pq123' ? G.breath(.2) : G.quit(.18); else if (id === 'glass') b.id === 'pq203' ? G.quit(.22) : G.breath(.15); else hush(); } } }
+      if (cur) { cam.updateMatrixWorld(); cur.tick(dt, cam); if (tickA) tickA(dt, v); if (gate) step(dt, v); else trick(dt, v); VX.tick(dt, { v, cur, tp, gate, ears: id === 'scream' && !!cur.scr }); }
       if (MP) { mcam.position.copy(cam.position); mcam.rotation.copy(cam.rotation); mcam.fov = cam.fov; mcam.aspect = cam.aspect; mcam.updateProjectionMatrix(); const q = done.star; if (id !== 'star' && MP.on) { } MP.tick(dt, clock); }
     };
     // —— 地图
-    const map = v => { if (!MP || going) return; if (v === undefined) v = !MP.on; if (v === MP.on) return; if (v) hint(''); MP.open(v); X.noise(v ? 2600 : 1800, .28, .10, 'highpass'); me.on = !v; if (v) { me.v.set(0, 0, 0); G.grab = (x, y) => MP.move(x * 1.15, y * 1.15); const n = NINE.filter(k => seen[k]).length; MP.door = n >= 3; if (n >= 3 && !spoke.door) { spoke.door = 1; want.push(46); } else if (n >= 2 && !spoke.ring) { spoke.ring = 1; want.push(44); } } else G.grab = null; };
+    const map = v => { if (!MP || going) return; if (v === undefined) v = !MP.on; if (v === MP.on) return; if (v) hint(''); MP.open(v); X.noise(v ? 2600 : 1800, .28, .10, 'highpass'); me.on = !v && !sitN; if (v) { me.v.set(0, 0, 0); G.grab = (x, y) => MP.move(x * 1.15, y * 1.15); const n = NINE.filter(k => seen[k]).length; MP.door = n >= 3; if (n >= 3 && !spoke.door) { spoke.door = 1; want.push(46); } else if (n >= 2 && !spoke.ring) { spoke.ring = 1; want.push(44); } } else G.grab = null; };
     const pick = () => { if (!MP || !MP.on) return false; const h = MP.hov; if (h === 'hall') { FX.tick(); run(go(h)); } else if (h && h !== id) { FX.tick(); MP.aim = null; run(go(h)); } else if (h === id) map(false); return true; };
     // —— 说话：到了先说两句，做了什么说什么，没人说话了就往下讲
     // 每幅画一小段戏：id 哪句，when 什么时候说，cut 打断正说着的，go 自己另有演法。since 是上一句说完多久了
     const want = []; const told = n => !!spoke['l' + n], gone = (n, t) => { const V = X.voice(); return !(V && V.id === n && V.t < t); }; let since = 0, cuts = []; const speak = function* (n, gap = .5) { spoke['l' + n] = 1; const s = typeof n === 'string' ? n : 'wp' + n; if (X.L[s]) yield* say(s, gap); };
-    const TT = { pq11: 17.8, pq12: 12.9, pq14: 11.2, pq70a: 13.4, pq70: 15.9, pq71: 11.7, pq72: 16.6, pq43: 14.7 }, lit = () => cur.st.some(s => s.n), BEAT = {
-      star: [{ id: 'pq10', when: () => sec > 1 }, { id: 'pq11', when: () => told('pq10') && since > 1.6 && (walked > 8 || since > 5 || cur.SK.n) }, { id: 'pq12', cut: 1, when: () => told('pq11') && cur.SK.n >= 1 && !cur.SK.fall && gone('pq11', TT.pq11) }, { id: 'pq14', cut: 1, when: () => told('pq12') && cur.SK.n >= 3 && !cur.SK.fall && gone('pq12', TT.pq12) }],
-      ink: [{ id: 'pq20', when: () => sec > 1.4 }, { id: 'pq21', when: () => told('pq20') && walked > 2.5 && since > .6 }, { id: 'pq22', when: () => told('pq21') && walked > 20 && since > 3 }, { id: 'pq23', when: () => told('pq22') && since > 6 && (walked > 38 || since > 16) }],
+    const TT = { pq15: 99, pq109: 22.5, pq109b: 3.9, pq109d: 26.0, pq122: 12.7, pq123: 18.6, pq125: 11.5, pq124: 11.15, pq11: 17.8, pq12: 12.9, pq14: 11.2, pq70a: 13.4, pq70: 15.9, pq71: 11.7, pq72: 16.6, pq75: 15.9, pq43: 14.7, pq66: 13.3, pq67: 1.7, pq68: 21.5, pq160a: 17, pq160: 24.2, pq162a: 13.5, pq162: 16.9, pq163a: 3.3, pq163b: 5.8, pq163c: 7.4, pq164: 22, pq170: 18, pq172: 9.4, pq174: 8.3, pq178a: 8.8, pq178: 15.4, pq180: 22.6, pq181: 6.6, pq182: 5.6, pq183: 7.8, pq193: 51.6 }, lit = () => cur.st.some(s => s.n), BEAT = {
+      star: [{ id: 'pq10', when: () => sec > 1 }, { id: 'pq11', when: () => told('pq10') && since > 1.6 && (walked > 8 || since > 5 || cur.SK.n) }, { id: 'pq12', cut: 1, when: () => told('pq11') && cur.SK.n >= 1 && !cur.SK.fall && gone('pq11', TT.pq11) }, { id: 'pq15', cut: 1, when: () => told('pq12') && cur.SK.hits >= 1 && !cur.SK.fall && gone('pq12', TT.pq12) && gone('pq14', TT.pq14) }, { id: 'pq14', cut: 1, when: () => told('pq12') && !told('pq15') && cur.SK.n >= 3 && !cur.SK.hits && !cur.SK.fall && gone('pq12', TT.pq12) }],
+      ink: [{ id: 'pq20', when: () => sec > 1.4 }, { id: 'pq21', when: () => told('pq20') && (walked > 2.5 && since > .6 || since > 12) }, { id: 'pq22', when: () => told('pq21') && (walked > 20 && since > 3 || since > 14) }, { id: 'pq23', when: () => told('pq22') && cur.pst === 2 && cur.pt > 2.4 }],
       wave: [{ id: 'pq30', when: () => sec > 1 }, { id: 'pq31', when: () => told('pq30') && !cur.inv && (cur.top > .10 && since > .3 || walked > 9 && since > 1.5 || since > 12), go: function* () { const w = cur; run(function* () { yield 4.1; if (w === cur && !w.inv && Math.abs(w.a) < .2) { w.va += (w.va < -.02 || !(w.va > .02) && me.p.x > 0 ? -1 : 1) * .78; X.noise(260, 1.1, .20, 'lowpass', 90); X.noise(1500, .8, .08, 'bandpass', 500); } }()); yield* speak('pq31'); } }, { id: 'pq32', cut: 1, when: () => told('pq31') && gone('pq31', 7.3) && !cur.inv && cur.top > .36 }, { id: 'pq33', cut: 1, when: () => cur.inv && cur.F > .8 }],
-      dots: [{ id: 'pq40', when: () => sec > 1 }, { id: 'pq41', when: () => jn && !lit() && since > .4 }, { id: 'pq42', when: () => told('pq41') && since > 1.8, go: function* () { cur.spawn(me); for (let k = 0; k < 9; k++) K.tone(620 + k * 140, .09, .03, 'sine', 0, k * .09); yield 1.1; yield* speak('pq42'); } }, { id: 'pq43', when: () => told('pq42') && since > 1.5 }],
-      bauhaus: [{ id: 'pq50', when: () => sec > 1 }, { id: 'pq53', cut: 1, when: () => jn >= 3 }, { id: 'pq51', when: () => told('pq50') && !told('pq53') && since > 3 && (walked > 14 || since > 12) }, { id: 'pq52', when: () => told('pq51') && !told('pq53') && since > 6 && (walked > 45 || since > 12) }],
-      cube: [{ id: 'pq60', when: () => sec > 1 }, { id: 'pq61', when: () => told('pq60') && since > .8, go: function* () { spoke.lpq61 = 1; yield* VX.triple(['pq61', 'pq62', 'pq63']); } }, { id: 'pq64', when: () => told('pq61') && since > 3.5 }],
-      dawn: [{ id: 'pq70', when: () => sec > 1.2 }, { id: 'pq71', cut: 1, when: () => told('pq70') && cur.ph >= 2 && gone('pq70', TT.pq70) }, { id: 'pq72', cut: 1, when: () => told('pq71') && cur.ph >= 4 && gone('pq71', TT.pq71) }, { id: 'pq74', cut: 1, when: () => cur.ph >= 5 }],
+      dots: [{ id: 'pq40', when: () => sec > 1 }, { id: 'pq41', when: () => (jn && (!lit() || since > 9) || cur.made) && since > .4 }, { id: 'pq45', when: () => told('pq41') && since > .5 }, { id: 'pq46', when: () => told('pq45') && cur.made > 0 && cur.madeT > 1.3 && !cur.hand() && since > .3, go: function* () { const w0 = cur; w0.graft(); for (let k = 0; k < 8; k++) K.tone(880 - k * 70, .08, .025, 'sine', 0, k * .05); yield .7; if (cur !== w0) return; yield* speak('pq46'); w0.m46 = w0.made; } },
+        { id: 'pq47', when: () => told('pq46') && (cur.made >= (cur.m46 || 1) + 2 && cur.madeT > 1.2 && !cur.hand() && since > .6 || cur.made > (cur.m46 || 1) && since > 13), go: function* () { const c0 = ((window.CUE || {}).pq47 || []).map(q => q[0]), at = [[c0[1] || 3.4, 0], [(c0[1] || 3.4) + 1.9, 1], [c0[2] || 8, 2], [(c0[2] || 8) + 2.4, 3]], w0 = cur; run(function* () { for (const [t, n] of at) { let g = 0; while (cur === w0 && (g += .05) < 40) { const V = X.voice(); if (V && V.id === 'pq47' && V.t >= t - .5) break; yield .05; } if (cur !== w0) return; w0.riot(n, me); for (let k = 0; k < 9; k++) K.tone((n === 3 ? 260 : 520) * Math.pow(2, (k * 5 % 19) / 12), .16, .024, 'sine', 0, k * .05); X.noise(n === 3 ? 500 : 1800, .9, .09, 'bandpass', 700); } }()); yield* speak('pq47'); } },
+        { id: 'pq42', when: () => (!cur.hand() || since > 45) && (told('pq47') && since > 2.4 || told('pq45') && !told('pq46') && since > 30 || told('pq46') && !told('pq47') && since > 32), go: function* () { const w0 = cur; w0.spawn(me); for (let k = 0; k < 9; k++) K.tone(620 + k * 140, .09, .03, 'sine', 0, k * .09); yield 1.1; if (cur !== w0) return; yield* speak('pq42'); } }, { id: 'pq43', when: () => told('pq42') && since > 1.5 }],
+      bauhaus: [{ id: 'pq50', when: () => sec > 1 }, { id: 'pq53', cut: 1, when: () => cur.wl && cur.wl.sw && !cur.wl.mv && cur.wl.key === 'CMB' }, { id: 'pq55', cut: 1, when: () => cur.wl && cur.wl.sw && !cur.wl.mv && cur.wl.key === 'MBC' }, { id: 'pq56', cut: 1, when: () => cur.wl && cur.wl.sw && !cur.wl.mv && cur.wl.key === 'CBM' }, { id: 'pq57', cut: 1, when: () => cur.wl && cur.wl.sw && !cur.wl.mv && cur.wl.key === 'BMC' }, { id: 'pq58', cut: 1, when: () => cur.wl && cur.wl.sw && !cur.wl.mv && cur.wl.key === 'BCM' }, { id: 'pq59', cut: 1, when: () => cur.wl && cur.wl.sw && !cur.wl.mv && cur.wl.key === 'MCB' }, { id: 'pq52', when: () => told('pq50') && cur.wl && !cur.wl.sw && me.p.z < -36 && since > .5 }, { id: 'pq51', when: () => told('pq50') && !told('pq52') && !(cur.wl && cur.wl.sw) && me.p.z > -30 && since > 2.4 && (walked > 14 || since > 10) }],
+      cube: [{ id: 'pq60', when: () => sec > 1 }, { id: 'pq61', when: () => told('pq60') && since > .8, go: function* () { spoke.lpq61 = 1; yield* VX.triple(['pq61', 'pq62', 'pq63']); } }, { id: 'pq76', cut: 1, when: () => cur.nf >= 1 && !told('pq66') && !cur.sat }, { id: 'pq77', cut: 1, when: () => told('pq76') && cur.nf >= 4 && gone('pq76', 5.2) && !told('pq66') && !cur.sat }, { id: 'pq78', when: () => told('pq77') && !cur.sat && !cur.whole && since > .2 && (cur.open >= 2 || since > 3) }, { id: 'pq66', when: () => told('pq61') && !told('pq77') && (told('pq76') ? since > 9 : since > 5 && (walked > 7 || since > 9)) }, { id: 'pq67', cut: 1, when: () => cur.sitn }, { id: 'pq68', when: () => told('pq67') && cur.fixed >= 1 && since > 1.1 }],
+      dawn: [{ id: 'pq70', when: () => sec > 1.2 }, { id: 'pq71', cut: 1, when: () => told('pq70') && cur.ph >= 2 && gone('pq70', TT.pq70) }, { id: 'pq72', cut: 1, when: () => told('pq71') && cur.ph >= 4 && gone('pq71', TT.pq71) }, { id: 'pq75', cut: 1, when: () => told('pq72') && cur.ph === 4 && cur.hl > .42 }, { id: 'pq74', cut: 1, when: () => cur.ph >= 5 }],
       scream: [{ id: 'pq80', when: () => sec > 1.2 }, { id: 'pq81', when: () => told('pq80') && since > 2 && (walked > 9 || since > 9) }, { id: 'pq82', when: () => told('pq81') && since > 4 && (walked > 26 || since > 9) }, { id: 'pq83', when: () => told('pq82') && ears > .9, go: function* () { yield* speak('pq83', 1.4); if (cur && id === 'scream') cur.calm = 1; } }],
-      speed: [{ id: 'pq150', when: () => sec > 1.1 }, { id: 'pq151', when: () => told('pq150') && since > .9 && (walked > 4 || since > 8) }, { id: 'pq153', cut: 1, when: () => told('pq152') && cur.past }, { id: 'pq152', cut: 1, when: () => told('pq151') && cur.hot }],
-      abs: [{ id: 'pq90', when: () => sec > 1.4 }, { id: 'pq92', cut: 1, when: () => cur.n >= 3 && told('pq90') && (told('pq91') || cur.n >= 5) }, { id: 'pq91', when: () => told('pq90') && !told('pq92') && since > 1.6 }, { id: 'pq93', when: () => told('pq92') && since > 5 && cur.n >= 5 && cur.n < 8 }],
-      gold: [{ id: 'pq100', when: () => sec > 1.2 }, { id: 'pq101', when: () => told('pq100') && since > .8 && (me.p.z < -56 || since > 13) }, { id: 'pq102', cut: 1, when: () => told('pq101') && cur.n >= 3 }, { id: 'pq103', cut: 1, when: () => told('pq102') && cur.n >= 8 && gone('pq102', 8.1) }],
-      cut: [{ id: 'pq110', when: () => sec > 1 }, { id: 'pq111', when: () => told('pq110') && !cur.mine && since > 1.4 && cur.sheets.some(s => s.st === 1) }, { id: 'pq112', when: () => told('pq111') && !cur.mine && since > .9 && cur.sheets.some(s => s.st >= 2) }, { id: 'pq113', cut: 1, when: () => cur.cutting > 6 && told('pq110') && !cur.shape }],
-      pop: [{ id: 'pq120', when: () => sec > 1 }, { id: 'pq121', when: () => told('pq120') && !told('pq123') && !cur.fin && since > (told('pq122') ? 1 : 2) && (walked > 9 || told('pq122')), go: function* () { K.tone(784, 1.3, .13, 'sine'); K.tone(622, 1.6, .13, 'sine', 0, .42); yield 1.25; yield* speak('pq121'); } }, { id: 'pq122', cut: 1, when: () => cur.m >= 1 && told('pq120') }, { id: 'pq123', cut: 1, when: () => cur.m >= 2 && told('pq122') && gone('pq122', 12.7) && !cur.fin }, { id: 'pq124', cut: 1, when: () => cur.fin && told('pq123') }],
+      speed: [{ id: 'pq150', when: () => sec > 1.1 }, { id: 'pq151', when: () => told('pq150') && since > .9 && (walked > 4 || since > 8) }, { id: 'pq158', cut: 1, when: () => cur.sl === 3 && cur.pap && cur.paped > 1.1 }, { id: 'pq157', cut: 1, when: () => cur.sl === 2 && cur.slt > 2.3 }, { id: 'pq156', cut: 1, when: () => cur.sl === 1 && cur.slt > .22 }, { id: 'pq153', cut: 1, when: () => told('pq152') && cur.past && !cur.sl }, { id: 'pq152', cut: 1, when: () => told('pq151') && cur.hot && !cur.sl }],
+      abs: [{ id: 'pq90', when: () => sec > 1.4 }, { id: 'pq92', cut: 1, when: () => cur.n >= 3 && told('pq90') && (told('pq91') || cur.n >= 5) }, { id: 'pq91', when: () => told('pq90') && !told('pq92') && since > 1.6 }, { id: 'pq93', when: () => told('pq92') && since > 1.2 && cur.st === 1 && cur.rides > 1 && cur.n < 8 }, { id: 'pq96', when: () => cur.st === 4 && cur.drop && cur.bars >= 4 }, { id: 'pq95', when: () => cur.st === 4 && cur.dk.st === 1 && !cur.drop }],
+      gold: [{ id: 'pq100', when: () => sec > 1.2 }, { id: 'pq105', when: () => told('pq100') && cur.st !== 'spin' && cur.st !== 'fly' && !cur.done && since > .6 && (me.p.z < -56 || since > 12) }, { id: 'pq108', cut: 1, when: () => cur.st === 'spin' || cur.done && !cur.flew }, { id: 'pq109', cut: 1, when: () => cur.st === 'fly' }, { id: 'pq107', cut: 1, when: () => told('pq105') && cur.st === 'hold' && cur.lap >= 2.5 && (!told('pq106') || gone('pq106', 14.4)) }, { id: 'pq106', cut: 1, when: () => told('pq105') && cur.st === 'hold' && cur.lap >= 1.25 && cur.lap < 2.5 && gone('pq105', 12.5) }],
+      cut: [{ id: 'pq110', when: () => sec > 1 }, { id: 'pq111', when: () => told('pq110') && !cur.mine && since > 1.4 && (cur.sheets.some(s => s.st === 1) || since > 12) }, { id: 'pq112', when: () => told('pq111') && !cur.mine && since > .9 && (cur.sheets.some(s => s.st >= 2) || since > 9) }, { id: 'pq113', cut: 1, when: () => cur.cutting > 6 && !cur.ph && told('pq110') && !cur.shape }, { id: 'pq115', when: () => told('pq113') && !cur.ph && since > .1 }, { id: 'pq116', when: () => cur.ph === 2 && cur.n >= 1 && since > .1 }, { id: 'pq117', when: () => cur.ph === 2 && told('pq116') && since > .5 && (cur.n >= 3 && cur.idle > 1.6 || cur.idle > 5 || cur.n >= 9) }],
+      pop: [{ id: 'pq120', when: () => sec > 1 }, { id: 'pq121', when: () => told('pq120') && cur.m < 3 && !cur.st && !cur.fin && since > (told('pq122') ? 10 : 2) && (walked > 9 || since > 15 || told('pq122')), go: function* () { K.tone(784, 1.3, .13, 'sine'); K.tone(622, 1.6, .13, 'sine', 0, .42); yield 1.25; yield* speak('pq121'); } }, { id: 'pq122', cut: 1, when: () => cur.m >= 1 && told('pq120') }, { id: 'pq123', cut: 1, when: () => cur.m >= 3 && cur.row && told('pq122') && gone('pq122', TT.pq122) && !cur.fin }, { id: 'pq125', cut: 1, when: () => cur.m >= 4 && told('pq123') && !cur.fin }, { id: 'pq124', cut: 1, when: () => cur.fin && told('pq125') }],
+      mask: [{ id: 'pq160', when: () => sec > 1.1 }, { id: 'pq161', cut: 1, when: () => told('pq160') && !told('pq162') && !cur.big && !cur.hd() && cur.n >= 1 && gone('pq160', TT.pq160) }, { id: 'pq162', when: () => told('pq160') && since > .4 && !cur.big && !cur.hd() && Math.hypot(cur.ME.position.x - me.p.x, cur.ME.position.z - me.p.z) < 7.5 && (cur.ang > .5 || clock - (ts.nr = ts.nr || clock) > 1.8) }, { id: 'pq166', cut: 1, when: () => cur.big >= 1 }, { id: 'pq167', cut: 1, when: () => cur.big >= 2 }, { id: 'pq168', cut: 1, when: () => cur.big >= 3 }, { id: 'pq169', cut: 1, when: () => cur.big >= 4 }, { id: 'pq164', when: () => told('pq169') && cur.i === 3 && cur.st === 0 && since > .8 }],
+      bone: [{ id: 'pq170', when: () => sec > 1.4 }, { id: 'pq171', when: () => told('pq170') && since > .7 }, { id: 'pq176', when: () => (cur.fst === 1 && cur.kp || cur.fst === 2) && since > .1 && !told('pq174') }, { id: 'pq177', cut: 1, when: () => cur.outs > 0 && cur.fst === 1 && cur.why === 'run' && gone('pq176', 13.5) && !told('pq174') }, { id: 'pq172', cut: 1, when: () => !told('pq174') && !cur.fd && !cur.gv && told('pq176') && gone('pq176', 99) && cur.D > cur.near0 + 12 && gone('pq177', 99) }, { id: 'pq173', cut: 1, when: () => told('pq176') && gone('pq176', 99) && gone('pq177', 99) && cur.fst === 2 && cur.D < 36 && cur.D > 9 && gone('pq172', TT.pq172) }, { id: 'pq174', cut: 1, when: () => cur.fst === 2 && cur.up > .9 && cur.D < 3.8 && (!told('pq173') || gone('pq173', 9.2)) }, { id: 'pq178', when: () => cur.fd && since > .1 }],
+      glass: [{ id: 'pq200', when: () => sec > 1.4 }, { id: 'pq201', cut: 1, when: () => told('pq200') && cur.look > .8 && gone('pq200', 23.2) }, { id: 'pq202', when: () => told('pq201') && !cur.fell && cur.st === 'seated' && since > .5 }, { id: 'pq203', cut: 1, when: () => cur.fell && cur.thud }, { id: 'pq204', when: () => told('pq203') && cur.st === 'floor' && since > .7 }],
+      page: [{ id: 'pq190', when: () => sec > 1.5 }, { id: 'pq191', cut: 1, when: () => !want.length && told('pq190') && !cur.sn.on && gone('pq190', 9.6) && cur.blows && cur.clock - cur.tb > .45 && cur.clock - cur.tb < 7 }, { id: 'pq192', cut: 1, when: () => cur.sn.on && cur.scare > 1.1 }, { id: 'pq193', when: () => told('pq192') && since > .4 }, { id: 'pq194', cut: 1, when: () => told('pq193') && gone('pq193', TT.pq193) && cur.ready() && cur.scares > 0 }],
+      etch: [{ id: 'pq180', when: () => sec > 1.4 }, { id: 'pq181', cut: 1, when: () => told('pq180') && cur.u > 44 && gone('pq180', TT.pq180) }, { id: 'pq182', cut: 1, when: () => told('pq181') && cur.u > 73 && gone('pq181', 10) }, { id: 'pq186', cut: 1, when: () => cur.jp === 1 }, { id: 'pq187', cut: 1, when: () => cur.jp === 3 }, { id: 'pq188', when: () => cur.jp === 4 && since > .5 }, { id: 'pq189', cut: 1, when: () => cur.jp === 5 }, { id: 'pq183', when: () => cur.jp === 7 && sec > 0 && cur.ht > 1.1 }],
     };
     const VX = window.PAINTVOX(K, X); G.vox = VX; G.paintVox = VX;
     let talkN = 0; function* talk(first) {
-      const my = ++talkN, L = first ? BEAT[id].filter(b => !told(b.id)) : []; again = first ? 0 : 1; cuts = L.filter(b => b.cut); hintAt = 0; if (!first) { yield* speak(47); if (my !== talkN) return; if (re && visits < 2) { yield .3; map(true); } } let last = clock;
+      const my = ++talkN, L = first ? BEAT[id].filter(b => !told(b.id)) : []; again = first ? 0 : 1; cuts = L.filter(b => b.cut); hintAt = 0; if (!first) { if (!told(47)) yield* speak(47); if (my !== talkN) return; if (re && visits < 2) { yield .3; map(true); } } let last = clock;
       for (;;) {
         yield 0; if (going || my !== talkN) return; if (busy()) { last = clock; since = 0; continue; } since = clock - last;
         if (want.length) { yield* speak(want.shift()); last = clock; continue; } if (MP && MP.on || gate || gating) continue;
         const b = L.find(b => !told(b.id) && b.when()); if (b) { hintAt = 0; if (b.go) yield* b.go(); else yield* speak(b.id); last = clock; since = 0; continue; }
         if (!first && !told(48) && G.still > 9) { yield* speak(48); last = clock; continue; }
         // 他已经把办法说漏嘴了，人还没动：过一阵给一行小字
-        const lim = id === 'scream' ? 9 : ({ speed: 14, star: 3, dawn: 5, dots: 12 })[id] || 48; if (first && told(ONCE[id]) && since > lim && tp < .5 && !hintAt && !(id === 'scream' && cur.calm)) { hintAt = 1; hint(typeof HINT[id] === 'function' ? HINT[id]() : HINT[id]); const h0 = hintN = (hintN || 0) + 1; run(function* () { yield 7; if (h0 === hintN) hint(''); }()); }
+        const lim = id === 'scream' ? 9 : ({ ink: cur && cur.pdone ? 11 : 20, speed: 5, gold: 5, star: 3, dawn: cur && cur.ph === 4 ? 2.5 : 5, dots: told('pq43') || told('pq45') && !cur.made ? 2.5 : 12, pop: cur && cur.m ? 14 : 6, cube: 12, cut: 10, mask: 10, bone: 9, etch: 10, bauhaus: 7, glass: 9 })[id] || 48; if (first && (told(ONCE[id]) || id === 'cut' && cur.mine || id === 'cube' && told('pq78')) && since > lim && tp < .5 && (!hintAt || G.T - hintAt > 45) && !(id === 'scream' && cur.calm)) { hintAt = G.T; hint(typeof HINT[id] === 'function' ? HINT[id]() : HINT[id]); const h0 = hintN = (hintN || 0) + 1; run(function* () { yield 7; if (h0 === hintN) hint(''); }()); }
         if (visits > 3 && !told(44) && since > 9) { yield* speak(44); last = clock; continue; }
       }
     } let hintN = 0;
     // —— 每处自己的小事：颜色、声音
     const EACH = {
-      star: () => { let a = 0, w = 0, mh = 0; return dt => { a += dt; w -= dt; const K_ = cur.SK; if (K_.h >= 0) cur.U.uAll.value = Math.min(1, cur.U.uAll.value + dt * .16); if (gate && GP.o > .2 && K_.fall && K_.fall.done && K_.B.visible) K_.B.visible = false; if (told('pq14') && !K_.fall && !busy() && !again && (mh += dt) > 7 && mh < 90) { mh = 99; hint('月亮也松动了，把它拽下来'); run(function* () { yield 7; hint(''); }()); } if (a > .08) { a = 0; const x = me.p.x, z = me.p.z, fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), y = clamp(z, -78, 20); cur.paint(x, z, 15, .11); cur.paint(x + fx * 14, z + fz * 14, 22, .034); if (z > y) y; cur.U.uAll.value = Math.min(1, cur.U.uAll.value + .0125); } if (w < 0) { w = 2.2 + Math.random() * 2; X.noise(300 + Math.random() * 260, 3.2, .045, 'bandpass', 700); } }; },
-      bauhaus: () => { let w = 1; return dt => { if ((w -= dt) < 0) { w = 1.6 + Math.random() * 1.8; X.noise(240, .5, .06, 'lowpass', 120); run(function* () { yield .5; X.noise(1400, .05, .07, 'bandpass'); }()); } }; },
-      ink: () => { let w = 2; cur.U.pour.value = 0; return dt => { if ((w -= dt) < 0) { w = 3 + Math.random() * 3; X.noise(900, 1.1, .02, 'bandpass', 380); } }; },
+      star: () => { let a = 0, w = 0, mh = 0; return dt => { a += dt; w -= dt; const K_ = cur.SK; if (K_.h >= 0) cur.U.uAll.value = Math.min(1, cur.U.uAll.value + dt * .16); if (gate && GP.o > .2 && K_.fall && K_.fall.done && K_.B.visible) K_.B.visible = false; if ((told('pq14') || told('pq15')) && !K_.fall && !busy() && !again && (mh += dt) > 7 && mh < 90) { mh = 99; hint(cur.SK.tossed ? '月亮松动了，拿星星砸它，或者直接拽下来' : '月亮松动了，把它拽下来；甩一颗星星过去砸它也行'); run(function* () { yield 7; hint(''); }()); } if (a > .08) { a = 0; const x = me.p.x, z = me.p.z, fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), y = clamp(z, -78, 20); cur.paint(x, z, 15, .11); cur.paint(x + fx * 14, z + fz * 14, 22, .034); for (const s of cur.SK.s) if (s.w) { const q = Math.hypot(s.d.x, s.d.z) || 1; cur.paint(x + s.d.x / q * 16, z + s.d.z / q * 16, 24, .10); } if (z > y) y; cur.U.uAll.value = Math.min(1, cur.U.uAll.value + .0125); } if (w < 0) { w = 2.2 + Math.random() * 2; X.noise(300 + Math.random() * 260, 3.2, .045, 'bandpass', 700); } }; },
+      bauhaus: () => { let w = 1, rb = 0, st = 0; return dt => { const q = cur.wl; if (q) { q.push(dt, me); prev = [me.p.x, me.p.z]; if (q.ev === 'drag') { if ((rb -= dt) < 0) { rb = .11; X.noise(105 + Math.random() * 30, .2, .17, 'lowpass', 70); } me.shake = Math.max(me.shake || 0, .0035); } else if (q.ev === 'stuck') { if ((st -= dt) < 0) { st = .5; X.noise(420, .07, .16, 'bandpass'); K.tone(74, .16, .10, 'square', 60); me.shake = Math.max(me.shake || 0, .006); } } else st = 0; if (q.ev === 'go') { X.noise(170, 1.05, .30, 'lowpass', 260); } if (q.ev === 'clack') { q.ev = ''; X.noise(2300, .035, .30, 'bandpass'); X.noise(150, .30, .44, 'lowpass', 55); K.tone(98, .5, .14, 'triangle', 62); me.shake = Math.max(me.shake || 0, .03); run(function* () { for (let i = 0; i < 5; i++) { yield .16 + i * .05; if (id !== 'bauhaus') return; X.noise(1900 - i * 190, .03, .11 - i * .015, 'bandpass'); X.noise(130, .16, .12 - i * .018, 'lowpass', 60); } }()); } } if ((w -= dt) < 0) { w = 1.6 + Math.random() * 1.8; X.noise(240, .5, .06, 'lowpass', 120); run(function* () { yield .5; if (id !== 'bauhaus') return; X.noise(1400, .05, .07, 'bandpass'); }()); } }; },
+      ink: () => { let w = 2, lf = 0, jl = 0, ai = 0, wk = 0, sh = 0, dn = 0; const U = cur.U, P4 = U.pk.value; U.pour.value = 0; cur.pst = cur.pt = cur.pdone = 0; P4.z = 0; cur.pen0(); return (dt, v) => {
+        const V = X.voice(), ask = !again && !cur.pdone && !cur.pst && told('pq22') && (gone('pq22', 99) || V && V.id === 'pq22' && V.t > V.d * .60); U.gz.value += (sm(me.pitch, .22, 1.05) * (cur.pst ? 0 : 1) - U.gz.value) * Math.min(1, dt * 2.2);
+        // 使劲跳一下，墨从脚底下炸开，近处的山一座座拱起来
+        if (me.air) ai = 1; else if (ai) { ai = 0; if (jn > jl) { jl = jn; if (!cur.pst) { for (let i = 0; i < 6; i++) cur.bleed(me.p.x, me.p.z, .16); X.noise(110, .7, .34, 'lowpass', 42); K.tone(58, .9, .12, 'sine', 40); me.shake = Math.max(me.shake || 0, .02); if (ask) lf = 9; } } }
+        wk += v * dt; if (wk > 9 && !cur.pst) { wk = 0; X.noise(130, 1.5, .10, 'lowpass', 50); }
+        if (ask) { sh += dt; const s = me.v.x * Math.cos(me.yaw) - me.v.z * Math.sin(me.yaw); if (s < -.4) lf -= s * dt; if (sh > 7 && !dn) { dn = 1; hint(HINT.ink()); }
+          if ((lf > 2.0 || sh > 16) && me.on && !me.air) { if (dn) hint(''); cur.pst = 1; cur.pt = 0; P4.x = me.p.x; P4.y = me.p.z; prev = [me.p.x, me.p.z]; X.noise(70, 7.5, .5, 'lowpass', 120); X.noise(420, 6.5, .10, 'bandpass', 160); K.tone(41, 6.5, .16, 'sawtooth', 65); me.shake = Math.max(me.shake || 0, .06); } }
+        if (cur.pst) { if (cur.pst !== 2 || !(MP && MP.on)) cur.pt += dt; const H = 78; if (cur.pst === 1) { const k = Math.min(1, cur.pt / 7), e = k * k * (3 - 2 * k); P4.z = H * e; U.all.value = .8 * e; me.shake = Math.max(me.shake || 0, .016 * (1 - k)); if (k >= 1) { cur.pst = 2; cur.pt = 0; [98, 147, 196].forEach((f, i) => K.tone(f, 5, .06, 'sine', 0, i * .12)); } } else if (cur.pst === 2) { if (told('pq23') && !busy() && gone('pq23', 99) && since > .9 || cur.pt > 45) { cur.pst = 3; cur.pt = 0; X.noise(90, 7, .34, 'lowpass', 45); X.noise(700, 6, .06, 'bandpass', 220); } } else { const k = Math.min(1, cur.pt / 7), e = k * k * (3 - 2 * k); P4.z = H * (1 - e); if (k >= 1) { P4.z = 0; cur.pst = 0; if (told('pq23')) cur.pdone = 1; else { lf = 0; sh = 0; } if (!FREE.ink(me.p.x, me.p.z, cur)) { me.p.x = P4.x; me.p.z = P4.y; prev = [P4.x, P4.y]; } X.noise(120, .8, .3, 'lowpass', 45); me.shake = Math.max(me.shake || 0, .025); } } me.p.y = cur.h(me.p.x, me.p.z); me.v.y = 0; if (cur.pst > 1 && (w -= dt * 2) < 0) { w = 3; X.noise(500, 3, .07, 'bandpass', 260); } return; }
+        if ((w -= dt) < 0) { w = 3 + Math.random() * 3; X.noise(900, 1.1, .02, 'bandpass', 380); } }; },
       wave: () => { let n = cur.T, w = 0; cur.reset(); return dt => { const x0 = clamp(me.p.x / 1.05, -1, 1), e = cur.sway(dt, x0, sec > 3 && (again || told('pq32') && gone('pq32', 4.9))), A = Math.abs(cur.a); // 船歪了，人也往低的那头滑
           if (!cur.inv && A > .16) { me.p.x = clamp(me.p.x - Math.sin(cur.a) * 1.5 * dt, -1.14, 1.14); prev[0] = me.p.x; }
           if (e === 1) { K.tone(74 + 40 * Math.random(), .55, .035 + .10 * A, 'sawtooth', 52); X.noise(300, .9, .10 + .5 * A, 'lowpass', 110); if (A > .26) { X.noise(1900, .8, .10 + .22 * (A - .2), 'highpass', 900); me.shake = Math.max(me.shake || 0, .03 * A); } }
           if (e === 2) { X.noise(520, 2.6, .55, 'lowpass', 60); X.noise(2200, 1.7, .20, 'highpass', 600); K.tone(150, 1.9, .10, 'sine', 34); me.shake = Math.max(me.shake || 0, .05); if (told('pq31') || !busy()) G.quit(.25); }
           if (cur.T !== n) { n = cur.T; X.noise(210, .7, .20, 'lowpass', 70); X.noise(2400, .35, .035, 'highpass'); } if ((w -= dt) < 0) { w = 2.6; X.noise(420, 2.8, .05, 'lowpass', 220); } }; },
-      dots: () => { let w = 1, s = []; return dt => { cur.st.forEach((q, i) => { if (q.n && !s[i]) jn++; if (q.n && !s[i]) for (let k = 0; k < 6; k++) K.tone(900 + Math.random() * 1500, .07, .03, 'sine', 0, k * .05); s[i] = q.n; }); if ((w -= dt) < 0) { w = 2.6 + Math.random() * 3; for (let k = 0; k < 3; k++) K.tone(2300 + Math.random() * 900, .06, .012, 'sine', 0, k * .09); } }; },
-      cube: () => { let n = cur.n; return () => { if (cur.n !== n) { n = cur.n; for (let k = 0; k < 5; k++) run(function* () { yield k * .13; X.noise(1500 - k * 160, .07, .09, 'bandpass'); }()); } }; },
-      gold: () => { let w = 1, n = 0; cur.reset(); return dt => { if (cur.lands !== n) { n = cur.lands; const f = 392 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26][Math.min(11, n - 1)] / 12); X.noise(1700, .07, .30, 'bandpass'); X.noise(420, .16, .24, 'lowpass', 120); K.tone(f, 1.5, .05, 'sine'); K.tone(f * 1.5, 1.8, .025, 'sine', 0, .06); if (cur.face) run(function* () { yield .95; K.tone(900, 1.0, .05, 'sine', 240); }()); me.shake = Math.max(me.shake || 0, .012); } if ((w -= dt) < 0) { w = .5 + Math.random() * 1.6; K.tone(1900 + Math.random() * 1900, .5, .012, 'sine'); } }; },
-      dawn: () => { let w = 1, g = 5, h2 = 0; return (dt, v) => { if (cur.ph === 2 && !busy() && (h2 += dt) > 7 && h2 < 90) { h2 = 99; hint('再扭开头，看看别处'); run(function* () { yield 7; hint(''); }()); } if ((w -= dt * (1 + v * .5)) < 0) { w = 1.7 + Math.random(); X.noise(560 + Math.random() * 200, .8, .035, 'bandpass', 280); } if ((g -= dt) < 0) { g = 6 + Math.random() * 8; if (cur.D > .8) for (let k = 0; k < 3; k++) K.tone(1500 - k * 110, .16, .010, 'triangle', 1050, k * .24); else K.tone(98, 2.6, .035, 'sine', 92); } }; },
-      scream: () => { let w = 0; cur.calm = 0; return (dt, v) => { if (held) ears += dt; else ears = 0; if ((w -= dt) < 0) { w = .5; const L = cur.L || 0; X.noise(cur.calm ? 300 : 380 + 900 * L, 1.1, .020 + (cur.calm ? 0 : .085 * L), 'bandpass', cur.calm ? 220 : 520 + 1500 * L); } }; },
-      speed: () => cur.begin({ me, G, X, K, FX, run, told, cam, first: !seen.speed, gate: () => gate, key: G.key }),
-      abs: () => { const q = X.ac(); cur.reset(); if (q && X.on()) cur.sound(q[0], q[1], BASE); return () => 0; },
-      cut: () => { let w = 0; cur.reset(); cur.cutting = 0; return (dt, v) => { w -= dt; cur.wait = true; cur.off = !!gate; if (v > .4 && !gate) for (const s of cur.sheets) { const d = Math.abs(me.p.z - s.z); if (s.st > 0 && d < 7.5 && d > .1) { me.p.x += (s.x - me.p.x) * Math.min(1, dt * v * .55); prev[0] = me.p.x; } } if (w < 0 && !cur.off && cur.sheets.some(s => s.st === 1)) { w = .24; if (Math.random() < .42) VX.snip(); X.noise(4200, .05, .10, 'highpass'); X.noise(2600, .10, .05, 'bandpass', 1500); } }; },
-      pop: () => { let a = 0; cur.reset(); X.hum(.012); return (dt, v) => { const e = cur.ev; if (e === 'his') clack(-1); if (e === 'stop') { X.noise(1100, .09, .42, 'bandpass'); X.noise(240, .22, .30, 'lowpass', 90); me.shake = Math.max(me.shake || 0, .02); } if (e === 'beep') { K.tone(1046, .16, .11, 'square'); K.tone(1046, 1.15, .02, 'sawtooth'); } if (cur.fin) return; a += v * dt; if (a > 1.5) { a = 0; K.tone(1180, .05, .035, 'square'); } }; },
+      dots: () => { let w = 1, s = [], h0 = held, tk = 0; cur.enter(); cur.madeT = 0; cur.m46 = 0; return dt => { const on = held && me.on && !gate && !cur.mir.pl && !(cur.mir.on && (again || told('pq43'))); cur.madeT += dt;
+        if (on && !h0) { const k = cur.suck(cam); if (k === 'home') { hint(''); for (let q = 0; q < 24; q++) K.tone(1500 * Math.pow(2, -(q * 5 % 24) / 12), .5, .022, 'sine', 0, q * .05); X.noise(1800, 1.6, .12, 'bandpass', 500); } else if (k === 'sky') X.noise(700, .25, .05, 'bandpass', 1500); else if (k) { hint(''); X.noise(600, .5, .09, 'bandpass', 2600); } }
+        const q_ = cur.hand(); if (q_ && (tk -= dt) < 0) { tk = .05; K.tone(420 * Math.pow(2, Math.min(2.4, q_.a * .8)) * (1 + Math.random() * .6), .07, .022, 'sine'); }
+        if (!on && q_) { const k = cur.spit(cam); cur.madeT = 0; X.noise(2600, .5, .14, 'bandpass', 600); for (let q = 0; q < 14; q++) K.tone(1300 * Math.pow(2, -(q * 7 % 26) / 12), .16, .024, 'sine', 0, q * .03); } h0 = on;
+         cur.st.forEach((q, i) => { if (q.n && !s[i]) jn++; if (q.n && !s[i]) for (let k = 0; k < 6; k++) K.tone(900 + Math.random() * 1500, .07, .03, 'sine', 0, k * .05); s[i] = q.n; }); if ((w -= dt) < 0) { w = 2.6 + Math.random() * 3; for (let k = 0; k < 3; k++) K.tone(2300 + Math.random() * 900, .06, .012, 'sine', 0, k * .09); } }; },
+      cube: () => { let n = cur.n, fT = 0, rn = 0; cur.sitn = cur.up = 0; return dt => { if (cur.ev === 'slap') { X.noise(420, .10, .22, 'lowpass', 160); K.tone(150, .07, .05, 'triangle', 80); } else if (cur.ev === 'snap') { X.noise(1500 + Math.random() * 1500, .05, .15, 'bandpass'); K.tone(900 + Math.random() * 900, .06, .022, 'triangle'); } else if (cur.ev === 'whole') { [196, 294, 392, 494, 587].forEach((f, i) => K.tone(f, 2.8, .035, 'sine', 0, i * .07)); X.noise(240, .5, .22, 'lowpass', 80); } if (cur.fixed >= 1) { fT += dt; if ((rn -= dt) < 0) { rn = .9; X.noise(2300, 2.2, .014, 'highpass', 1700); } if (!cur.C.go && (again ? fT > 1.4 : told('pq68') && gone('pq68', TT.pq68))) { cur.C.go = 1; K.tone(150, .9, .035, 'sawtooth', 210); X.noise(700, 1.1, .10, 'bandpass', 260); run(function* () { yield .5; X.noise(2600, .10, .14, 'bandpass'); X.noise(900, .3, .10, 'bandpass', 300); }()); } return; } if (cur.n !== n) { n = cur.n; for (let k = 0; k < 5; k++) run(function* () { yield k * .13; X.noise(1500 - k * 160, .07, .09, 'bandpass'); }()); } }; },
+      gold: () => { let w = 1, h0 = held, st = 'lie', i0 = 0, rs = 0, tn = 0, drops = 0, fl = 0, i1 = 99; cur.reset(); cur.need = seen.gold ? .9 : 2.5; return dt => {
+        const P = me.p; if (me.on && !gate) { cur.call = again || told('pq105') ? 1 : 0; const sh = G.key.ShiftLeft || G.key.ShiftRight;
+          if (cur.st === 'lie' && held && !h0 && cur.grab(P)) { hint(''); FX.tick(); X.noise(900, .5, .16, 'bandpass', 2400); X.noise(240, .35, .14, 'lowpass', 90); K.tone(392, 1.4, .04, 'triangle'); K.tone(588, 1.6, .025, 'sine', 0, .08); }
+          if (cur.st === 'hold') { cur.tether(P); me.yaw += cur.hold(dt, P); prev = [P.x, P.z]; G.rush = sh ? 2.5 : 4.1; const v = Math.abs(cur.vs);
+            if ((rs -= dt) < 0 && v > 1.5) { rs = .11 + Math.random() * .09; X.noise(1400 + Math.random() * 1500, .20, .018 + .0045 * Math.min(12, v), 'bandpass', 700); if (Math.random() < .3) X.noise(300, .3, .06, 'lowpass', 120); }
+            const i = Math.floor(cur.lap * 8); if (i > i0) { const f = 196 * Math.pow(2, ([0, 2, 4, 7, 9, 12, 14, 16][i % 8] + [0, 5, 10, 12][Math.min(3, i >> 3)]) / 12); K.tone(f, 1.6, .040, 'triangle'); K.tone(f * 2, 1.1, .014, 'sine', 0, .03); } i0 = Math.max(i0, i);
+            if (cur.rang) { cur.rang = 0; const b = [196, 262, 349][Math.min(2, cur.turns - 1)]; for (const [m, d] of [[1, 0], [1.5, .05], [2, .10], [2.5, .15], [3, .20], [4, .27]]) K.tone(b * m, 2.6, .032, 'sine', 0, d); X.noise(5200, 1.4, .05, 'highpass'); me.shake = Math.max(me.shake || 0, .012); }
+            const boom = held && (again ? cur.lap >= cur.need + .8 : told('pq107') && !busy() && since > 1.3 && cur.lap >= 2.5);
+            if (boom && (!again || !cur.flew) && cur.fly(P, again ? 8 : TT.pq109, again ? 2.8 : TT.pq109b, again ? 2.1 : 5.1)) { hint(''); fl = 0; i1 = 99; X.noise(3200, .10, .42, 'highpass'); X.noise(620, 1.5, .34, 'bandpass', 3600); X.noise(130, .9, .40, 'lowpass', 50); K.tone(110, .55, .16, 'sawtooth', 520); me.shake = Math.max(me.shake || 0, .035); G.rush = 1; }
+            else             if (!held || boom) { const r = cur.release(P); if (r === 'spin') { hint(''); X.noise(700, 1.6, .26, 'bandpass', 3200); X.noise(160, 1.2, .30, 'lowpass', 60); me.shake = Math.max(me.shake || 0, .02); tn = Math.floor(cur.ry / Math.PI); G.rush = 1; } else { X.noise(500, .4, .14, 'lowpass', 140); if (!again && ++drops === 1) { hint('再抓起来，接着绕'); const h0 = hintN = (hintN || 0) + 1; run(function* () { yield 4; if (h0 === hintN) hint(''); }()); } } } }
+          else if (cur.st === 'fly' && !cur.done) { G.rush = 1; const q = cur.air(dt); fl += dt; P.x = q.x; P.y = q.y; P.z = q.z; me.v.set(0, 0, 0); prev = [P.x, P.z]; me.yaw += q.d; const k = Math.min(1, dt * 3.4 * Math.max(0, 1 - fl / 1.8)); me.yaw += wrap(q.a - me.yaw) * k; me.pitch += (.04 - me.pitch) * k; cam.fov = 62 + 14 * q.k; cam.updateProjectionMatrix();
+            // 一圈圈倒着退下来，刚才裹上去的那串音也倒着往下掉；每从他俩跟前掠过一回，呼地一声
+            const i = Math.floor(cur.lap * 8); if (i < i1 && i >= 0) { i1 = i; const f = 392 * Math.pow(2, ([0, 2, 4, 7, 9, 12, 14, 16][i % 8] + [0, 5, 10, 12][Math.min(3, i >> 3)]) / 12 - 1); K.tone(f, 1.5, .034, 'triangle'); K.tone(f * 2, 1.0, .013, 'sine', 0, .03); }
+            if ((rs -= dt) < 0) { rs = .13; const e = Math.min(1, q.v / 1.6); X.noise(420 + 700 * e + 240 * Math.sin(q.a), .30, (.030 + .085 * e) * q.k, 'bandpass', 520); }
+            const n = Math.floor(q.a / Math.PI + .12); if (n !== tn) { tn = n; if (fl > 1) { const e = Math.min(1, q.v / 1.5); X.noise(260 + 300 * e, .75, .10 + .24 * e, 'bandpass', 2300); X.noise(4200, .38, .05 * e, 'highpass'); me.shake = Math.max(me.shake || 0, .006 * e); } }
+            if (q.land) { cam.fov = 62; cam.updateProjectionMatrix(); X.noise(210, .36, .42, 'lowpass', 55); K.tone(84, .34, .14, 'triangle', 42); X.noise(1700, 1.8, .13, 'bandpass', 5200); me.shake = Math.max(me.shake || 0, .022); } }
+          else if (cur.st === 'spin') { G.rush = 1; const n = Math.floor(cur.ry / Math.PI); if (n !== tn) { tn = n; const e = Math.min(1, cur.w / 5); X.noise(420 + 500 * e, .42, .10 + .16 * e, 'bandpass', 1900); X.noise(3800, .30, .05 * e, 'highpass'); me.shake = Math.max(me.shake || 0, .010 * e); } }
+          else G.rush = P.z > -92 ? 1.75 : 1.25; }
+        else if (gate) G.rush = 1; h0 = held;
+        if ((w -= dt) < 0) { w = .5 + Math.random() * 1.6; K.tone(1900 + Math.random() * 1900, .5, .012, 'sine'); } }; },
+      dawn: () => { let w = 1, g = 5, h2 = 0; return (dt, v) => { if (cur.ph === 2 && !busy() && (h2 += dt) > 7 && h2 < 90) { h2 = 99; hint('再扭开头，看看别处'); const h0 = hintN = (hintN || 0) + 1; run(function* () { yield 7; if (h0 === hintN) hint(''); }()); } if ((w -= dt * (1 + v * .5)) < 0) { w = 1.7 + Math.random(); X.noise(560 + Math.random() * 200, .8, .035, 'bandpass', 280); } if ((g -= dt) < 0) { g = 6 + Math.random() * 8; if (cur.D > .8) for (let k = 0; k < 3; k++) K.tone(1500 - k * 110, .16, .010, 'triangle', 1050, k * .24); else K.tone(98, 2.6, .035, 'sine', 92); } }; },
+      scream: () => { let w = 0, br = 1, gs = 0, wn = -1, up = 0, bk = 0, sh0 = 0; const LEAK = [[5.42, 7.25], [13.0, 15.75], [21.5, 24.0], [32.3, 60]]; cur.calm = 0; return (dt, v) => { const act = held && me.on && !(MP && MP.on) && !cur.calm && !gate; if (act) ears += dt; else ears = 0;
+        // 他求你捂上耳朵；你捂上了，喊出来的却是你自己。一口气总有用完的时候，就在换气那一两秒，漏出一句真话
+        const V = X.voice(), sh = !!(V && V.id === 'pq83' && V.shown), gasp = () => { X.noise(900, .62, .20, 'bandpass', 2400); X.noise(420, .5, .10, 'lowpass', 180); }; if (sh && !sh0) { gs = 0; wn = -1; } sh0 = sh; let on = act; if (gs > 0) { gs -= dt; on = false; } if (sh) { const k = LEAK.findIndex(q => V.t >= q[0] - .12 && V.t < q[1]); if (k >= 0) { if (k !== wn) { wn = k; if (up) gasp(); } on = false; } } else if (on) { if ((br -= dt / 4.4) <= 0) { br = 0; gs = 1.25; on = false; gasp(); } } if (!on) br = Math.min(1, br + dt / 1.6);
+        if (on && !up) { X.noise(320, .5, .20, 'bandpass', 1500); } up = on; cur.scr = on ? 1 : 0; cur.hw += ((on ? 1 : 0) - cur.hw) * Math.min(1, dt * (on ? 4.2 : 8)); if (cur.hw > .3) me.shake = Math.max(me.shake || 0, .010 * cur.hw);
+        if (cur.hw > .7 && !cur.off && cur.men[0].visible) { const q = cur.men[0].position, a = Math.atan2(-(q.x - me.p.x), -(q.z - me.p.z)); bk = Math.abs(wrap(a - me.yaw)) < .42 && Math.hypot(q.x - me.p.x, q.z - me.p.z) < 34 ? bk + dt : 0; if (bk > .45 && cur.blow()) { X.noise(700, .5, .22, 'bandpass', 2600); K.tone(520, .5, .05, 'sine', 1240, .05); } } else bk = 0; if ((w -= dt) < 0) { w = .5; const L = cur.L || 0; X.noise(cur.calm ? 300 : 380 + 900 * L, 1.1, .020 + (cur.calm ? 0 : .085 * L), 'bandpass', cur.calm ? 220 : 520 + 1500 * L); } }; },
+      speed: () => cur.begin({ me, G, X, K, FX, run, told, cam, hint, first: !seen.speed, gate: () => gate, key: G.key }),
+      abs: () => { const q = X.ac(); cur.quick = !!seen.abs; cur.cc = X.cc(); cur.vsrc = X.VO.pq95 && X.on() ? X.VO.pq95.s : ''; cur.fin2 = 0; cur.reset(); if (q && X.on()) cur.sound(q[0], q[1], BASE); let w = 0, nh = 0, g0 = 0, ck = 0; return dt => { G.still = 0; if (cur.move(dt, me, G.key, cam)) prev = [me.p.x, me.p.z]; if (cur.ev === 'on') { X.noise(700, .4, .13, 'bandpass', 2600); } if (cur.ev === 'land') { X.noise(170, .35, .30, 'lowpass', 60); me.shake = Math.max(me.shake || 0, .022); } if (cur.ev === 'hop') X.noise(190, .22, .12, 'lowpass', 70); if (cur.ev === 'down') { X.noise(240, .6, .22, 'lowpass', 70); me.shake = Math.max(me.shake || 0, .03); } if (cur.ev2) { cur.ev2 = ''; X.noise(120, .7, .42, 'lowpass', 45); me.shake = Math.max(me.shake || 0, .035); } if (cur.st === 4) { cur.cc = X.cc(); const e = cur.ev, d = cur.dk; if (e === 'needle') { X.noise(3200, .05, .30, 'highpass'); X.noise(900, .5, .10, 'bandpass', 3000); } if (e === 'wick') X.noise(1500, .09, .16, 'bandpass', 3400); if (e === 'bump' || e === 'skip') X.noise(2400, .03, .16, 'highpass'); if (e === 'rise') X.noise(300, d.rl || 2, .16, 'bandpass', 5200); if (e === 'drop') { if (X.voice() && X.voice().id === 'pq95') X.end(); X.noise(90, .8, .46, 'lowpass', 38); X.noise(5200, .9, .12, 'highpass'); me.shake = Math.max(me.shake || 0, .04); hint(''); } if ((ck -= dt) < 0) { ck = .05 + .16 * Math.random(); if (d.t > 1.1 && !cur.drop) X.noise(3600, .012, .03 + .05 * Math.random(), 'highpass'); } if (cur.drop && told('pq96') && gone('pq96', 99)) cur.fin2 = 1; }
+        if (cur.st === 1 && (w -= dt) < 0) { w = .16; X.noise(700 + 900 * cur.sp, .34, .016 + .030 * cur.sp, 'bandpass', 500 + 1100 * cur.sp); } if (cur.st === 0) g0 += dt; const m = cur.st === 2 && !cur.fin && cur.wt > 4.2 ? 1 : cur.st === 0 && g0 > 26 ? 2 : cur.st === 4 && cur.dk.say && !cur.drop && !cur.dk.touched && cur.dk.pos > 5.5 ? 3 : 0; if (m !== nh) { nh = m; hint(m ? HINT.abs() : ''); } }; },
+      cut: () => { let w = 0, fz = null; cur.reset(); cur.cutting = 0; return (dt, v) => { if (cur.ph) { cur.off = true; if (cur.ph < 5) { if (!fz) fz = { x: me.p.x, y: me.p.y, z: me.p.z, yaw: me.yaw, pitch: me.pitch }; if (cur.ph < 4) { if (cur.ph === 2) cur.aim(-wrap(me.yaw - fz.yaw) * 1.55, (me.pitch - fz.pitch) * 1.55); me.yaw = fz.yaw; me.pitch = fz.pitch; } me.p.x = fz.x; me.p.z = fz.z; if (me.p.y > fz.y) me.p.y = fz.y; me.v.set(0, 0, 0); me.look = null; prev = [fz.x, fz.z]; } else fz = null; if (cur.want) return;
+        const e = cur.ftick(dt, held); if (e === 'grab') { X.noise(520, .55, .26, 'bandpass', 1900); X.noise(180, .4, .22, 'lowpass', 90); me.shake = Math.max(me.shake || 0, .012); } else if (e === 'fold') X.noise(900, .62, .20, 'bandpass', 2600); else if (e === 'thud') { X.noise(210, .16, .42, 'lowpass', 80); X.noise(2400, .06, .14, 'bandpass'); K.tone(92, .14, .10, 'triangle', 58); } else if (e === 'snip') { X.noise(4200, .05, .15, 'highpass'); X.noise(2600, .09, .07, 'bandpass', 1500); } else if (e === 'off') { X.noise(5200, .09, .28, 'highpass'); K.tone(880, .10, .04, 'triangle'); for (let k = 0; k < 8; k++) X.noise(1500 + 260 * k, .10, .05 + .004 * k, 'bandpass', 700); } else if (e === 'hard') { K.tone(140, .10, .10, 'square', 90); X.noise(300, .12, .3, 'lowpass', 120); }
+        else if (e === 'open') { X.noise(2200, .75, .20, 'bandpass', 700); K.tone(392 * Math.pow(2, Math.round(cur.pt) % 3 / 3), 1.6, .03, 'sine'); } else if (e === 'wide') [523, 659, 784, 988, 1175].forEach((f, i) => K.tone(f, 3.6, .035, 'sine', 0, i * .16)); else if (e === 'bloom') [262, 392, 523, 659, 784, 1047].forEach((f, i) => K.tone(f, 4.8, .032, 'sine', 0, i * .22)); else if (e === 'place') { const q = cur.prep(me); me.p.x = q.x; me.yaw = q.yaw; me.pitch = .03; prev = [q.x, me.p.z]; fz = { x: q.x, y: me.p.y, z: me.p.z, yaw: q.yaw, pitch: .03 }; } return; } w -= dt; cur.wait = true; cur.off = !!gate; if (v > .4 && !gate) for (const s of cur.sheets) { const d = Math.abs(me.p.z - s.z); if (s.st > 0 && d < 7.5 && d > .1) { me.p.x += (s.x - me.p.x) * Math.min(1, dt * v * .55); prev[0] = me.p.x; } } if (w < 0 && !cur.off && cur.sheets.some(s => s.st === 1)) { w = .24; if (Math.random() < .42) VX.snip(); X.noise(4200, .05, .10, 'highpass'); X.noise(2600, .10, .05, 'bandpass', 1500); } }; },
+      pop: () => { let a = 0, fz = null, sq = 0; cur.reset(); X.hum(.012); return (dt, v) => {
+        for (const e of cur.ev.splice(0)) {
+          if (e === 'drop') { X.noise(900, .40, .13, 'bandpass', 230); K.tone(230, .36, .03, 'triangle', 84); }
+          else if (e === 'slap') { X.noise(165, .20, .56, 'lowpass', 58); X.noise(2100, .035, .26, 'bandpass'); K.tone(92, .26, .15, 'triangle', 46); me.shake = Math.max(me.shake || 0, .024); }
+          else if (e.startsWith('clap')) { const i = +e.slice(4), q = [1, .5, .7, .5, 1, .5, .5, .9, .5, .7, 1, .5, .8, .6, 1.3][i] || .6; X.noise(178 - i * 4, .13, .34 * q, 'lowpass', 62); X.noise(1700 + i % 4 * 260, .028, .20 * q, 'bandpass'); K.tone([98, 98, 123, 98, 147, 98, 123, 165, 98, 123, 196, 147, 165, 196, 98][i] || 98, .16, .07 * q, 'triangle'); me.shake = Math.max(me.shake || 0, .007 * q); }
+          else if (e === 'lift') { X.noise(2800, .24, .11, 'highpass', 700); if (cur.kind < 4) [523, 659, 784, 1046].forEach((f, i) => K.tone(f * (cur.kind === 2 ? 1.122 : cur.kind === 3 ? 1.335 : 1), .55, .026, 'square', 0, .05 * i)); else K.tone(196, .7, .04, 'triangle', 124); }
+          else if (e === 'nope') { X.noise(420, .06, .22, 'bandpass'); K.tone(1500, .10, .022, 'sawtooth', 1000); }
+          else if (e === 'white') { X.hum(0); X.noise(240, 4.6, .15, 'bandpass', 3400); K.tone(880, 3.6, .02, 'sine', 110); }
+          else if (e === 'beep') { K.tone(1046, .16, .11, 'square'); K.tone(1046, 1.15, .02, 'sawtooth'); } }
+        // 拉的时候人站到画跟前正对着；十六张一起印的时候，头转过去看整条过道，一动鼠标就还给你
+        if (cur.view && me.on && !gate) { const t = cur.view, far = cur.st === 2; if (!fz) fz = { yaw: me.yaw, pitch: me.pitch, m: 0, t: 0, st: cur.st }; if (fz.st !== cur.st) { fz.st = cur.st; fz.t = fz.m = 0; } fz.t += dt; const dw = Math.abs(wrap(me.yaw - fz.yaw)), dp = Math.abs(me.pitch - fz.pitch); if (!far) cur.pull(held, dp); else { fz.m += dw + dp; if (fz.t > .5 && (fz.m > .10 || v > .2)) { cur.free(); fz = null; prev = [me.p.x, me.p.z]; } } if (fz) { const k = 1 - Math.exp(-dt * (far ? 4.4 : 8)); fz.yaw += wrap(t.yaw - fz.yaw) * k; fz.pitch += (t.pitch - fz.pitch) * k; me.yaw = fz.yaw; me.pitch = fz.pitch; me.p.x += (t.x - me.p.x) * k; me.p.z += (t.z - me.p.z) * k; me.v.x = me.v.z = 0; me.look = null; prev = [me.p.x, me.p.z]; } } else { fz = null; if (cur.st === 1) cur.pull(false, 0); }
+        if (cur.st === 1 && cur.sp > 0 && (sq -= dt) < 0) { sq = .055; const n = Math.min(1, cur.sp / 1.6), dry = cur.kind > 3; X.noise(dry ? 2500 : 640 + n * 620, .09, (dry ? .045 : .07) + .08 * n, 'bandpass', dry ? 1700 : 400 + n * 240); if (dry && Math.random() < .35) K.tone(1500 + Math.random() * 900, .06, .018, 'sawtooth', 1100); me.shake = Math.max(me.shake || 0, .0015 + .002 * n); }
+        if (cur.fin) return; a += v * dt; if (a > 1.5) { a = 0; K.tone(1180, .05, .035, 'square'); } }; },
     };
+    Object.assign(EACH, {
+      // 荷兰人家：镜子里那位样样听话。凳子一抽，他坐地上；门只在镜子里，得看着镜子倒着走出去
+      glass: () => { const w = cur, GK = G.key, ag = seen.glass, hv = {}, tl = {}, CR = Math.random, TAU = Math.PI * 2; let look = 0, fv = 62, up = 0, h1 = 0, dr = 1, xt = 0, ex = null, bump = 0; const rn = g_ => run(function* () { for (const y of g_) { yield y; if (id !== 'glass') return; } }()), tip = (s, d = 7) => { hint(s); const h0 = hintN = (hintN || 0) + 1; rn(function* () { yield d; if (h0 === hintN) hint(''); }()); }; if (ag) w.skip();
+        const SND = { step: () => { X.noise(170 + CR() * 40, .07, .10, 'lowpass', 80); X.noise(1300, .02, .025, 'bandpass'); }, creak: () => { K.tone(142, .34, .035, 'sawtooth', 118); X.noise(520, .20, .05, 'bandpass', 260); }, scrape: () => { X.noise(820, .46, .34, 'bandpass', 300); K.tone(236, .40, .06, 'sawtooth', 96); for (let k = 0; k < 4; k++) rn(function* () { yield .50 + k * (.13 - k * .012); X.noise(700 - k * 90, .05, .22 - k * .045, 'bandpass'); K.tone(210 - k * 14, .06, .07 - k * .014, 'triangle', 150); }()); },
+          thud: () => { X.noise(105, .42, .62, 'lowpass', 42); K.tone(66, .30, .20, 'sine', 40); me.shake = Math.max(me.shake || 0, .035); rn(function* () { yield .09; for (let k = 0; k < 7; k++) { K.tone(2250 + (k % 2) * 330, .10, .030 - k * .0036, 'triangle', 2100); yield .055 + k * .012; } }()); if (X.on()) { const q = X.ac(); if (q) for (const m of [43, 50, 55, 62]) w.sound(q[0], q[1], ['note', m, .22, .03 + CR() * .05, 1.6]); } }, tick: () => K.tone(1680 + CR() * 300, .05, .012, 'triangle'), fix: () => { X.noise(640, .09, .16, 'bandpass', 380); K.tone(190, .12, .05, 'triangle', 150); }, latch: () => { X.noise(2100, .035, .20, 'bandpass'); rn(function* () { yield .12; X.noise(1500, .05, .22, 'bandpass', 900); K.tone(260, .07, .05, 'square', 200); }()); }, door: () => { K.tone(128, 1.15, .040, 'sawtooth', 205); K.tone(131, 1.0, .022, 'sawtooth', 214, .12); X.noise(190, .9, .10, 'lowpass', 90); }, slam: () => { X.noise(95, .5, .55, 'lowpass', 40); X.noise(1700, .04, .22, 'bandpass'); me.shake = Math.max(me.shake || 0, .012); } };
+        return dt => { const V = X.voice(), vi = V && V.shown ? V.id : '', f = fwd(), v = Math.hypot(me.v.x, me.v.z), fr = me.v.x * f[0] + me.v.z * f[1], ok = me.on && !(MP && MP.on) && !going; if (vi) hv[vi] = 1; const at = (n, s) => vi === n ? V.t >= s : hv[n] ? true : told(n) && clock - (tl[n] = tl[n] || clock) > s + 9;
+          if (w.warmsound && X.on()) { const q = X.ac(); if (q) w.warmsound(q[0]); }
+          w.driven = 1; w.me.x = me.p.x; w.me.z = me.p.z; w.me.a = me.yaw; w.me.p = me.pitch; w.me.v = v; w.me.b = fr < -.2 ? 1 : 0; w.facing = Math.cos(me.yaw) > .5;
+          // 眼睛落没落在镜子上
+          const gx = w.glass.x - me.p.x, gy = w.glass.y - me.p.y - me.eye, gz = w.glass.z - me.p.z, D = Math.hypot(gx, gy, gz), cp = Math.cos(me.pitch), an = Math.acos(clamp((f[0] * cp * gx + Math.sin(me.pitch) * gy + f[1] * cp * gz) / D, -1, 1)), on = an < .13 + .46 / D; look = on ? Math.min(3, look + dt) : Math.max(0, look - dt * 1.6); w.look = look;
+          // 凳子：按住左键，抽走；他坐稳以后走过去，也会一脚撞开
+          const sx = w.stool.x - me.p.x, sz = w.stool.z - me.p.z, sd = Math.hypot(sx, sz) || 1, sf = (f[0] * sx + f[1] * sz) / sd; if (ok && !w.fell) { let hit = held && sd < 1.55 && sf > .55 && w.pull(me.p.x, me.p.z, 0); const kx = (GK.KeyD || GK.ArrowRight ? 1 : 0) - (GK.KeyA || GK.ArrowLeft ? 1 : 0), kz = (GK.KeyW || GK.ArrowUp ? 1 : 0) - (GK.KeyS || GK.ArrowDown ? 1 : 0), wx = f[0] * kz - f[1] * kx, wz = f[1] * kz + f[0] * kx, wl = Math.hypot(wx, wz) || 1; bump = sd < .56 && (wx * sx + wz * sz) / wl / sd > .6 && at('pq202', 17) ? bump + dt : 0; if (!hit && bump > .12) hit = w.pull(me.p.x, me.p.z, 1); if (hit) me.look = { yaw: me.yaw + wrap(Math.atan2(-gx, -gz) - me.yaw) * .8, pitch: clamp(Math.atan2(gy, Math.hypot(gx, gz)), -.2, .4), t: .55 }; }
+          w.story(dt, at);
+          for (const e of w.evs) if (e[0] === 'note' || e[0] === 'damp') { if (X.on()) { const q = X.ac(); if (q) w.sound(q[0], q[1], e); } } else SND[e[0]] && SND[e[0]](e[1]); w.evs.length = 0;
+          if ((dr -= dt) < 0) { dr = 5 + CR() * 4; X.noise(210, 4.2, .012, 'lowpass', 110); if (CR() < .35) { const b = 2600 + CR() * 900; for (let k = 0; k < 3; k++) K.tone(b, .07, .006, 'sine', b * 1.16, k * .13); } }
+          // 盯着镜子看，眼前慢慢只剩镜子；倒着走，人退远了，镜子却不见小，镜子里的门越走越近
+          const T = w.out ? 62 : w.open && w.facing && on ? clamp(Math.atan(1.06 / Math.max(D, 1.6)) * 114.6, 22, 62) : look > .55 && D < 5.2 ? clamp(Math.atan(.80 / Math.max(D, 1)) * 114.6, 34, 62) : 62; fv += (T - fv) * Math.min(1, dt * (T > fv ? 3 : w.open ? 1.8 : 1.1)); if (Math.abs(cam.fov - fv) > .01) { cam.fov = fv; cam.updateProjectionMatrix(); }
+          if (w.open && !w.out && w.facing && fr < -.3) { const nx = me.p.x + clamp(w.door.x - me.p.x, -1, 1) * Math.min(1, dt * 1.3); if (!w.blocked(nx, me.p.z)) { me.p.x = nx; prev = [nx, me.p.z]; } if (!me.look && on && Math.abs(gx) > .02) me.yaw += wrap(Math.atan2(-gx, -gz) - me.yaw) * Math.min(1, dt * .9); }
+          if (!w.out && w.open && me.p.z > w.door.z + .04) { w.leave(); ex = [me.p.x, me.p.z]; hint(''); me.look = { yaw: Math.round(me.yaw / TAU) * TAU, pitch: -.02, t: 1.2 }; }
+          if (w.out && ex) { xt = Math.min(1, xt + dt / 1.8); const e = xt * xt * (3 - 2 * xt); me.p.x = lerp(ex[0], w.door.x, e); me.p.z = lerp(ex[1], w.door.z + 1.62, e); me.v.x = me.v.z = 0; prev = [me.p.x, me.p.z]; }
+          if (!ag && !h1 && told('pq200') && !told('pq201') && !busy() && since > 4) { h1 = 1; tip('照照琴上头那面镜子'); } if (w.open && !w.out && !(MP && MP.on) && (ag || at('pq204', 25))) { if ((up += dt) > (ag ? 4 : 7)) { up = -22; tip('看着镜子，倒着往后走', 8); } } }; },
+      // 书页边上：只有左右。每走一步响一个音，走回头路，曲子就倒着唱
+      page: () => { const w_ = cur, I = w_.inp, GK = G.key, SC_ = [0, 2, 3, 5, 7, 9, 10], MEL = [0, 2, 1, 0, 4, 4, 3, 2, 1, 2, 3, 4, 1, 1, 0, 2, 1, 0, 4, 4, 3, 2, 1, 2, 1, -1, 0, 0, 4, 5, 4, 3, 2, 3, 4, 6, 5, 4, 3, 4, 1, 1, 4, 5, 4, 3, 2, 3, 4, 6, 5, 4, 1, -1, 0, 0], hz = n => 293.66 * Math.pow(2, Math.floor(n / 7) + SC_[(n % 7 + 7) % 7] / 12), CR = Math.random; const rn = g_ => run(function* () { for (const y of g_) { yield y; if (id !== 'page') return; } }()); let s3 = 0, h4 = 0, i = -1, hb = held, hs = 1, dr = 1.5, h1 = 0, h2 = 0, h3 = 0, bt = [0, 0], up = 0; const tip = (s, d = 7) => { hint(s); const h0 = hintN = (hintN || 0) + 1; rn(function* () { yield d; if (h0 === hintN) hint(''); }()); };
+        const crunch = v => { for (let k = 0; k < 4; k++) rn(function* () { yield k * .055 + CR() * .03; X.noise(1700 + CR() * 2600, .045, v * (1 - k * .16), 'bandpass', 900); }()); X.noise(320, .10, v * .8, 'lowpass', 120); };
+        const SND = { step: d => { i = (i + d + MEL.length) % MEL.length; const f = hz(MEL[i]); K.tone(f, .62, .050, 'triangle'); K.tone(f * 2, .34, .016, 'sine', 0, .012); K.tone(f / 2, .5, .020, 'sine'); }, jump: () => K.tone(330, .16, .05, 'triangle', 620), land: v => { X.noise(240, .10, .05 + .12 * v, 'lowpass', 90); }, fall: () => { K.tone(1400, .75, .05, 'sine', 190); rn(function* () { yield .74; X.noise(150, .22, .26, 'lowpass', 60); }()); },
+          blow: n => { const f = [174.6, 233.1, 174.6, 261.6][(n - 1) % 4]; K.tone(f * .94, .60, .075, 'sawtooth', f); K.tone(f * 2, .52, .028, 'sawtooth', f * 2.01, .03); K.tone(f * .5, .60, .05, 'triangle', f * .5); X.noise(620, .34, .06, 'bandpass', 900); },
+          wake: n => { if (n === 'hound') { for (const d of [.42, .66]) { K.tone(520, .10, .06, 'square', 300, d); rn(function* () { yield d; X.noise(900, .09, .16, 'bandpass', 500); }()); } } else if (n === 'stag') rn(function* () { for (let k = 0; k < 9; k++) { yield .11; X.noise(190, .07, .13 - k * .012, 'lowpass', 70); } }()); }, fox: () => [392, 523, 659].forEach((f, k) => K.tone(f, .22, .028, 'sawtooth', f * 1.01, k * .17)), clash: () => { X.noise(3600, .12, .22, 'bandpass', 1800); [1244, 1870, 2637].forEach((f, k) => K.tone(f, .5 - k * .1, .032, 'triangle', f * .99)); me.shake = .01; }, turn: () => K.tone(700, .22, .03, 'sawtooth', 420), tick: () => K.tone(1500 + CR() * 400, .07, .016, 'triangle'),
+          snail: () => { K.tone(58, 3.4, .13, 'sawtooth', 73); X.noise(170, 3.4, .20, 'lowpass', 70); }, whoa: () => { K.tone(880, .5, .05, 'sawtooth', 520); K.tone(1040, .42, .035, 'sawtooth', 610, .16); X.noise(700, .4, .14, 'bandpass', 300); }, flee: () => rn(function* () { for (let k = 0; k < 14; k++) { yield .075; X.noise(180 + (k % 3) * 40, .06, .15 * (1 - k / 16), 'lowpass', 70); } }()), hide: () => { X.noise(420, .30, .26, 'lowpass', 110); K.tone(210, .28, .07, 'sine', 80); }, shell: () => { K.tone(196, .20, .12, 'triangle', 150); X.noise(500, .06, .18, 'bandpass'); }, crunch: n => crunch(n > w_.NA ? .30 : .19), through: () => { [392, 494, 587, 784, 988].forEach((f, k) => K.tone(f, 2.4, .035, 'sine', 0, k * .09)); X.noise(1800, 1.3, .08, 'highpass', 600); } };
+        return dt => { G.still = 0; const ok = me.on && !(MP && MP.on) && !going, V = X.voice(), w = cur, vt = V && V.id === 'pq193' && V.shown ? V.t : 0; I.x = ok ? (GK.KeyD || GK.ArrowRight ? 1 : 0) - (GK.KeyA || GK.ArrowLeft ? 1 : 0) : 0; const j = GK.Space || GK.KeyW || GK.ArrowUp ? 1 : 0; if (ok && j && !hs) I.j = 1; hs = j; const hh_ = held ? 1 : 0; if (ok && hh_ && !hb) I.b = 1; hb = hh_;
+          w.lx = clamp(w.lx - wrap(me.yaw) * 1.6, -1, 1); w.ly = clamp(w.ly + me.pitch * 1.6, -1, 1); me.yaw = me.pitch = 0; me.look = null; me.p.set(0, 0, 0); me.v.set(0, 0, 0); prev = [0, 0];
+          if ((dr -= dt) < 0) { dr = 5.2; K.tone(73.4, 6.2, .020, 'sine', 73.4); K.tone(110, 6.2, .012, 'sine', 110, .4); if (CR() < .5) X.noise(2600, .3, .012, 'bandpass', 1500); }
+          const S_ = w.sn; if (!S_.on && !w.out && w.me.x > 8600 && (again || told('pq190') && gone('pq190', 18.6) && gone('pq191', 10.1))) w.snail();
+          for (const [n, a] of w.evs) SND[n] && SND[n](a);
+          // 他念到哪儿，它就啃到哪儿；轮到他报名字，那一口正好咬在名字上
+          if (again) { S_.lim = 99; S_.gap = .16; } else if (!told('pq193') || !s3 && !vt && !gone('pq193', 6)) { S_.gap = 1.05; S_.lim = told('pq192') && gone('pq192', 3.4) ? w.NA : 0; } else if (vt) { s3 = 1; S_.gap = .5; S_.lim = w.NA + (vt < 34 ? Math.floor(vt / 5.2) : vt < 48.05 ? 7 : 99); S_.aim = vt > 31.6 && vt < 34.1 || vt > 45.6 && vt < 48.2 ? 1 : 0; for (const [q, at] of [33.95, 48.0].entries()) if (!bt[q] && vt >= at) { bt[q] = 1; if (vt < at + 1.2) { VX.bite(); w.snap(); crunch(.42); me.shake = Math.max(me.shake || 0, .012); } } } else { S_.aim = 0; S_.gap = .4; S_.lim = 99; } w.nohide = vt > 31 && vt < 34.1 || vt > 45 && vt < 48.2 ? 1 : 0; if (w.nohide && S_.hid > 0) S_.hid = 0;
+          if (!h1 && sec > 3.4 && ok) { h1 = 1; tip('A D 走　空格 跳　鼠标左键 吹号', 9); } if (h1 === 1 && !again && !w.blows && told('pq190') && !busy() && since > 5) { h1 = 2; tip('鼠标左键，吹一声号'); } if (!again && !S_.on && w.me.x < 8600 && told('pq190') && !busy() && (h3 += dt) > 14) { h3 = -60; tip('往右走，走到书页尽头去'); }
+          if (S_.on && !w.scares && w.nb > 8 && !h2) { h2 = 1; tip('对着蜗牛吹号，吓它一跳'); } if (!again && w.ready() && !w.out && !w.scares && !busy() && (h4 += dt) > 5) { h4 = -14; tip('对着蜗牛吹号，吓它一跳'); } if (w.ready() && !w.out && (again || told('pq194') && gone('pq194', 14)) && (up += dt) > 9) { up = -20; tip('吹号吓它缩头，跳到壳上，再往洞里跳', 8); } }; },
+      // 盯软了的东西各有各的响动
+      mask: () => { let w = 1, tw = 0, dn = 0, near = 0, tip = 0, lk = 0; cur.part(0); const say_ = q => { if (tip > 2) return; tip++; hint(q); const h0 = hintN = (hintN || 0) + 1; run(function* () { yield 5.5; if (h0 === hintN) hint(''); }()); };
+        return dt => { const e = cur.ev, s = cur.stv; let g_ = ''; if (gate) cur.part(GP.o); const H = !!held && !gate && me.on; if (H && !dn) g_ = cur.grab(cam); if (!H && dn) { g_ = cur.drop(cam); near = 0; } dn = H;
+        const hd = cur.hd(); if (hd) { near = hd.sea ? 0 : near + dt; if (near > 2.2 && !cur.big && !again) { near = -9; say_('抬起头，举到海平线上，再松手'); } const k = Math.log(Math.max(.3, hd.q.s)); if (Math.abs(k - lk) > .34) { K.tone(520 * Math.exp(-k * .42), .10, .035, 'triangle'); lk = k; } }
+        if (g_ === 'pinch') { K.tone(430, .09, .11, 'sine', 1250); X.noise(2600, .05, .12, 'bandpass'); lk = 0; } if (g_ === 'let') { K.tone(820, 1.5, .045, 'sine', 130); X.noise(500, 1.6, .06, 'bandpass', 1500); } if (g_ === 'near') K.tone(330, .2, .06, 'sine', 190);
+        if (e === 'splash') { const b = Math.min(1, cur.evs / 60 + .45); X.noise(95, 4.2, .62 * b, 'lowpass', 34); X.noise(1100, 3.1, .26 * b, 'bandpass', 260); K.tone(48, 2.6, .24 * b, 'sine', 27); me.shake = Math.max(me.shake || 0, .05 * b); if (cur.evi === 1) run(function* () { yield 1.9; K.tone(1240, 1.4, .05, 'sine', 1180); }()); } if (cur.ev2 === 'surge') { X.noise(420, 6.2, .24, 'lowpass', 150); X.noise(3000, 4.6, .075, 'highpass'); }
+        if (e === 'leap') { X.noise(800, 1.1, .15, 'bandpass', 240); K.tone(92, .7, .06, 'sine', 50); } if (e === 'thud') { X.noise(130, .7, .40, 'lowpass', 46); me.shake = Math.max(me.shake || 0, .02); } if (e === 'plop') { X.noise(300, .16, .26, 'lowpass', 90); K.tone(150, .14, .10, 'sine', 70); } if (e === 'back') { X.noise(1500, .25, .12, 'bandpass', 3400); if (!again) say_('搁远一点：抬起头，举到海平线上，再松手'); }
+        if (e === 'soft' || s === 'soft') { K.tone(240, 1.5, .05, 'sine', 96); X.noise(500, 1.2, .07, 'bandpass', 140); } if (e === 'flop') { X.noise(170, .55, .34, 'lowpass', 48); K.tone(120, .5, .10, 'sine', 52); } if (e === 'clap') { X.noise(900, .08, .22, 'bandpass'); K.tone(cur.i === 1 ? 1320 : cur.i === 3 ? 82 : 300, cur.i === 1 ? .5 : .16, .07, cur.i === 1 ? 'sine' : 'triangle'); me.shake = Math.max(me.shake || 0, cur.i === 3 ? .04 : .008); }
+        if ((tw -= dt) < 0) { tw = 2.6; if (cur.tea()) X.noise(520, 3.6, .055, 'lowpass', 240); }
+        if ((w -= dt) < 0) { w = 3.4 + Math.random() * 1.8; X.noise(380, 3.2, .045, 'lowpass', 190); } }; },
+      // 风，远处一口钟，它的呼吸
+      bone: () => { let w = .5, h = 5, st = 0, br = 2, cr = 0; return dt => { if (cur.fst && !cur.fd && (br -= dt) < 0) { br = 3.6; const q = clamp(40 / (cur.D + 6), .5, 2.2) * .07; X.noise(130, 1.5, q * 1.6, 'lowpass', 220); run(function* () { yield 1.6; X.noise(210, 1.6, q * 1.4, 'lowpass', 90); }()); } if (cur.fst >= 2 && (cr -= dt) < 0) { cr = .12 + Math.random() * .5; X.noise(3000 + Math.random() * 3000, .02, .03, 'highpass'); } if ((w -= dt) < 0) { w = 2.4 + Math.random(); X.noise(170 + Math.random() * 90, 3.4, .075, 'bandpass', 110); } if ((h -= dt) < 0) { h = 13 + Math.random() * 6; [1, 2.02, 2.74, 4.1].forEach((q, i) => K.tone(73 * q, 6 / (1 + i * .6), .045 / (1 + i), 'sine', 73 * q * .995)); } if (cur.go && !st) { st = 1; X.noise(60, 3.6, .34, 'lowpass', 38); K.tone(41, 3.6, .16, 'sawtooth', 62); me.shake = Math.max(me.shake || 0, .05); } if (cur.ev === 'set') { X.noise(240, .35, .34, 'lowpass', 70); me.shake = Math.max(me.shake || 0, .012); } if (cur.ev === 'open') { K.tone(330, .7, .03, 'sawtooth', 220); } }; },
+      // 墨水、碎灯、刻线、纸雨、远处铁链与低回响
+      etch: () => { let d = .5, ch = 5 + Math.random() * 4, pa = 0, wn = 0; cur.quick = !!seen.etch; cur.ht = 0; cur.told9 = 0; const cu = k => ((window.CUE || {})[k] || [])[1]; return dt => { const e = cur.ev;
+        if (me.on) { const V = X.voice(), n = cur.jp === 3 ? 'pq187' : 'pq186', a = (cu(n) || [n === 'pq186' ? 7.2 : 6.8])[0]; if (cur.jump(dt, me, cam, V && V.shown ? { id: V.id, t: V.t } : null, a)) { prev = [me.p.x, me.p.z]; if (me.jv && me.air) me.air = false; } const q = cur.ev2; if (cur.jp === 7) cur.ht += dt; if (cur.jp > 0 && cur.jp < 7) G.still = 0;
+          if (q === 'drop') { X.noise(500, .5, .22, 'bandpass', 1500); hint(''); } if (q === 'write') { for (let i = 0; i < 7; i++) X.noise(3800 + i * 160, .06, .09, 'bandpass', 2400); X.noise(4600, .45, .14, 'bandpass', 2500); } if (q === 'catch') { X.noise(110, .55, .50, 'lowpass', 42); X.noise(900, .12, .20, 'bandpass', 300); me.shake = Math.max(me.shake || 0, .05); } if (q === 'ring') X.noise(190, .5, .20, 'lowpass', 70); if (q === 'step') { X.noise(4600, .12, .07, 'bandpass', 2600); K.tone(392, 2.6, .05, 'sine'); K.tone(587.3, 2.8, .035, 'sine', 587.3, .16); }
+          if (cur.vy > 2 && (wn -= dt) < 0) { wn = .11; const k = Math.min(1, cur.vy / 16), f = cur.jp === 5 ? cur.U.fa.value : 1; X.noise(260 + 620 * k, .34, (.05 + .11 * k) * f, 'bandpass', 380 + 900 * k * Math.random()); me.shake = Math.max(me.shake || 0, .0035 * k * f); } }
+        if (cur.jp === 6 || cur.jp === 7 && !cur.open) return; if (e === 'splat') { X.noise(420, .5, .34, 'lowpass', 90); X.noise(1900, .25, .14, 'bandpass', 500); } else if (e === 'crash') { X.noise(4200, .5, .16, 'highpass', 2600); K.tone(1250, .35, .05, 'triangle', 700); } else if (e === 'etch') X.noise(4600 + Math.random() * 900, .09, .055, 'bandpass', 2600); else if (e === 'hush') X.noise(300, 2.4, .05, 'lowpass', 80); if ((d -= dt) < 0) { d = 2.6 + Math.random() * .9; X.noise(120, 3.6, .06, 'lowpass', 60); } if ((ch -= dt) < 0) { ch = 7 + Math.random() * 5; run(function* () { const n = 2 + (Math.random() < .5 ? 1 : 0); for (let i = 0; i < n; i++) { if (id !== 'etch') return; X.noise(2300, .5, .03, 'bandpass', 900); yield .18 + Math.random() * .12; } }()); } if (cur.rain > 0 && cur.rain < 17 && (pa -= dt) < 0) { pa = .25 + Math.random() * .25; X.noise(3000 + Math.random() * 1500, .22, .035, 'bandpass', 1200); } }; },
+    });
     // —— 去
-    const land = (n, w, at) => { if (cur && cur !== w && cur.hush) cur.hush(); cur = w; id = n; jn = 0; j0 = G.jumps; ears = 0; cuts = []; hint(''); if (X.pre) { const q = BEAT[n].map(b => b.id).concat(GOES[n]); if (n === 'cube') q.push('pq62', 'pq63'); X.pre(q.sort((a, b) => +a.slice(2) - +b.slice(2))); } VX.enter(n); gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = stillHere = 0; me.jv = 4.2; ts = {}; tp = 0; };
-    const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, dawn: 420, scream: 340, speed: 700, abs: 1100, cut: 3600, pop: 1500, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
-    function* go(n) {
-      if (going) return; going = true; gateN++; gating = false; want.length = 0; G.quit(.45); if (n !== 'star') starStop(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { const rel = holdNet(); trim(n); make(n).catch(() => 0); let tries = 0, nextTry = 0, shown = 0; const tWait = G.T, lim = G.T + 60; yield () => { if (done[n]) return true; if (!shown && G.T - tWait > .35) { shown = 1; hint('正在展开下一处画境……'); } if (!Ws[n] && tries < 2 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make(n).catch(() => 0); } return G.T > lim; }; hint(''); rel(); w = done[n]; if (!w) { going = false; return; } }
+    const land = (n, w, at) => { if (cur && cur !== w && cur.hush) cur.hush(); if (w && w._gate) w._gate = 0; cur = w; id = n; jn = 0; j0 = G.jumps; ears = 0; cuts = []; me.eye = 1.62; if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); } hint(''); if (X.pre) { const q = BEAT[n].map(b => b.id).concat(GOES[n]); if (n === 'cube') q.push('pq62', 'pq63'); if (n === 'star') q.push('pq16'); X.pre(q.sort((a, b) => +a.slice(2) - +b.slice(2))); } VX.enter(n); gating = false; if (MP) { MP.at = n; MP.seen[n] = 1; } const q = PL[n]; X.sky(q.sky, 60, 900); if (at) { if (n === 'cut') w.off = false; sit(...at); } else { if (w.enter) w.enter(); if (n === 'cut') { w.reset(); w.off = false; } sit(q.p[0], q.p[1], q.p[2], q.p[3]); } X.floor((x, z) => cur && cur.h ? cur.h(x, z) : 0); X.clamp(blockers); X.hum(0); tickA = EACH[n](); sec = walked = stillHere = 0; me.jv = 4.2; ts = {}; tp = 0; };
+    const swap = function* (n) { P.k = 0; P.mode = n; me.on = false; me.v.set(0, 0, 0); X.noise({ bauhaus: 320, ink: 500, wave: 260, dots: 1800, cube: 1300, gold: 3200, dawn: 420, scream: 340, speed: 700, abs: 1100, cut: 3600, pop: 1500, mask: 480, bone: 220, etch: 1500, page: 900, glass: 2400, hall: 420 }[n] || 520, LEN[n] * .8, .13, n === 'gold' || n === 'dots' || n === 'etch' ? 'bandpass' : 'lowpass', 180); yield .06; const D = LEN[n]; yield tween(D, k => { P.k = k; }, x => x); P.mode = null; };
+    function* go(n, kv) {
+      if (going) return; going = true; gateN++; gating = false; want.length = 0; if (!kv) G.quit(.45); if (n !== 'star') starStop(); if (n !== 'hall') eager[n] = 1; bgCancel++; let w = null; if (n !== 'hall') { const rel = holdNet(); trim(n); make(n).catch(() => 0); let tries = 0, nextTry = 0, shown = 0; const tWait = G.T, lim = G.T + 60; yield () => { if (done[n]) return true; if (!shown && G.T - tWait > .35) { shown = 1; hint('正在展开下一处画境……'); } if (!Ws[n] && tries < 2 && G.T >= nextTry) { tries++; nextTry = G.T + 1; make(n).catch(() => 0); } return G.T > lim; }; hint(''); rel(); w = done[n]; if (!w) { going = false; return; } }
       going = false; map(false); going = true; me.on = false; const mt0 = G.T; yield () => !MP || MP.k <= 0 || G.T - mt0 > 2; P.have = 0; P.shot = 1; const pt0 = G.T; yield () => P.have || G.T - pt0 > 3; if (gate) shut(); P.k = 0; P.mode = n;
       if (n === 'hall') { run(back()); return; }
-      want.length = 0; hush && hush(); land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
+      want.length = 0; if (!kv) hush && hush(); land(n, w); yield* swap(n); me.on = true; going = false; visits++; const first = !seen[n]; seen[n] = 1; run(talk(first)); ahead();
     }
     // 走着路的时候，只悄悄搭好下一处，旧处清掉省内存（轻量程序化世界优先，避免提前拉 2.8MB man.bin 堵连接）
     const PREF = NINE;
-    const SLICED = new Set(['bauhaus', 'wave', 'cube', 'cut', 'ink', 'dots', 'dawn', 'scream', 'speed', 'abs']);
+    const SLICED = new Set(['bauhaus', 'wave', 'cube', 'cut', 'ink', 'dots', 'dawn', 'scream', 'speed', 'abs', 'mask', 'bone', 'etch', 'page', 'glass']);
     const dropW = k => { if (!done[k] || k === 'star' || k === id || (gate && gate.n === k) || (MP && MP.aim === k)) return; trash(done[k]); delete done[k]; delete Ws[k]; delete eager[k]; };
     const trim = keep => { for (const k of Object.keys(done)) if (k !== keep) dropW(k); };
     let busyB = false, wantAhead = false;
@@ -24459,7 +24716,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
 
     // ===================== 回走廊：洞没补，钉了个画框 =====================
     function* back() {
-      const star = done.star, all = NINE.every(k => seen[k]); if (cur && cur.hush) cur.hush(); VX.leave(); unH(); hint(''); cur = null; tickA = null; id = 'hall'; G.onM = () => 0; G.pick = null; G.grab = null; cam.fov = 60; cam.near = .05; cam.updateProjectionMatrix(); X.sky(0xd6d3cb, 34, 150); X.sun(X.LAMP, 1.15); X.hemi.intensity = 1.95; X.hemi.groundColor.set(0xe2dccf); X.hum(.010);
+      const star = done.star, all = NINE.every(k => seen[k]); if (cur && cur.hush) cur.hush(); VX.leave(); unH(); hint(''); cur = null; tickA = null; id = 'hall'; G.onM = () => 0; G.pick = null; G.grab = null; me.eye = 1.62; cam.fov = 60; cam.near = .05; cam.updateProjectionMatrix(); X.sky(0xd6d3cb, 34, 150); X.sun(X.LAMP, 1.15); X.hemi.intensity = 1.95; X.hemi.groundColor.set(0xe2dccf); X.hum(.010);
       const g = new T3.Group(); W.add(g); const HX = 3.4; X.floor(() => 0);
       for (let z = 5; z > -17; z -= 2) for (let x = -3; x < 4; x += 2) box(2, .1, 2, M.floor, x, -.05, z, g); for (let z = 4.4; z > -16; z -= 2.2) box(2.2, .03, 2.2, M.path, 0, .008, z, g);
       for (let i = 0; i < 5; i++) { box(.2, 4.6, 4.99, M.wall, -HX - .1, 2.3, 4.5 - i * 5, g); box(.2, 4.6, 4.99, M.wall, HX + .1, 2.3, 4.5 - i * 5, g); box(HX * 2, .1, 4.99, M.panel, 0, 4.6, 4.5 - i * 5, g); box(1.5, .04, .5, M.lamp, 0, 4.53, 4.5 - i * 5, g); } box(.05, .14, 26, M.trim, -HX + .02, .07, -5, g); box(.05, .14, 26, M.trim, HX - .02, .07, -5, g); const D = door(1.15, 2.25, 'THE END'); D.position.set(0, 0, -15.3); g.add(D); for (const q of [-1, 1]) box(HX - .6, 4.6, .2, M.wall, q * (HX + .6) / 2, 2.3, -15.42, g); box(1.2, 4.6 - 2.3, .2, M.wall, 0, (4.6 + 2.3) / 2, -15.42, g);
@@ -24475,7 +24732,7 @@ vec3 A(vec2 q){return texture2D(tA,mir(q)).rgb;}vec3 B(vec2 q){return texture2D(
       const fr = new T3.Group(), wood = new T3.MeshStandardMaterial({ color: 0x7a5434, roughness: .5 }), gilt = new T3.MeshStandardMaterial({ color: 0xb98a3e, roughness: .42, metalness: .35 }); fr.rotation.y = Math.PI / 2; for (const s of [-1, 1]) { box(pw + .26, .13, .09, wood, 0, s * (ph / 2 + .055), .03, fr); box(.13, ph + .26, .09, wood, s * (pw / 2 + .055), 0, .03, fr); box(pw + .02, .022, .10, gilt, 0, s * (ph / 2 + .0), .035, fr); box(.022, ph + .02, .10, gilt, s * (pw / 2 + .0), 0, .035, fr); } fr.visible = false; g.add(fr);
       const sg = sign(T3, label, box, M); sg.rotation.y = Math.PI / 2; sg.position.set(wx + .02, 1.60, pz + 1.95); g.add(sg); sit(-.3, -1, Math.PI / 2, .02); X.clamp(p => { if (pass && p.z < -14.86 && (inn || Math.abs(p.x) < .5)) { inn = true; p.x = clamp(p.x, -.4, .4); p.z = Math.max(p.z, -16.6); } else { inn = false; p.x = clamp(p.x, -HX + .62, HX - .42); p.z = clamp(p.z, -14.86, 5.4); } });
       if (re) { fr.visible = true; fr.position.set(wx, py, pz); hole.material.uniforms.f.value = 1; } // 重念最后一页：照真走过的次序，一处一句；念到哪一处，口气就又成了那一处的
-      const rd = G.paintRead || (G.paintRead = {}), ORD = ['star', ...NINE], RL = { star: 131, ink: 132, wave: 133, dots: 134, bauhaus: 135, cube: 136, dawn: 137, scream: 138, speed: 155, abs: 139, gold: 140, cut: 141, pop: 142 }, fresh = Object.keys(seen).filter(k => ORD.includes(k) && !rd[k]), last = all && !G.paintAll;
+      const rd = G.paintRead || (G.paintRead = {}), ORD = ['star', ...NINE], RL = { star: 131, ink: 132, wave: 133, dots: 134, bauhaus: 135, cube: 69, dawn: 137, scream: 138, speed: 155, abs: 139, gold: 140, cut: 141, pop: 142, mask: 165, bone: 175, etch: 185, page: 195, glass: 205 }, fresh = Object.keys(seen).filter(k => ORD.includes(k) && !rd[k]), last = all && !G.paintAll;
       // 走不走由莱特：红门走近了就开，迈出去这一页才算完。半路走掉，他把嘴边这句念完，没念到的留着下回
       run(function* () { const go = function* (k, d) { if (!left) yield* say(k, d); };
         if (fresh.length) { yield* go('pq130', .5); for (const k of fresh) { if (left) break; VX.enter(k); yield* say('pq' + RL[k], .45); rd[k] = 1; } VX.leave(); yield* go('pq143', .6); if (last && !left) { G.paintAll = 1; yield 2.6; yield* go('pq144', .8); } } else yield* go('wp53', .5);
@@ -26025,6 +26282,11 @@ window.PLAY_rev = K => {
     ];
     const spokenBeats = new Set();
     const startedBeats = new Set();
+    const skipPack = !!(G.once && G.once.packEnd);
+    const skipTrilogy = !!(G.once && G.once.trilogy);
+    let revPackSkipped = false, revTriSkipped = false, revFloor = 0, nx6Queued = false, nx6At = -9, nx5Queued = false, nx5At = -9;
+    if (skipPack) { spokenBeats.add('rv3'); spokenBeats.add('rv4'); }
+    if (skipTrilogy) for (let i = 5; i <= 13; i++) spokenBeats.add('rv' + i);
     const speechQueue = [];
     const speakNow = id => {
       if (!isAlive() || !id) return;
@@ -26603,7 +26865,7 @@ window.PLAY_rev = K => {
           autoPullRemain = 0;
           fwdHoldT += d;
           E.choice = 'forward_peek';
-          const minBackFloor = Math.max(0, maxProg - (fwdQuipToggle > 1 ? 1.2 : 7.5));
+          const minBackFloor = Math.max(revFloor, maxProg - (fwdQuipToggle > 1 ? 1.2 : 7.5));
           if (prog > minBackFloor + .02) {
             prog = Math.max(minBackFloor, prog - 1.22 * fwdStr * d);
           }
@@ -26682,9 +26944,45 @@ window.PLAY_rev = K => {
         E.seg = curSeg;
 
         // 按进度跨过主线触发点，依次播出 rv1..rv21（同时维持环境安静度）
+        if (!skipPack && prog >= 10.4 && G.once) G.once.packEnd = 1;
+        if (!skipTrilogy && prog >= 18.8 && G.once) G.once.trilogy = 1;
+        if (skipPack && !revPackSkipped && spokenBeats.has('rv2')) {
+          if (busy() || speechQueue.length > 0 || (nx6Queued && G.T - nx6At < .35)) prog = Math.min(prog, 9.8);
+          else if (prog >= 9.6 || nx6Queued) {
+            if (!nx6Queued && G.once && !G.once.nx6) {
+              nx6Queued = true;
+              nx6At = G.T;
+              G.once.nx6 = 1;
+              enqueueLine('nx6', false);
+              prog = Math.min(prog, 9.8);
+            } else {
+              revPackSkipped = true;
+              if (!skipTrilogy) {
+                prog = maxProg = vProg = revFloor = Math.max(prog, 18.4);
+              }
+            }
+          }
+        }
+        if (skipTrilogy && !revTriSkipped && (skipPack ? revPackSkipped : spokenBeats.has('rv4'))) {
+          const cap = skipPack ? 9.8 : 17.8, gate = skipPack ? 9.6 : 17.6;
+          if (busy() || speechQueue.length > 0 || (nx5Queued && G.T - nx5At < .35)) prog = Math.min(prog, cap);
+          else if (prog >= gate || nx5Queued || skipPack) {
+            if (!nx5Queued && G.once && !G.once.nx5) {
+              nx5Queued = true;
+              nx5At = G.T;
+              G.once.nx5 = 1;
+              enqueueLine('nx5', false);
+              prog = Math.min(prog, cap);
+            } else {
+              revTriSkipped = true;
+              prog = maxProg = vProg = revFloor = Math.max(prog, 72.4);
+            }
+          }
+        }
         for (const b of BEATS) {
           if (prog >= b.p && !spokenBeats.has(b.id)) {
             spokenBeats.add(b.id);
+            if (b.id === 'rv19' && G.once) G.once.draftScraps = 1;
             enqueueLine(b.id, false);
           }
         }
@@ -28146,6 +28444,9 @@ window.PLAY_spin = K => {
     ];
 
     const spokenBeats = new Set();
+    const skipTrilogy = !!(G.once && G.once.trilogy);
+    let spinTriSkipped = false, nx5Queued = false, nx5At = -9;
+    if (skipTrilogy) { spokenBeats.add('sp10'); spokenBeats.add('sp11'); spokenBeats.add('sp12'); }
     const usedQuips = new Set(); // 确保 sp23/sp24/sp25 每句最多说一次
     const speechQueue = [];
 
@@ -28793,6 +29094,22 @@ window.PLAY_spin = K => {
         // 触发阶段 1-4 主线台词（sp1 - sp18）
         // 转得再快，画面也最多比话早一句：前面还有话排着队，就先停在下一句门口
         if (speechQueue.length) { const nb = BEATS.find(b => !spokenBeats.has(b.id)); prog = Math.min(prog, nb ? nb.p - .05 : 83.9); }
+        if (!skipTrilogy && prog >= 43.4 && G.once) G.once.trilogy = 1;
+        if (skipTrilogy && !spinTriSkipped && spokenBeats.has('sp9')) {
+          if (busy() || speechQueue.length > 0 || (nx5Queued && G.T - nx5At < .35)) prog = Math.min(prog, 42.8);
+          else if (prog >= 42.4 || nx5Queued) {
+            if (!nx5Queued && G.once && !G.once.nx5) {
+              nx5Queued = true;
+              nx5At = G.T;
+              G.once.nx5 = 1;
+              enqueueLine('nx5');
+              prog = Math.min(prog, 42.8);
+            } else {
+              spinTriSkipped = true;
+              prog = vProg = Math.max(prog, 57.4);
+            }
+          }
+        }
         for (const b of BEATS) {
           if (prog >= b.p && !spokenBeats.has(b.id)) {
             spokenBeats.add(b.id);
@@ -31382,6 +31699,14 @@ window.PLAY_stay = K => {
       });
       if (!(yield* speakStill('sy4', 1.2))) { yield* breakOut(1); return; }
 
+      if (G.once && G.once.trilogy) {
+        S.doorShow = 0;
+        if (!G.once.nx5) {
+          G.once.nx5 = 1;
+          if (!(yield* speakStill('nx5', 1.0))) { yield* breakOut(1); return; }
+        }
+      } else {
+        if (G.once) G.once.trilogy = 1;
       // ================== 阶段 2（seg=2，约 25s）：呼哧呼哧把雪山推过来又推走 ==================
       curSeg = 2;
       E.seg = 2;
@@ -31463,6 +31788,7 @@ window.PLAY_stay = K => {
       S.chairT = 0;
       if (FX && FX.step) FX.step();
       if (!(yield* speakStill('sy10', 1.4))) { yield* breakOut(3); return; }
+      }
 
       // ================== 阶段 4（seg=4，约 36s）：当衣帽架、路标、柱子，游客椅子围观拍照 ==================
       curSeg = 4;
@@ -32909,7 +33235,7 @@ window.PLAY_sulk = K => {
     if (G.stage !== 'hall' || !X || !X.H || !X.H.back || G.route) return;
     if (st.hallInitedW !== X.W) {
       st.hallInitedW = X.W;
-      st.hallFromSea = G.from === 'x1' || G.from === 'x2';
+      st.hallFromSea = G.from === 'x1' || G.from === 'x2' || G.from === 'nx4';
       st.backBumps = G.bumps || 0;
     }
 

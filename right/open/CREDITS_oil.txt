@@ -1,0 +1,85 @@
+Paintings: Surreal beach (open/mask), The nameless place (open/bone), Cubist cafe (open/cafe).
+All models were cut down to fewer triangles, re-lit, recoloured and re-surfaced as oil paint.
+
+Models under CC BY 4.0 (creativecommons.org/licenses/by/4.0), from Sketchfab via Objaverse:
+  "Green Apple (Downloadable)" by yonemoto.taiga, https://sketchfab.com/3d-models/057a6039d0b84161882a68e98cab3122
+  "Apple" by Jameswest, https://sketchfab.com/3d-models/188cb853928f4ef5a9a33eed19ec0dbc
+  "Bar counter" by GodOfFire69, https://sketchfab.com/3d-models/1bf163160fa34a2bac8c9c6218675478
+  "Car Ride - Cafe Chair 2" by nathonr, https://sketchfab.com/3d-models/781e30b1434c4062a9fbffdd99b2351a
+  "Coffee Cup001" by patisawesome200, https://sketchfab.com/3d-models/5caf8c8aaa1d4cb1b164497432615fc8
+  "Old Door" by jesperbj, https://sketchfab.com/3d-models/f2f77bd326c9486eaee65b87e84e9be9
+  "Willoughsby Espresso Machine" by KWojcik, https://sketchfab.com/3d-models/221f20f292144abebf748f837931388c
+  "Fish" by yimit, https://sketchfab.com/3d-models/c4328d6c1ae445198abc1a3d4c1e2570
+  "Bream Fish ( Dorade Royale)" by VapTor, https://sketchfab.com/3d-models/a3d0e1a597794a9bb74739a13cfc8b77
+  "Rievaulx Abbey" by jmch, https://sketchfab.com/3d-models/680de202a3f04eeba65acc53f7f6fd77
+  "Acoustic Guitar" by afurokn, https://sketchfab.com/3d-models/b52fcec4b641493f8939c50c253c4ac3
+  "Old Cottage" by LukaszKmak, https://sketchfab.com/3d-models/ceff67ca56cd47a6b5890f74325ddd7f
+  "Hanging Lamp" by sapizon, https://sketchfab.com/3d-models/01ac564cf0d24007a0a9965048124a04
+  "Coat Rack & Bowler Hat" by raeganmaddox, https://sketchfab.com/3d-models/7818b79c9c87488287c9a1cf62bf1548
+  "Robe" by fabianlaible, https://sketchfab.com/3d-models/630b7d4aa7554d5d928e3bd35236f968
+  "Victoria Secret Bath Robe" by cynth, https://sketchfab.com/3d-models/fffccd59ccfe402cbf280ebfdf4fac23
+  "SPOON" by showmedia, https://sketchfab.com/3d-models/40d1e9d807fc41fc9b94c5511742071a
+  "Umbrella (not open)" by businessyuen, https://sketchfab.com/3d-models/b5835433a6414388a9846568cc110da1
+
+CC0 models:
+  "Karol Wojtyła's hat" by WirtualneMuzeaMalopolski, https://sketchfab.com/3d-models/dc3cfee034d248e68cd37d0eb49372d2
+  "Teapot" by varldskulturmuseerna, https://sketchfab.com/3d-models/d9dba4e568cc4f6786febf6dc1fef91d
+
+Poly Haven, polyhaven.com (CC0 1.0): models, textures and skies, among them WoodenChair_01, chess_set, coast_rocks_05, coastal_cliff_01, dead_quiver_trunk, dead_tree_trunk_02, lambis_shell, namaqualand_boulder_05, root_cluster_02, street_lamp_01, vintage_grandfather_clock_01.
+
+The brushwork in these paintings (open/oil/paint.webp) is mixed from small samples of real paint surfaces in open-access photographs, The Cleveland Museum of Art, clevelandart.org (CC0 1.0):
+  Eugène Boudin, "The Beach at Deauville", 1946.71
+  Eugène Boudin, "Beach Scene", 1917.63
+  Edward H. Potthast, "Beach Study (verso)", 2001.41.b
+  Claude Monet, "Low Tide at Pourville, near Dieppe, 1882", 1947.196
+  William Merritt Chase, "The Old Road to the Sea", 1938.333
+  Jean-Charles Cazin, "Midnight", 1923.602
+  Homer Dodge Martin, "Wild Coast, Newport", 1923.1118
+  Charles François Daubigny, "Villerville Seen from Le Ratier", 1951.323
+  Winslow Homer, "Early Morning After a Storm at Sea", 1924.195
+  Eugène Boudin, "The Coast at Trouville", 1966.208
+  Edward H. Potthast, "In the Surf (recto)", 2001.41.a
+  Jean-Léon Gérôme, "Leaving the Oasis", 1977.126
+  Charles Shackleton, "Over the Dunes, Cape Cod, Massachusetts", 1919.240
+  Henry Golden Dearth, "The Stubble Field", 1924.198
+  John Gadsby Chapman, "Harvest on the Roman Campagna", 1915.688
+  Gwen John, "Interior", 1982.6
+  Frederic Edwin Church, "Twilight in the Wilderness", 1965.233
+  Jean Baptiste Camille Corot, "La Cervara, the Roman Campagna", 1963.91
+  Georges Michel, "Landscape Near Paris", 1975.78
+  Arnold Böcklin, "Ruin by the Sea", 1979.57
+  Samuel Isham, "Portrait of an "Old Sea Captain"", 1915.87
+  George Inness, "A Winter Sky", 1927.388
+  John Henry Twachtman, "Storm Clouds", 1935.217
+  George Inness, "Approaching Storm from the Alban Hills", 1927.396
+
+Skies, distant hills and ground in the Surreal beach and the Nameless place are cut from open-access photographs of real oil paintings, then re-toned and joined into panoramas here (CC0 1.0).
+The Cleveland Museum of Art, clevelandart.org:
+  Eugène Boudin, "View of the Port of Saint-Valéry-sur-Somme" (1891), 2010.23
+  Eugène Boudin, "The Dock of Deauville" (1891), 1939.165
+  Frederic Edwin Church, "Twilight in the Wilderness" (1860), 1965.233
+  George Inness, "A Winter Sky" (1866), 1927.388
+  Albert Bierstadt, "Mount Vesuvius at Midnight" (1868), 1949.541
+  Charles Shackleton, "Over the Dunes, Cape Cod, Massachusetts" (c. 1919), 1919.240
+  Homer Dodge Martin, "Wild Coast, Newport" (1889), 1923.1118
+  Homer Dodge Martin, "In the Housatonic Valley" (late 1850s), 1927.392
+  John Frederick Kensett, "View near Newport" (1860s), 1946.255 (canvas weave)
+  Jasper F. Cropsey, "Landscape" (before 1918), 1917.67
+  John Frederick Kensett, "An October Day in the White Mountains" (1854), 1967.5
+  Sanford Robinson Gifford, "A Home in the Wilderness" (1866), 1970.162
+  Joseph Mallord William Turner, "The Burning of the Houses of Lords and Commons, 16 October 1834" (1835), 1942.647
+Art Institute of Chicago, artic.edu:
+  William Merritt Chase, "Wind-Swept Sands" (1894), 1991.249
+
+Music in the Dutch room: "Belle qui tiens ma vie", from Thoinot Arbeau, Orchésographie (1588). Mutopia Project edition typeset by Peter Chubb, public domain.
+
+Painting: The manuscript (open/page). Figures, borders, flowers and gold cut from digital images courtesy of Getty's Open Content Program (CC0 1.0), J. Paul Getty Museum, Los Angeles:
+  Ruskin Hours, French, about 1300, Ms. Ludwig IX 3 (83.ML.99)
+  "Insects, Basil Thyme, and Land Snails", Ms. 20 (86.MV.527), fol. 89
+They were re-cut, jointed and animated here.
+
+Painting: The Dutch room (open/glass). The two landscapes on the walls are open-access photographs of real paintings (CC0 1.0), The Cleveland Museum of Art, clevelandart.org:
+  Jan van Goyen, "View of Emmerich" (1645), 1959.351
+  Jacob van Ruisdael, "Landscape with a Church by a Torrent" (c. 1670), 1962.256
+
+The hands around the candle flame in the Nameless place start from the MakeHuman base mesh (CC0 1.0) by Data Collection AB, Joel Palmius and Jonas Hauquier, makehumancommunity.org. Re-posed, re-skinned and given new sleeves here.

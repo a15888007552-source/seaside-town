@@ -39265,7 +39265,7 @@ window.PLAY_cp = K => {
       c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 3200; i++) { c.fillStyle = 'rgba(0,0,0,' + rnd(.1, .6) + ')'; c.fillRect(rnd(0, w), rnd(h * .1, h), rnd(.6, 2.2), rnd(.6, 2.2)); } c.globalCompositeOperation = 'destination-over'; c.fillStyle = '#f5f3ec'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over'; toner(c, w, h, 1); head(c, w, h, title, fade < .9 ? .6 : 1); });
   const flat = (tex, w, h, x, z, o = {}) => { const g = new T3.Group(); g.position.set(cl(x, -HX + w / 2 + .1, HX - w / 2 - .1), 0, z); g.rotation.y = o.yaw || 0; const piv = new T3.Group(); g.add(piv); const geo = new T3.PlaneGeometry(w, h, 8, 1), p = geo.attributes.position, cu = o.curl === undefined ? rnd(-.05, .05) : o.curl; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / (w / 2); p.setZ(i, cu * w * u * u); } geo.translate(0, h / 2, 0); geo.computeVertexNormals();
     const m = new T3.Mesh(geo, new T3.MeshStandardMaterial({ map: tex, roughness: .93, side: T3.DoubleSide })); m.castShadow = true; m.rotation.z = o.skew || 0; piv.add(m); piv.rotation.x = -Math.PI / 2 + .02; X.W.add(g);
-    const f = { g, piv, w, h, up: 0, dn: 0, row: o.row === undefined ? -1 : o.row }; S.flats.push(f); tween(.34, k => { piv.rotation.x = (-Math.PI / 2 + .02) * (1 - k); }, X.bounce, () => { f.up = 1; }); if (!o.mute) { X.noise(2400, .07, .16, 'highpass'); tone(rnd(150, 190), .12, .1, 'sine', 90); } return f; };
+    const f = { g, piv, w, h, up: 0, dn: 0, row: o.row === undefined ? -1 : o.row }; S.flats.push(f); if (o.inst) { piv.rotation.x = 0; f.up = 1; } else tween(.34, k => { piv.rotation.x = (-Math.PI / 2 + .02) * (1 - k); }, X.bounce, () => { f.up = 1; }); if (!o.mute) { X.noise(2400, .07, .16, 'highpass'); tone(rnd(150, 190), .12, .1, 'sine', 90); } return f; };
   const fell = (f, dir) => { if (!f.up || f.dn) return; f.dn = 1; X.noise(1500, .2, .13, 'highpass', 500); const a = dir * (Math.PI / 2 - .02 - (f.row >= 0 ? rnd(.01, .05) : 0)); tween(.34, k => { f.piv.rotation.x = a * k; }, x => x * x, () => { tone(rnd(120, 150), .1, .07, 'sine', 80); });
     if (f.row >= 0) { if (!S.dom) { S.dom = 1; S.ev('dom'); } const nx = S.row[f.row + (dir < 0 ? 1 : -1)]; if (nx) run(function* () { yield .075; fell(nx, dir); }); else S.domEnd = G.T; } };
 
@@ -39295,8 +39295,8 @@ window.PLAY_cp = K => {
   const tally = t0 => run(function* () { const H = X.H, F = S.flats.slice().sort((a, b) => b.g.position.z - a.g.position.z), n = F.length, last = TXT.cnt || [4.75, 5.3, 5.85], ta = 2.0, tb = last[0] - .5;
     for (let i = 0; i < n; i++) { const tt = i >= n - 3 ? last[i - (n - 3)] : ta + (tb - ta) * i / Math.max(1, n - 4); yield () => G.T - t0 >= tt || X.H !== H; if (X.H !== H) return; const f = F[i]; stamp(f, f.row >= 0 ? 'v' : 'x', i >= n - 3 ? .2 : .05 + .08 * i / n); } });
   // 他走了：一张打了红勾的白纸从背后飞过来，“啪”地贴在红门上
-  const fling = () => { const H = X.H, leaf = H.door && H.door.leaf; if (!leaf) return; const g = new T3.Group(), m = new T3.Mesh(new T3.PlaneGeometry(.44, .62), new T3.MeshStandardMaterial({ map: blank(ttl(41, TXT.g3)), roughness: .93, side: T3.DoubleSide })); g.add(m); const mk = new T3.Mesh(new T3.PlaneGeometry(.24, .24), markMat('v')); mk.position.set(.02, -.02, .005);   /* 纸比门窄一截：人贴在门上，也看得出是门上贴了张纸，红勾正在眼前 */ g.add(mk);
-    H.door.updateWorldMatrix(true, true); const bx = new T3.Box3().setFromObject(leaf), to = new T3.Vector3((bx.min.x + bx.max.x) / 2 + .03, 1.6, bx.max.z + .014), from = new T3.Vector3(me.p.x + (rnd(0, 1) > .5 ? .7 : -.7), 2.1, Math.min(me.p.z + 7, 4)); g.position.copy(from); X.W.add(g); X.noise(1300, .55, .1, 'bandpass', 3200);
+  const fling = inst => { const H = X.H, leaf = H.door && H.door.leaf; if (!leaf) return; const g = new T3.Group(), m = new T3.Mesh(new T3.PlaneGeometry(.44, .62), new T3.MeshStandardMaterial({ map: blank(ttl(41, TXT.g3)), roughness: .93, side: T3.DoubleSide })); g.add(m); const mk = new T3.Mesh(new T3.PlaneGeometry(.24, .24), markMat('v')); mk.position.set(.02, -.02, .005);   /* 纸比门窄一截：人贴在门上，也看得出是门上贴了张纸，红勾正在眼前 */ g.add(mk);
+    H.door.updateWorldMatrix(true, true); const bx = new T3.Box3().setFromObject(leaf), to = new T3.Vector3((bx.min.x + bx.max.x) / 2 + .03, 1.6, bx.max.z + .014), from = new T3.Vector3(me.p.x + (rnd(0, 1) > .5 ? .7 : -.7), 2.1, Math.min(me.p.z + 7, 4)); X.W.add(g); if (inst) { g.position.copy(to); g.rotation.set(0, 0, -.05); leaf.attach(g); return; } g.position.copy(from); X.noise(1300, .55, .1, 'bandpass', 3200);
     tween(.6, k => { const e = k * k; g.position.lerpVectors(from, to, e); g.position.y += Math.sin(k * Math.PI) * .35; g.rotation.set((1 - k) * 2.6, (1 - k) * 1.2, -.05 + (1 - k) * 3); }, x => x, () => { g.position.copy(to); g.rotation.set(0, 0, -.05); leaf.attach(g); FX.slam(.3); X.noise(700, .12, .3, 'lowpass'); me.shake = Math.max(me.shake || 0, .012); }); };
 
   // ------------------------------------------------ 第四下：卡纸，白纸喷得满走廊
@@ -39331,7 +39331,23 @@ window.PLAY_cp = K => {
       if (H.hold && S.did >= 3 && z < -H.Ln + 2.8) { S.wait += dt; if (S.wait > 45) H.hold = 0; } } }
   const beam = W => { const g = new T3.Group(); for (const [w, h, x, y] of [[HX * 2, .05, 0, .03], [HX * 2, .05, 0, 4.55], [.05, 4.6, -HX + .03, 2.3], [.05, 4.6, HX - .03, 2.3]]) { const m = new T3.Mesh(new T3.BoxGeometry(w, h, .16), MT.beam); m.position.set(x, y, 0); g.add(m); } const v = new T3.Mesh(new T3.PlaneGeometry(HX * 2, 4.6), MT.veil); v.position.y = 2.3; g.add(v); g.visible = false; W.add(g); S.beam = g; };
 
+  const boardMove = H => { if (H.board) { const b = H.board, o = b.position.clone(); b.position.set(XK + 2.15, 0, ZK - 1.5); b.rotation.y = -.4; for (const m of [...X.W.children]) if (m.isMesh && m !== b && Math.abs(m.position.x - o.x) < .01 && Math.abs(m.position.z - o.z) < .01 && m.position.y < .05) m.position.set(b.position.x, m.position.y, b.position.z); (X.unhit || K.unhit)(b); } };   // 牌子挪到复印机旁；这一圈它只是个摆设，不接别的话
+  // 下一圈用：把这一圈收场时的走廊原样摆回去（复印机、打了红叉的复印件、打了红勾的白纸路、红门上那张纸）。不出声，不带动画。
+  const remains = st => { const H = X.H, T = G.tc || {}, R = st.rem || T; mats(); S = { live: 0, rem5: 1, want: 3, did: 3, ch: 3, wr: [], flats: [], props: [], row: [], q: [], once: {}, wait: 0, dead: st.dead ? 1 : 0, ev: () => {}, at: { k: [XK, ZK], door: -LEN, m: AT.m, c: AT.c, b: AT.b, row: Z0 } };
+    { const before = new Set(X.W.children); S.rem = G.PLAY.tc.remains({ mt: R.mt, cap: R.cap, bro: R.bro }, AT, () => {}); S.props = X.W.children.filter(c => !before.has(c)); }
+    copier(X.W); (X.unhit || K.unhit)(S.k.hit); if (S.dead) { S.k.cap.material = MT.dark; S.k.halo.visible = false; } lcdSet(S.dead ? '- -' : '41/41'); boardMove(H);
+    const old = st.flats && st.flats.length ? st.flats : null;
+    if (old) for (const f of old) { const m0 = f.piv.children[0], a = f.piv.rotation.x, nf = flat(m0.material.map, f.w, f.h, f.g.position.x, f.g.position.z, { yaw: f.g.rotation.y, skew: m0.rotation.z, row: f.row, inst: 1, mute: 1 }); if (f.dn) { nf.dn = 1; nf.piv.rotation.x = (a > 0 ? 1 : -1) * (Math.PI / 2 - .02 - (f.row >= 0 ? rnd(.01, .05) : 0)); } if (f.row >= 0) S.row[f.row] = nf; }   // 上一圈的纸：原来在哪、倒没倒，照原样
+    else { const wp = st.wr || [], spot = [[XK + .75, ZK - 1.5], [XK + 3.6, ZK - .6]]; let ch = 3;   // 没有上一圈可抄（直接跳进来试的时候）：照“听话按了三下”的样子重摆一遍
+      for (const n of [1, 2]) { const g2 = n === 2; for (const s of SRC()) { const t = photo(snap(s[1], s[2], s[3], s[4]), ttl(++ch, (g2 ? TXT.g2 : TXT.g1)[s[0]]), g2 ? .5 : 1); if (!g2) flat(t, PW, PH, s[5], s[6], { yaw: s[7], inst: 1, mute: 1 }); else flat(t, PW, PH, s[8], s[9], { yaw: s[7] + rnd(-.12, .12), skew: rnd(-.1, .1), inst: 1, mute: 1 }); }
+        const [x, z] = spot[n - 1]; flat(who(wp[n - 1] || 'stand', ttl(++ch, TXT.w), g2 ? .62 : 1), PW, PH, x, z, { yaw: Math.atan2(XK - .6 - x, ZK + 3 - z), skew: g2 ? rnd(-.07, .07) : 0, inst: 1, mute: 1 }); }
+      for (let i = 0; ch < 41; i++) { const f = flat(blank(ttl(++ch, TXT.g3)), 1.1, 1.56, rnd(-.04, .04), Z0 - i * DZ, { yaw: rnd(-.05, .05), skew: rnd(-.02, .02), row: i, inst: 1, mute: 1 }); S.row.push(f); f.dn = 1; f.piv.rotation.x = -(Math.PI / 2 - .02 - rnd(.01, .05)); } }
+    for (const f of S.flats) stamp(f, f.row >= 0 ? 'v' : 'x', 0);
+    if (st.jam && st.jam.im) { const J = st.jam.im, im = new T3.InstancedMesh(new T3.PlaneGeometry(.21, .297), MT.paper, J.count); im.instanceMatrix.array.set(J.instanceMatrix.array); im.instanceMatrix.needsUpdate = true; im.castShadow = false; im.frustumCulled = false; X.W.add(im); }   // 卡纸喷出来的那一地白纸
+    fling(1); return { S, fell, k: S.k, markMat, at: S.at, KS }; };
+
   return {
+    remains,
     need: NEED,
     len: LEN,
     ready: () => { const VO = window.VO || {}, T = G.PLAY.tc; return !!(!G.once.cp && G.once.tc && G.tc && T && T.remains && !G.bad && L.cp1 && L.cpz && (TEST || NEED.every(i => VO[i]))); },
@@ -39340,7 +39356,7 @@ window.PLAY_cp = K => {
       G.once.cp = 1; H.hold = 1; H.urged = 1; if (H.wet) H.wet.said = 1;
       { const before = new Set(X.W.children); S.rem = G.PLAY.tc.remains({ mt: T.mt, cap: T.cap, bro: T.bro }, AT, S.ev); S.props = X.W.children.filter(c => !before.has(c)); }
       copier(X.W); beam(X.W); lcdSet('3/41');
-      if (H.board) { const b = H.board, o = b.position.clone(); b.position.set(XK + 2.15, 0, ZK - 1.5); b.rotation.y = -.4; for (const m of [...X.W.children]) if (m.isMesh && m !== b && Math.abs(m.position.x - o.x) < .01 && Math.abs(m.position.z - o.z) < .01 && m.position.y < .05) m.position.set(b.position.x, m.position.y, b.position.z); (X.unhit || K.unhit)(b); }   // 牌子挪到复印机旁；这一圈它只是个摆设，不接别的话
+      boardMove(H);
       if (H.back) { const d = H.back; if (d.leaf) { d.leaf.rotation.y = 0; if (d.syncLeak) d.syncLeak(); } S.bz = d.position.z; const hb = new T3.Mesh(new T3.BoxGeometry(1.5, 2.4, .5), MT.hit); hb.position.set(0, 1.2, 4.7); X.W.add(hb); K.hit(hb, 4.2, () => { S.fury = 2; }); }
       for (const s of SRC()) snap(s[1], s[2], s[3], s[4], 16);   // 先让显卡把“拍照”要用的着色器编好，免得按第一下时卡一下
       run(tick()); run(works()); run(knocks()); },
@@ -39356,5 +39372,171 @@ window.PLAY_cp = K => {
       tally(t0);   // 他数：红勾红叉从背后那头一路打到红门跟前
       run(function* () { yield () => G.T - t0 > t2 || X.H !== H; if (X.H !== H) return; fling(); yield () => G.T - t0 > t3 - .2 || G.T - t0 > 1 && !busy() || X.H !== H; if (X.H !== H) return; S.keep = G.T + Math.max(2, d - t3 + 3.5); H.hold = 0; S.live = 0; });   // 说到“刻薄鬼”门才开：那句评语是对着门上那张白纸听的
       yield* say('cpz'); H.hold = 0; if (X.H === H && !G.route && G.stage === 'hall') yield* say('cpzb', 0); S.live = 0; }
+  };
+};
+/* 第五圈：替身。牌子上的字是 Gemini 的 Neon 给的 */
+window.RP_TXT={"tag": ["新主角", "（请勿折叠）", "NEW PROTAGONIST (Do Not Fold)"]};
+/* 第五圈「替身」：老板只认白纸、给“主角”那章打了叉——他就拿白纸剪了个新主角，立在带轮子的拖把桶上，让它去红门打五星，
+   叫真莱特从背后那扇门回去歇着：别碰它。可纸人没手没劲，滚两三步就不动了，之后哪一步都得求莱特。
+   能干的事：推它（走过去顶着它）、拍倒它（点它，三回：折腰、垂头、断成两截）、回头拉开背后那扇门拿老板的红叉图章到处盖、
+   把它扔下自己去打分。走廊是上一圈收场时的样子（cp.remains）。
+   台词：Gemini 的 Neon 写，原样（rp1…rp17）；牌子上的字也是它给的。 */
+window.PLAY_rp = K => {
+  const { T3, box, tone, FX, me, run, tween, say, busy, G, X } = K, L = window.LINES, TEST = /[?&]test/.test(location.search);
+  const LEN = 47, HX = 6, PW = .78, PH = 1.5, CR = .3, PR = 1.1;
+  const NEED = ['rp1', 'rp1b', 'rp2', 'rp3', 'rp4', 'rp5', 'rp6', 'rp7', 'rp8', 'rp9', 'rp10', 'rp11', 'rp12', 'rp13', 'rp14', 'rp15', 'rp16', 'rp17'];
+  const TXT = window.RP_TXT || { tag: ['新主角', '（请勿折叠）', 'NEW PROTAGONIST'] };
+  const rnd = (a, b) => a + Math.random() * (b - a), cl = (x, a, b) => Math.min(b, Math.max(a, x));
+  const std = (c, o = {}) => new T3.MeshStandardMaterial(Object.assign({ color: c, roughness: .8 }, o));
+  const cyl = (r1, r2, h, m, n = 16) => { const c = new T3.Mesh(new T3.CylinderGeometry(r1, r2, h, n), m); c.castShadow = true; return c; };
+  const FONT = '"KaiTi","STKaiti","Kaiti SC","楷体","DFKai-SB","Microsoft YaHei",serif';
+  let S = null, MT = null, C4 = null;
+  const mats = () => MT = { bucket: std(0xd8b13a, { roughness: .55 }), dark: std(0x2b2d2f, { roughness: .6 }), wood: std(0xa9865a, { roughness: .75 }), wood2: std(0x8a6a44, { roughness: .8 }), red: std(0xb3261c, { roughness: .5 }), steel: std(0x9a9d9f, { roughness: .35, metalness: .6 }),
+    conc: std(0xb9bab6, { roughness: .95, emissive: 0x2a2a28 }), wall: std(0xcfd0cb, { roughness: .95, emissive: 0x34342f }), lampm: new T3.MeshBasicMaterial({ color: 0xfff6dc }), dado: std(0x9fa19c, { roughness: .9, emissive: 0x262624 }), ball: std(0xf4f2ea, { roughness: .95, flatShading: true, emissive: 0x2a2a28 }), str: new T3.MeshBasicMaterial({ color: 0x8d8a80 }),
+    hit: new T3.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }) };
+
+  // ------------------------------------------------ 新主角：白纸剪的人，立在带轮子的拖把桶上
+  const bodyTex = () => X.canvasTex(256, 512, (c, w, h) => { c.clearRect(0, 0, w, h); c.lineCap = c.lineJoin = 'round';
+    const ln = (p, lw) => { c.lineWidth = lw; c.beginPath(); c.moveTo(p[0][0], p[0][1]); for (const q of p.slice(1)) c.lineTo(q[0], q[1]); c.stroke(); };
+    const fig = (col, e) => { c.strokeStyle = c.fillStyle = col; c.save(); c.translate(128, 6); c.scale(1.31, 1.31); c.translate(-128, -60);
+      c.beginPath(); c.arc(128, 96, 31 + e / 2, 0, 7); c.fill(); ln([[128, 126], [128, 150]], 20 + e); c.lineWidth = e || .01; c.beginPath(); c.moveTo(88, 150); c.quadraticCurveTo(128, 138, 168, 150); c.lineTo(160, 286); c.quadraticCurveTo(128, 296, 96, 286); c.closePath(); c.fill(); if (e) c.stroke();
+      ln([[113, 282], [110, 356], [108, 430]], 26 + e); ln([[143, 282], [146, 356], [148, 430]], 26 + e); ln([[108, 432], [94, 436]], 20 + e); ln([[148, 432], [162, 436]], 20 + e); c.restore(); };
+    fig('#6f6d68', 7); fig('#f7f5ee', 0);
+    c.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 500; i++) { c.fillStyle = 'rgba(90,85,70,' + rnd(.02, .07) + ')'; c.fillRect(rnd(0, w), rnd(0, h), rnd(1, 2.4), rnd(1, 2.4)); } for (let i = 0; i < 5; i++) { c.fillStyle = 'rgba(60,60,60,' + rnd(.02, .05) + ')'; c.fillRect(0, rnd(0, h), w, rnd(2, 9)); } c.globalCompositeOperation = 'source-over'; });
+  const part = (tex, v0, v1) => { const hh = (v1 - v0) * PH, geo = new T3.PlaneGeometry(PW, hh), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - v1 + uv.getY(i) * (v1 - v0)); geo.translate(0, hh / 2, 0); const m = new T3.Mesh(geo, S.pm); m.castShadow = true; m.userData.h = hh; return m; };
+  const tagTex = () => X.canvasTex(512, 256, (c, w, h) => { c.fillStyle = '#f4ecd6'; c.fillRect(0, 0, w, h); c.strokeStyle = '#5a5246'; c.lineWidth = 6; c.strokeRect(5, 5, w - 10, h - 10); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#23211e'; c.font = `700 104px ${FONT}`; c.fillText(TXT.tag[0], w / 2, 84); c.fillStyle = '#8a2f22'; c.font = `700 56px ${FONT}`; c.fillText(TXT.tag[1], w / 2, 168); c.fillStyle = '#6a655c'; c.font = 'italic 600 26px Georgia,serif'; c.fillText(TXT.tag[2], w / 2, 222); });
+  const both = (geo, mat, y, z, par) => { for (const d of [1, -1]) { const m = new T3.Mesh(geo, mat); m.position.set(0, y, d * z); if (d < 0) m.rotation.y = Math.PI; m.castShadow = false; par.add(m); } };
+  const cutout = W => { const g = new T3.Group(); g.position.set(-.55, 0, -3.1); W.add(g);
+    const bk = cyl(.27, .22, .3, MT.bucket, 20); bk.position.y = .2; g.add(bk); const rim = new T3.Mesh(new T3.TorusGeometry(.268, .014, 8, 24), MT.bucket); rim.rotation.x = Math.PI / 2; rim.position.y = .35; g.add(rim); const wr = box(.2, .09, .12, MT.dark, 0, .37, .2, g); wr.castShadow = false;
+    const wh = []; for (const [x, z] of [[-.17, -.17], [.17, -.17], [-.17, .17], [.17, .17]]) { const c = cyl(.045, .045, .035, MT.dark, 12); c.rotation.z = Math.PI / 2; c.position.set(x, .045, z); g.add(c); wh.push(c); }
+    S.pm = new T3.MeshStandardMaterial({ map: bodyTex(), roughness: .95, side: T3.DoubleSide, alphaTest: .45 });
+    const tilt = new T3.Group(); tilt.position.y = .3; g.add(tilt); const legs = part(S.pm.map, .59, 1); tilt.add(legs);
+    const waist = new T3.Group(); waist.position.y = legs.userData.h; tilt.add(waist); const torso = part(S.pm.map, .242, .59); waist.add(torso);
+    const neck = new T3.Group(); neck.position.y = torso.userData.h; waist.add(neck); const head = part(S.pm.map, 0, .242); neck.add(head); const tip = new T3.Object3D(); tip.position.y = head.userData.h - .03; neck.add(tip);
+    both(new T3.PlaneGeometry(.36, .18), new T3.MeshStandardMaterial({ map: tagTex(), roughness: .9 }), torso.userData.h - .12, .012, waist);
+    const mk = []; for (const d of [1, -1]) { const m = new T3.Mesh(new T3.PlaneGeometry(.2, .2), C4.markMat('v')); m.position.set(d * .02, torso.userData.h - .34, d * .014); if (d < 0) m.rotation.y = Math.PI; waist.add(m); mk.push(m); }
+    const str = new T3.Mesh(new T3.CylinderGeometry(.004, .004, 1, 5), MT.str); str.castShadow = false; W.add(str);
+    const hb = new T3.Mesh(new T3.BoxGeometry(.8, 1.75, .5), MT.hit); hb.position.y = 1.0; g.add(hb); K.hit(hb, 3.05, slap);
+    S.c = { g, tilt, waist, neck, torso, head, legs, tip, str, wh, mk, hb, st: 0, down: 0, yaw: 0, spin: 0, roll: 0, auto: 0, in: 0, x: 0, lean: 0 }; };
+  const strTick = () => { const c = S.c, a = new T3.Vector3(), b = new T3.Vector3(); c.tip.getWorldPosition(a); b.set(a.x * .9 + c.g.position.x * .1, 9, a.z - .1); const d = b.clone().sub(a), len = d.length(); c.str.position.copy(a).addScaledVector(d, .5); c.str.scale.set(1, len, 1); c.str.quaternion.setFromUnitVectors(new T3.Vector3(0, 1, 0), d.normalize()); c.str.visible = !c.limp; };
+  // 拍倒：往背着莱特的那头倒，再让绳子拎起来，一回比一回惨
+  function slap() { const c = S.c; if (!S || X.H.rp !== S || c.down || c.auto || c.limp) return; if (S.asked && S.door && !X.H.doorOpen) { pushDoor(); return; }   /* 它顶在红门上、他正求人开门：这一下算推门，不算拍它 */ c.down = 1; S.slaps++; S.roll = 0; const n = S.slaps, dir = (me.p.x - c.g.position.x) * Math.sin(c.yaw) + (me.p.z - c.g.position.z) * Math.cos(c.yaw) >= 0 ? -1 : 1; X.noise(1800, .14, .3, 'highpass', 500); FX.thud(); me.shake = Math.max(me.shake || 0, .008);
+    if (n <= 3) { cut(); const v = G.voice && G.voice(); if (v && /^rp[45]$/.test(v.id) && G.breath) G.breath(.2); S.q = S.q.filter(i => !/^rp[456]$/.test(i)); S.q.push('rp' + (3 + n)); }   /* 拍得快：只说最新那一下 */
+    tween(.24, k => { c.tilt.rotation.x = dir * 1.5 * k; }, x => x * x, () => { tone(rnd(110, 140), .1, .12, 'sine', 70); run(function* () { const H = X.H; yield .55; if (X.H !== H) return;
+      if (n === 1) c.waist.rotation.z = .8; else if (n === 2) c.neck.rotation.z = -1.3; else if (n === 3) tear();   /* 往旁边折：从正面背面都看得出来 */
+      X.noise(2600, .3, .08, 'bandpass', 900); tween(.5, k => { c.tilt.rotation.x = dir * 1.5 * (1 - k); }, X.bounce, () => { c.down = 0; }); }); }); }
+  const tear = () => { const c = S.c, hg = new T3.Group(); X.W.add(hg); const p = new T3.Vector3(); c.waist.getWorldPosition(p); hg.position.copy(p); c.waist.rotation.set(0, 0, 0); c.waist.position.set(0, -.3, 0); hg.add(c.waist); c.hang = hg; c.hy = .2; X.noise(900, .25, .35, 'bandpass', 3000); tone(520, .08, .1, 'square', 180); };
+  const hangTick = (dt, t) => { const c = S.c, h = c.hang; if (!h) return; if (c.limp) return; const g = c.g.position; c.hy += (1.72 - c.hy) * Math.min(1, dt * 3); h.position.x += (g.x - h.position.x) * Math.min(1, dt * 4); h.position.z += (g.z + .1 - h.position.z) * Math.min(1, dt * 4) + (c.hbz || 0); h.position.y = c.hy + Math.sin(t * 2.1) * .04; h.rotation.z = Math.sin(t * 1.7) * .16; h.rotation.y = c.g.rotation.y + Math.sin(t * .9) * .5; };
+  const slump = () => { const c = S.c; if (c.limp) return; c.limp = 1; c.down = 1; X.noise(1500, .6, .12, 'bandpass', 400); const z0 = c.tilt.rotation.z; tween(1.2, k => { c.tilt.rotation.z = z0 + (1.5 - z0) * k * k; if (!c.hang) c.waist.rotation.z += (.5 - c.waist.rotation.z) * k * .2; c.neck.rotation.z += (.9 - c.neck.rotation.z) * k * .2; if (c.hang) { c.hang.position.y = Math.max(.06, c.hy * (1 - k * k)); c.hang.rotation.x = -1.5 * k; } }, x => x, () => { tone(120, .12, .1, 'sine', 70); }); };
+
+  // ------------------------------------------------ 背后那扇门：这回能拉开。门后是楼梯间的平台，老板刚才站的地方
+  const landing = W => { const g = new T3.Group(); g.position.set(0, 0, 5.3); W.add(g); const w = 3.4, d = 2.5, h = 2.75, m = MT.wall;
+    box(w, .1, d + .6, MT.conc, 0, -.05, d / 2 - .3, g).castShadow = false; box(w, .1, d + 2.4, MT.wall, 0, h + .05, d / 2 + 1.2, g).castShadow = false; box(.12, h, d + 2.4, m, -w / 2, h / 2, d / 2 + 1.2, g); box(.12, h, d + 2.4, m, w / 2, h / 2, d / 2 + 1.2, g); box(w, h + 2, .12, m, 0, h / 2 - 1, d + 2.4, g);
+    for (const s of [-1, 1]) box((w - 1.3) / 2, h, .1, m, s * (w + 1.3) / 4, h / 2, -.05, g).castShadow = false; box(1.3, h - 2.3, .1, m, 0, (h + 2.3) / 2, -.05, g).castShadow = false;
+    box(.9, .05, .22, MT.lampm, 0, h - .03, 1.2, g).castShadow = false;
+    for (const sx of [-1, 1]) { box(.02, 1.05, d + 2.4, MT.dado, sx * (w / 2 - .07), .525, d / 2 + 1.2, g).castShadow = false; box(.035, .04, d + 2.4, MT.steel, sx * (w / 2 - .09), 1.07, d / 2 + 1.2, g).castShadow = false; box((w - 1.3) / 2, 1.05, .02, MT.dado, sx * (w + 1.3) / 4, .525, .01, g).castShadow = false; }
+    for (const [bx, bz, br] of [[.5, 1.0, .07], [.72, 1.25, .06], [.38, 1.5, .065], [1.2, .5, .07], [1.35, .8, .055], [1.1, 2.0, .06], [-1.3, 2.1, .07], [.9, .6, .05]]) { const geo = new T3.IcosahedronGeometry(br, 1), q = geo.attributes.position; for (let i = 0; i < q.count; i++) { const k = 1 + rnd(-.22, .22); q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k); } geo.computeVertexNormals(); const b = new T3.Mesh(geo, MT.ball); b.position.set(bx, br * .8, bz); b.rotation.set(rnd(0, 6), rnd(0, 6), 0); b.castShadow = true; g.add(b); }   // 他揉了扔在地上的稿纸
+    for (let i = 0; i < 8; i++) box(w, .18, .3, MT.conc, 0, -.14 - i * .18, d + .15 + i * .3, g).castShadow = false;   // 往下的楼梯
+    for (const x of [-w / 2 + .12, w / 2 - .12]) { const p = cyl(.025, .025, .95, MT.steel, 8); p.position.set(x, .475, d - .06); g.add(p); } const ch = box(w - .24, .025, .025, MT.steel, 0, .86, d - .06, g); ch.castShadow = false; const pl = box(.26, .16, .012, MT.red, 0, .74, d - .06, g); pl.castShadow = false;   // 拦着楼梯口的一道横杆
+    // 小板凳，上头留着两只小鞋印；图章搁在上面
+    const st = new T3.Group(); st.position.set(-.15, 0, 1.25); st.rotation.y = .25; g.add(st); const seat = new T3.Mesh(new T3.BoxGeometry(.4, .035, .26), [MT.wood, MT.wood, new T3.MeshStandardMaterial({ map: X.canvasTex(256, 166, (c, cw, chh) => { c.fillStyle = '#a9865a'; c.fillRect(0, 0, cw, chh); for (let i = 0; i < 40; i++) { c.fillStyle = 'rgba(70,50,25,' + rnd(.03, .1) + ')'; c.fillRect(0, rnd(0, chh), cw, rnd(1, 3)); } c.fillStyle = 'rgba(40,36,30,.5)'; for (const x of [58, 198]) { c.beginPath(); c.ellipse(x, 70, 17, 34, x < 128 ? -.12 : .12, 0, 7); c.fill(); c.beginPath(); c.ellipse(x + (x < 128 ? -2 : 2), 126, 14, 15, 0, 0, 7); c.fill(); } }), roughness: .75 }), MT.wood2, MT.wood, MT.wood]); seat.position.y = .3; seat.castShadow = true; st.add(seat);
+    for (const [x, z] of [[-.16, -.09], [.16, -.09], [-.16, .09], [.16, .09]]) { const l = box(.035, .29, .035, MT.wood2, x, .145, z, st); l.rotation.z = x > 0 ? -.08 : .08; }
+    const sp = new T3.Group(); sp.position.set(0, .32, 0); st.add(sp); stampMesh(sp); S.sp = sp; S.land = g;
+    const sh = new T3.Mesh(new T3.BoxGeometry(.5, .5, .4), MT.hit); sh.position.set(0, .45, 0); st.add(sh); S.sh = sh; };
+  const stampMesh = g => { const b = box(.13, .045, .13, MT.dark, 0, .0225, 0, g); const r = box(.12, .012, .12, MT.red, 0, -.004, 0, g); r.castShadow = false; const hd = cyl(.022, .03, .12, MT.wood, 10); hd.position.y = .1; g.add(hd); const kb = new T3.Mesh(new T3.SphereGeometry(.04, 12, 10), MT.wood); kb.position.y = .18; kb.castShadow = true; g.add(kb); return g; };
+  const openBack = () => { const d = X.H.back; if (!d || S.bopen) return; S.bopen = 1; (X.unhit || K.unhit)(S.bh); FX.creak(); const lf = d.leaf, a0 = lf ? lf.rotation.y : 0; for (const c of d.children) if (c.isMesh && c.geometry && c.geometry.type === 'PlaneGeometry' && c.material === K.M.lamp) c.visible = false;
+    tween(.8, k => { if (lf) { lf.rotation.y = a0 + (-1.85 - a0) * k; if (d.syncLeak) d.syncLeak(); } }); const v = G.voice && G.voice(), VO = window.VO || {}; if ((S.said1b || v && v.id === 'rp1b') && L.rp7b && VO.rp7b) { ev('rp7b'); if (v && v.id === 'rp1b') G.breath(.2); else cut(); } else { ev('rp7'); cut(); } K.hit(S.sh, 2.95, take); };
+  const take = () => { if (S.has) return; S.has = 1; (X.unhit || K.unhit)(S.sh); const cam = G.cam; if (cam && !cam.parent && G.SC) G.SC.add(cam); const h = new T3.Group(); stampMesh(h); h.scale.setScalar(.9); h.rotation.set(.3, .35, -.1); h.position.set(.26, -.2, -.48); h.traverse(o => { o.castShadow = false; o.userData.held = 1; }); if (cam) cam.add(h); S.held = h; S.tst = G.T; S.sp.visible = false; FX.pop(); tone(660, .08, .1, 'triangle', 880); ev('rp8'); cut(); G.pick = pick; };
+  // 盖章：准星对着什么，就往什么上盖一个红叉
+  const starFall = (st, m, p) => { const stars = X.H.stars, i = stars.indexOf(st); S.deadStar = i; S.deadSt = st; (X.unhit || K.unhit)(st); st.material = st._onMat = st._offMat = st._offMat || K.M.dim; st.scale.setScalar(1);
+    RC.set(V0.set(p.x, p.y, p.z + .6), V1.set(0, 0, -1)); RC.far = 3; const w = RC.intersectObjects(G.SC.children, true).find(q => q.object.isMesh && !under(q.object, st) && !q.object.userData.mark && !q.object.userData.held && q.object !== m); m.position.set(p.x, p.y, (w ? w.point.z : p.z - .08) + .012);
+    const y0 = st.position.y, z0 = st.position.z, r0 = st.rotation.x, sp = rnd(-1, 1) > 0 ? 1 : -1; run(function* () { yield .12; X.noise(2400, .1, .2, 'highpass'); yield tween(.42, k => { st.position.y = y0 + (.06 - y0) * k * k; st.position.z = z0 + .42 * k; st.rotation.x = r0 - 1.5 * k; st.rotation.z = sp * 2.2 * k; }, x => x); tone(1250, .5, .2, 'triangle', 620); tone(1870, .35, .12, 'sine', 900); FX.thud(); me.shake = Math.max(me.shake || 0, .01); yield tween(.3, k => { st.position.y = .06 + .14 * Math.sin(k * Math.PI); }, x => x); tone(990, .25, .1, 'triangle', 500); }); };
+  const kill = () => { const c = S.c; if (c.dead) return; c.dead = 1; c.coast = 0; S.stuck = 0; S.roll = 0; (X.unhit || K.unhit)(c.hb); run(function* () { yield .35; slump(); }); const g = c.g.position, e = X.H.Ln; if (g.z < -e + 2.4 && Math.abs(g.x) < 1.3) { const x0 = g.x, x1 = (me.p.x > g.x ? -1 : 1) * 1.45; tween(.7, k => { g.x = x0 + (x1 - x0) * k; for (const w of c.wh) w.rotation.x += .2; }); } };   /* 瘫在红门口的话，桶往旁边一溜，别把门堵死 */
+  const RC = new T3.Raycaster(), V0 = new T3.Vector3(), V1 = new T3.Vector3(), V2 = new T3.Vector3(), M4 = new T3.Matrix4();
+  const under = (o, p) => { for (; o; o = o.parent) if (o === p) return true; return false; };
+  const pick = () => { if (!S || X.H.rp !== S || !S.has) { G.pick = null; return false; } const cam = G.cam, stars = X.H.stars || []; if (G.T - S.tst < .2) return true;
+    cam.updateMatrixWorld(true); cam.getWorldPosition(V0); cam.getWorldDirection(V1); RC.set(V0, V1); RC.far = 3.6; const hs = RC.intersectObjects(G.SC.children, true), h = hs.find(q => { const o = q.object; if (!o.isMesh || !q.face || o.userData.held || o.userData.mark) return false; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.visible === false || (m.transparent && m.opacity < .2) || m.blending === T3.AdditiveBlending) return false; for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; });
+    const isStar = !!h && stars.some(s => s !== S.deadSt && under(h.object, s)); if (isStar && S.once.rp17) { const ht = G.hot && G.hot(); if (ht && ht.click) { ht.click(); return true; } }
+    S.tst = G.T; const hd = S.held; tween(.2, k => { const e = Math.sin(k * Math.PI); hd.position.set(.26 - .2 * e, -.2 + .12 * e, -.48 - .3 * e); hd.rotation.x = .3 - 1.5 * e; });
+    if (!h) { X.noise(1200, .08, .05, 'highpass'); return true; }
+    if (S.asked && !X.H.doorOpen && Math.abs(h.point.x) < 1 && h.point.y < 2.6 && h.point.z < -X.H.Ln + .9) pushDoor();   // 手里拿着章去点红门：盖一下，门也就开了
+
+    const o = h.object, n = h.face.normal.clone(), onC = !isStar && (under(o, S.c.tilt) || !!S.c.hang && under(o, S.c.hang)); if (o.isInstancedMesh && h.instanceId != null) { o.getMatrixAt(h.instanceId, M4); M4.premultiply(o.matrixWorld); n.transformDirection(M4); } else n.transformDirection(o.matrixWorld); if (n.dot(V1) > 0) n.negate();
+    const m = new T3.Mesh(S.dg, C4.markMat('x')); m.userData.mark = 1; m.castShadow = false; m.renderOrder = 3; X.W.add(m);
+    if (isStar) { const st = stars.find(q => under(o, q)); st.getWorldPosition(V2); m.scale.setScalar(.62); m.rotation.z = rnd(-.15, .15); starFall(st, m, V2.clone()); }   // 正盖在那颗星上：星掉了，叉留在墙上
+    else if (onC) { const mk = S.c.mk, a = mk[0].getWorldPosition(new T3.Vector3()).distanceTo(V0), b = mk[1].getWorldPosition(new T3.Vector3()).distanceTo(V0), i = a <= b ? 0 : 1; S.c.waist.add(m); m.position.copy(mk[i].position); m.position.z += (i ? -1 : 1) * .005; m.rotation.copy(mk[i].rotation); m.rotateZ(rnd(-.3, .3)); m.scale.setScalar(.25); }
+    else { m.scale.setScalar(cl(.24 + h.distance * .07, .26, .48)); m.position.copy(h.point).addScaledVector(n, .012); m.lookAt(V2.copy(m.position).add(n)); m.rotateZ(rnd(-.35, .35)); if (!o.isInstancedMesh) o.attach(m); }
+    S.marks.push(m); if (S.marks.length > 70) { const o = S.marks.shift(); if (o.parent) o.parent.remove(o); }
+    run(function* () { yield .09; tone(rnd(120, 150), .1, .3, 'square', 60); X.noise(700, .09, .3, 'lowpass'); me.shake = Math.max(me.shake || 0, .006); });
+    const hot = G.hot && G.hot(); if (hot && S.dh && hot.o === S.dh) hot.click();   // 章盖在红门上，门也算推了
+    if (isStar) { ev('rp17'); } else if (onC) { S.c.x = 1; ev('rp11'); cut(); kill(); } else { S.nst++; if (S.zone === 0 && !S.once.rp9 && (o.isInstancedMesh || Math.abs(n.y) < .6) && G.stage === 'hall') { ev('rp9'); cut(); } else if (S.nst >= 5 && G.stage === 'hall') ev('rp10'); }
+    return true; };
+
+  // ------------------------------------------------ 说话：一件事一句，各说一回
+  const ev = id => { if (!S || S.once[id]) return; S.once[id] = 1; S.q.push(id); };
+  // 莱特动了手，他正说着的长话就在下一个换气的地方收住（开场那句至少说到“换了个白纸主角”），先说眼前这件事
+  const cut = () => { const v = G.voice && G.voice(); if (!v || !G.breath) return; if (v.id === 'rp1') G.breath(6.4); else if (v.id === 'rp2') { G.breath(.2); if (v.t < 6) S.once.rp2 = 0; } else if (/^rp(3|19|12|14)$/.test(v.id)) G.breath(.2); };
+  const PRI = { rp12: 0, rp13: 0, rp7: 1, rp7b: 1, rp8: 1, rp17: 1, rp4: 1, rp5: 1, rp6: 1, rp11: 2, rp9: 2, rp10: 2, rp14: 3, rp1b: 3.5, rp3: 4, rp19: 4, rp2: 5 };
+  const nextLine = () => { for (;;) { if (!S.q.length) return null; let b = 0; for (let i = 1; i < S.q.length; i++) if (PRI[S.q[i]] < PRI[S.q[b]]) b = i; const id = S.q.splice(b, 1)[0]; if (id === 'rp2' && !(S.stuck && S.pushed < .25 && !S.c.dead)) continue; if (id === 'rp2' && Math.hypot(me.p.x - S.c.g.position.x, me.p.z - S.c.g.position.z) > 14) { S.once.rp2 = 0; continue; } if (/^rp(3|19)$/.test(id) && (S.c.auto || S.c.dead || G.stage !== 'hall')) continue; if (id === 'rp1b') { if (S.slaps || S.c.x || S.has || S.bopen || S.c.coast || S.c.dead || S.c.auto || S.pushed > .3 || G.stage !== 'hall') continue; S.said1b = 1; ballOut(); } if (/^rp(9|10)$/.test(id) && G.stage !== 'hall') continue; if (id === 'rp14' && (S.c.dead || S.deadStar != null)) continue; return id; } };
+  function* talk(H, end) { for (;;) { if (X.H !== H || end()) return; const e = nextLine(); if (e) { yield* say(e, .1); continue; } yield 0; } }
+  // 他说“从背后那门回去”的当口：背后那扇门吱呀又开了一点，一团揉皱的稿纸从门缝里滚出来，滚到莱特眼前
+  const ballOut = () => { if (S.bopen || S.ball) return; S.ball = 1; run(function* () { const W0 = X.W, d = X.H.back; yield 1.7; if (S.bopen || X.W !== W0) return; FX.creak(); const lf = d && d.leaf; if (lf) { const a0 = lf.rotation.y; tween(.6, k => { if (S.bopen) return; lf.rotation.y = a0 - .28 * k; if (d.syncLeak) d.syncLeak(); }); }
+    const geo = new T3.IcosahedronGeometry(.12, 1), q = geo.attributes.position; for (let i = 0; i < q.count; i++) { const k = 1 + rnd(-.22, .22); q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k); } geo.computeVertexNormals(); const b = new T3.Mesh(geo, MT.ball); b.castShadow = true; X.W.add(b);
+    const x0 = .3, z0 = 4.55, tx = me.p.x + .45, tz = Math.min(me.p.z - 4.4, -.6); X.noise(3200, .5, .06, 'highpass'); yield tween(3.1, k => { const e = 1 - (1 - k) * (1 - k); b.position.set(x0 + (tx - x0) * e, .11 + .07 * Math.abs(Math.sin(k * 10)) * (1 - k), z0 + (tz - z0) * e); b.rotation.x -= .22 * (1 - k); b.rotation.z += .05 * (1 - k); }, x => x); }); };
+  const drop = () => { if (G.pick === pick) G.pick = null; if (S.held && S.held.parent) S.held.parent.remove(S.held); };
+
+  // ------------------------------------------------ 每一帧：推、挡、滚、撞门
+  const solid = (p, r) => { const A = C4.at, [XK, ZK] = A.k, KS = C4.KS, ax = .78 * KS + r * .5, az = .62 * KS + r * .5; { const dx = p.x - XK, dz = p.z - ZK, q = Math.hypot(dx / ax, dz / az); if (q < 1 && q > .001) { p.x = XK + dx / q; p.z = ZK + dz / q; } }
+    const b = X.H.board; if (b) { const dx = p.x - b.position.x, dz = p.z - b.position.z, q = Math.hypot(dx, dz); if (q < .5 + r && q > .001) { p.x = b.position.x + dx / q * (.5 + r); p.z = b.position.z + dz / q * (.5 + r); } } };
+  // 纸人挪到 (nx,nz)：撞墙、撞复印机、撞红门都在这儿管；返回真挪了多远
+  const cmove = (nx, nz) => { const c = S.c, p = { x: nx, z: nz }, H = X.H, e = H.Ln; p.x = cl(p.x, -HX + .45, HX - .45); p.z = Math.min(p.z, 4.1); solid(p, CR);
+    if (!H.doorOpen) { if (p.z < -e + 5) p.x += (0 - p.x) * Math.min(1, Math.abs(p.z - c.g.position.z) * .7);   /* 快到头了，往门那边收 */ if (p.z < -e + .5) { p.z = -e + .5; if (!S.door && Math.abs(p.x) < 1.3) { S.door = 1; run(bump()); } } } else p.z = Math.max(p.z, -e + .2);
+    const dx = p.x - c.g.position.x, dz = p.z - c.g.position.z, d = Math.hypot(dx, dz); c.g.position.x = p.x; c.g.position.z = p.z;
+    if (d > .0005) { S.trav += d; c.spin += d; const a = Math.atan2(-dx, -dz); let da = a - c.yaw; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; c.yaw += da * Math.min(1, d * 2.2); c.lean = Math.min(.12, c.lean + d * .5); for (const w of c.wh) w.rotation.x += d * 20; if (c.spin > .34) { c.spin = 0; tone(rnd(300, 380), .03, .05, 'square', 200); if (p.z < C4.at.row + 1) X.noise(2600, .08, .05, 'highpass'); } } return d; };
+  function* bump() { const H = X.H, c = S.c; for (let i = 0; i < 2; i++) { if (X.H !== H || H.doorOpen) break; tween(.3, k => { if (!c.down) c.tilt.rotation.x = -.22 * Math.sin(k * Math.PI); c.hbz = c.hang ? -.05 * Math.cos(k * Math.PI) : 0; }, x => x, () => { c.hbz = 0; });   /* 断了的那半截吊在绳上，也跟着往门上磕 */ yield .12; FX.thud(); tone(90, .12, .2, 'sine', 50); if (H.door) { const z0 = H.door.position.z; tween(.16, k => { H.door.position.z = z0 - .03 * Math.sin(k * Math.PI); }); } yield .55; } if (X.H !== H) return; ev('rp12'); cut(); ask(); }
+  // 他开口求了：红门这才推得开（点门；站在门口等一会儿也算）
+  const ask = () => { const H = X.H; if (S.asked || !H.door) return; S.asked = 1; S.tAsk = G.T; S.keep = G.T + 40; const dh = new T3.Mesh(new T3.BoxGeometry(1.5, 2.4, .5), MT.hit); dh.position.set(0, 1.2, -H.Ln + .1); X.W.add(dh); S.dh = dh; K.hit(dh, 4.6, pushDoor); };
+  const pushDoor = () => { const H = X.H, v = G.voice && G.voice(); if (v && v.id === 'rp12' && G.breath) G.breath(.2); H.hold = 0; if (S.dh) { (X.unhit || K.unhit)(S.dh); S.dh = null; } if (H.door && !H.doorOpen) { H.doorOpen = true; H.door.open(); } };
+  function* glide() { const H = X.H, c = S.c, e = H.Ln, P = [[0, -e + .5], [0, -e - 1.2], [.46, -e - 5.5]];   /* 停在第三、第四颗星当中，脸冲着墙 */ c.auto = 1; c.in = 1; S.keep = G.T + 60; yield .6; if (X.H !== H) return; for (const [x, z] of P) { const x0 = c.g.position.x, z0 = c.g.position.z, d = Math.hypot(x - x0, z - z0); if (d > .05) c.yaw = Math.atan2(-(x - x0), -(z - z0)); yield tween(Math.max(.3, d / 1.9), k => { c.g.position.x = x0 + (x - x0) * k; c.g.position.z = z0 + (z - z0) * k; for (const w of c.wh) w.rotation.x += .3; }, x_ => x_); if (X.H !== H) return; } c.yaw = 0; c.auto = 2; }
+  function* tick() { const W0 = X.W, H = X.H, c = S.c; let t = G.T, room = 0, px = me.p.x, pz = me.p.z; for (;;) { yield 0; if (X.W !== W0 || X.H !== H) { drop(); return; } const dt = Math.min(.05, G.T - t); t = G.T; strTick(); hangTick(dt, t); c.g.rotation.y += (c.yaw - c.g.rotation.y) * Math.min(1, dt * 6); c.lean *= Math.exp(-dt * 3); if (!c.down && !c.limp) c.tilt.rotation.x = c.lean + Math.sin(t * 2.3) * .012; c.jz = (c.jz || 0) * Math.exp(-dt * 5); if (!c.limp) c.tilt.rotation.z = Math.sin(t * 1.9) * .015 + (S.stuck ? Math.sin(t * 31) * .014 : 0) + c.jz;
+      if (G.stage === 'room') { if (!room) { room = 1; S.live = 0; S.keep = G.T + 60; S.q = S.q.filter(i => /^rp(11|17)$/.test(i)); run(function* () { if (c.in) { yield () => c.auto === 2 || X.H !== H; if (X.H !== H) return; yield .4; if (!H.rated) ev('rp14'); } yield* talk(H, () => H.rated || X.H !== H); }); } continue; }
+      if (G.route || G.stage !== 'hall') { if (G.route) H.hold = 0; continue; }
+      const x = me.p.x, z = me.p.z, e = H.Ln; if (z < 4.6) S.zone = 0; if (!S.zone) solid(me.p, .32);
+      for (const f of C4.S.flats) if (f.up && !f.dn) for (const q of [me.p, c.g.position]) { const dx = q.x - f.g.position.x, dz = q.z - f.g.position.z, co = Math.cos(f.g.rotation.y), si = Math.sin(f.g.rotation.y), lx = dx * co - dz * si, lz = dx * si + dz * co; if (Math.abs(lz) < .34 && Math.abs(lx) < f.w / 2 + .05) { C4.fell(f, lz > 0 ? -1 : 1); break; } }
+      // 他一抖绳子：自己滚两三步，然后轮子空转
+      if (S.roll === 1 && G.T - S.t0 > S.tr) { if (S.pushed > .2 || c.down) S.roll = 0; else { S.rolled += cmove(c.g.position.x, c.g.position.z - 1.15 * dt); if (S.rolled > 2.7) { S.roll = 0; S.stuck = 1; S.ts = G.T; } } }
+      if (S.stuck) { if (S.pushed > (S.p2 || 0) + .25) S.stuck = 0; else { if (Math.floor(t * 9) !== Math.floor((t - dt) * 9)) tone(rnd(900, 1100), .02, .03, 'square', 500); for (const w of c.wh) w.rotation.x += dt * 18; if (G.T - S.ts > .5) ev('rp2'); } }
+      // 推：走过去顶着它，它就在你前头滚（像推购物车，自己会摆正）；顶到墙上、门上顶不动，人也过不去
+      if (!c.auto && !c.coast && !c.dead) { const g = c.g.position, dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz), mx = x - px, mz = z - pz, mv = Math.hypot(mx, mz);
+        if (d < PR && d > .001) { let tx = g.x + dx / d * (PR - d), tz = g.z + dz / d * (PR - d); if (mv > .002 && mx * dx + mz * dz > 0) { const k = Math.min(1, dt * 5); tx += (x + mx / mv * PR - tx) * k; tz += (z + mz / mv * PR - tz) * k; } const moved = cmove(tx, tz); S.pushed += moved;
+          const dx2 = g.x - me.p.x, dz2 = g.z - me.p.z, d2 = Math.hypot(dx2, dz2); if (d2 < PR - .03 && d2 > .001) { me.p.x = g.x - dx2 / d2 * (PR - .03); me.p.z = g.z - dz2 / d2 * (PR - .03); }
+          if (S.pushed > (c.c2 ? S.p2 + .45 : 1.0) && !c.down) { if (!S.once.rp2) { S.once.rp2 = 1; } S.q = S.q.filter(i => i !== 'rp2'); if (!S.once.rp3 && !S.once.rp19) ev(c.hang && L.rp19 && (window.VO || {}).rp19 ? 'rp19' : 'rp3'); c.coast = 1; c.cd = 0; c.vx = (g.x > 0 ? -1 : 1) * 1.3; } } }
+      if (c.coast && !c.auto && !c.down && !c.dead) { const g = c.g.position; if (g.z < -e + 7) c.vx = cl(-g.x * 1.4, -1.6, 1.6); let nx = g.x + c.vx * dt; if (Math.abs(nx) > HX - .52) { nx = cl(nx, -HX + .52, HX - .52); c.jz = (c.vx > 0 ? -1 : 1) * .3; c.vx = -c.vx; FX.bump(); X.noise(1400, .12, .2, 'bandpass', 500); } c.cd += cmove(nx, g.z - 3 * dt); if (S.door) c.coast = 0; else if (!c.c2 && c.cd > 14 && g.z > -e + 13) { c.coast = 0; c.c2 = 1; S.p2 = S.pushed; S.stuck = 1; S.ts = G.T; c.jz = .22; FX.bump(); X.noise(900, .2, .25, 'bandpass', 2500); }
+        const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz); if (d < .62 && d > .001) { me.p.x += dx / d * (.62 - d); me.p.z += dz / d * (.62 - d); } }
+      if (c.dead) { const g = c.g.position, dx = me.p.x - g.x, dz = me.p.z - g.z, d = Math.hypot(dx, dz); if (d < .55 && d > .001) { me.p.x = g.x + dx / d * .55; me.p.z = g.z + dz / d * .55; } }
+      px = me.p.x; pz = me.p.z;
+      // 红门口：纸人到了门自己过不去；莱特一个人到了
+      if (H.doorOpen && !c.auto && c.g.position.z < -e + 3.4 && !c.down) run(glide());
+      if (S.said1b && !S.once.rp13 && !c.auto && !c.coast && !H.doorOpen && !S.door && z < c.g.position.z - 9) { ev('rp13'); cut(); }
+      if (H.hold && !S.asked && z < -e + 3 && (c.g.position.z > -e + 4.5 || c.dead)) { if (S.said1b) { ev('rp13'); cut(); } ask(); }
+      if (H.hold && S.asked && z < -e + 4 && G.T - S.tAsk > 7) pushDoor();
+      if (H.hold && !S.asked && z < -e + 2.8) { S.wait += dt; if (S.wait > 9) H.hold = 0; } } }
+
+  return {
+    need: NEED,
+    len: LEN,
+    ready: () => { const VO = window.VO || {}, P = G.PLAY.cp; return !!(!G.once.rp && G.once.cp && G.cp && P && P.remains && G.PLAY.tc && G.PLAY.tc.remains && !G.bad && L.rp1 && L.rp15 && (TEST || NEED.every(i => VO[i]))); },
+    build: () => { const H = X.H, Q = (window.CUE || {}).rp1; mats(); C4 = G.PLAY.cp.remains(G.cp || {});
+      S = H.rp = H.tc = G.rp = { live: 1, q: [], once: {}, slaps: 0, pushed: 0, rolled: 0, trav: 0, nst: 0, marks: [], wait: 0, zone: 0, roll: 1, tr: 6.9, t0: G.T, tst: -9, at: { door: -LEN, k: C4.at.k, row: C4.at.row, back: 4.9, stool: [-.15, 6.55] } };
+      G.once.rp = 1; H.hold = 1; H.urged = 1; if (H.wet) H.wet.said = 1; S.dg = new T3.PlaneGeometry(1, 1);
+      cutout(X.W); landing(X.W);
+      if (H.back) { const bh = new T3.Mesh(new T3.BoxGeometry(1.4, 2.3, .5), MT.hit); bh.position.set(0, 1.15, 4.72); X.W.add(bh); S.bh = bh; K.hit(bh, 3.3, openBack); }
+      // 门开了以后，人能穿过门洞走上楼梯间的平台（横杆拦着往下的楼梯）。zone：0 走廊 1 门洞里 2 平台上
+      H.bk = p => { if (!S.bopen) return false; if (S.zone === 2) { if (p.z < 5.55) { if (Math.abs(p.x) < .42) S.zone = 1; else p.z = 5.55; } if (S.zone === 2) { p.x = cl(p.x, -1.3, 1.3); p.z = Math.min(p.z, 7.42); const sx = p.x + .15, sz = p.z - 6.55, q = Math.hypot(sx, sz); if (q < .5 && q > .001) { p.x = -.15 + sx / q * .5; p.z = 6.55 + sz / q * .5; } return true; } }
+        if (S.zone === 1) { p.x = cl(p.x, -.42, .42); if (p.z >= 5.55) S.zone = 2; return true; } if (Math.abs(p.x) < .42) { S.zone = 1; return true; } return false; };
+      // 打完分（三星以上）：纸人瘫了，他认栽；下一圈的开场白接“专门为莱特重新写的”
+      S.rate = function* () { const c = S.c; drop(); G.nb = 'b4'; if (c.in && !c.limp) run(function* () { c.down = 1; yield .25; tween(.3, k => { c.tilt.rotation.x = -.3 * k * k; }, x => x); yield .3; FX.thud(); tone(95, .12, .2, 'sine', 55); yield .3; slump(); }); if (S.deadStar != null && L.rp18 && (window.VO || {}).rp18) yield* say('rp18', .2); if (c.in) yield* say('rp15', .2); else yield* say('rp16', .2); };
+      run(tick()); },
+    open: () => function* () { const H = X.H; H.intro = 1; yield .8; H.opened = 1; S.t0 = G.T; S.q.push('rp1b'); yield* say('rp1', .1); H.intro = 0; G.still = 0; yield* talk(H, () => G.route || G.stage !== 'hall'); }
   };
 };

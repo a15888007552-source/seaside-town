@@ -39179,3 +39179,182 @@ window.PLAY_tc = K => {
         yield* say('tcz'); } S.live = 0; H.hold = 0; }
   };
 };
+/* 第四圈：复印。纸条和章名是 Gemini 的 Neon 给的 */
+window.CP_TXT={"note": ["最多按三下", "（墨贵）", "MAX 3 PRESSES (toner's expensive)"], "g1": {"m": ["又一座雪山", "Another Snow Mountain"], "c": ["又一位老船长", "Another Old Captain"], "b": ["又一个哥哥", "Another Brother"]}, "g2": {"m": ["还是雪山（略淡）", "Still the Snow Mountain (Slightly Faded)"], "c": ["还是老船长（略淡）", "Still the Old Captain (Slightly Faded)"], "b": ["还是哥哥（略淡）", "Still the Brother (Slightly Faded)"]}, "w": ["主角（正面）", "The Protagonist (Front View)"], "g3": ["留白（请自行体会）", "White Space (Interpret Freely)"]};
+/* 第四圈「复印」：老板上楼了，就在背后那扇“前面的章节”门外拍门，要看四十一章；他手里只有上一圈凑的三章，
+   于是搬来一台复印机——按一下，绿光把整条走廊（连莱特）扫一遍，印出一人高的黑白复印件立在走廊里。
+   第一下：三样各一张；第二下：复印件的复印件；第三下：没墨了，一排白纸凑满四十一章。第四下：他头一回喊“不”，牌子归零。
+   台词：Gemini 的 Neon 写，原样（cp1…cp9 cpd cpz）。 */
+window.PLAY_cp = K => {
+  const { T3, box, tone, FX, me, run, tween, say, busy, G, X } = K, L = window.LINES, TEST = /[?&]test/.test(location.search);
+  const LEN = 47, HX = 6, XK = 1.25, ZK = -7.4, RK = -.16, KS = 1.12, AT = { m: -12.5, c: [1.9, -17], b: [-1.6, -21] }, PW = 1.25, PH = 1.77, Z0 = -25.5, DZ = .6;
+  const NEED = ['cp1', 'cp2', 'cp3', 'cp4', 'cp4b', 'cp4c', 'cp5', 'cp6', 'cp7', 'cp8', 'cp9', 'cpd', 'cpz', 'cpzb'];
+  const TXT = window.CP_TXT || { note: ['最多按三下', '（墨贵）', 'MAX 3 PRESSES'], g1: { m: ['雪山', ''], c: ['老船长', ''], b: ['哥哥', ''] }, g2: { m: ['雪山', ''], c: ['老船长', ''], b: ['哥哥', ''] }, w: ['主角', ''], g3: ['留白', ''] };   // 纸条和章名（Gemini 给的），补丁把它写在这个文件前头
+  const ttl = (n, p) => ['第' + zh(n) + '章：' + p[0], 'Ch. ' + n + ': ' + p[1]];
+  const rnd = (a, b) => a + Math.random() * (b - a), cl = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (x, a, b) => { x = cl((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+  const std = (c, o = {}) => new T3.MeshStandardMaterial(Object.assign({ color: c, roughness: .8 }, o));
+  const cyl = (r1, r2, h, m, n = 16) => { const c = new T3.Mesh(new T3.CylinderGeometry(r1, r2, h, n), m); c.castShadow = true; return c; };
+  const FONT = '"KaiTi","STKaiti","Kaiti SC","楷体","DFKai-SB","Microsoft YaHei",serif', HEI = '"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif';
+  const zh = n => { const d = '零一二三四五六七八九'; return n < 10 ? d[n] : n < 20 ? '十' + (n % 10 ? d[n % 10] : '') : d[Math.floor(n / 10)] + '十' + (n % 10 ? d[n % 10] : ''); };
+  let S = null, MT = null;
+  const mats = () => MT = {
+    body: std(0xe6e3da, { roughness: .5 }), body2: std(0xd6d3ca, { roughness: .55 }), dark: std(0x2f3235, { roughness: .45 }), mid: std(0x9c9e9b, { roughness: .5 }), glass: std(0x121517, { roughness: .08, metalness: .4 }),
+    paper: std(0xf7f5ee, { roughness: .95, side: T3.DoubleSide }), tape: std(0xd8c98c, { roughness: .9 }), rubber: std(0x18191a, { roughness: .9 }),
+    btn: new T3.MeshStandardMaterial({ color: 0x25c268, emissive: 0x1fd06a, emissiveIntensity: 1.6, roughness: .35 }), lcd: new T3.MeshStandardMaterial({ color: 0x9fd8c2, emissive: 0x8fe0c0, emissiveIntensity: .9, roughness: .3 }),
+    glow: new T3.MeshBasicMaterial({ color: 0x66ffa6, transparent: true, opacity: .0, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide }),
+    beam: new T3.MeshBasicMaterial({ color: 0x66ffa6, transparent: true, opacity: .9, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide, fog: false }),
+    veil: new T3.MeshBasicMaterial({ color: 0x66ffa6, transparent: true, opacity: .09, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide, fog: false }),
+    smoke: new T3.MeshBasicMaterial({ color: 0x4c4f52, transparent: true, opacity: .0, depthWrite: false }),
+    hit: new T3.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  };
+  const note = (lines, w, h, rot = -.03) => { const t = X.canvasTex(640, Math.round(640 * h / w), (c, cw, ch) => { c.fillStyle = '#f6f0df'; c.fillRect(0, 0, cw, ch); for (let i = 0; i < 300; i++) { c.fillStyle = 'rgba(120,105,80,' + rnd(0, .06) + ')'; c.fillRect(rnd(0, cw), rnd(0, ch), 2, 2); } c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(cw / 2, ch / 2); c.rotate(rot); c.translate(-cw / 2, -ch / 2);
+      for (const [s, y, px, col, f] of lines) { c.font = (f || `700 #px ${FONT}`).replace('#', Math.round(px * ch)); c.fillStyle = col || '#23211e'; const k = Math.min(1, cw * .88 / c.measureText(s).width); c.save(); c.translate(cw / 2, y * ch); c.scale(k, k); c.fillText(s, 0, 0); c.restore(); } c.restore(); });
+    const m = new T3.Mesh(new T3.PlaneGeometry(w, h), new T3.MeshStandardMaterial({ map: t, roughness: .95, side: T3.DoubleSide })); for (const s of [-1, 1]) { const tp = box(.075, .028, .002, MT.tape, s * (w / 2 - .04), h / 2 - .01, .002, m); tp.rotation.z = s * -.5; tp.castShadow = false; } return m; };
+
+  // ------------------------------------------------ 复印机
+  const copier = W => { const g = new T3.Group(); g.position.set(XK, 0, ZK); g.rotation.y = RK; g.scale.setScalar(KS); W.add(g);
+    box(.98, .05, .66, MT.dark, 0, .075, 0, g); for (const [x, z] of [[-.42, -.27], [.42, -.27], [-.42, .27], [.42, .27]]) { const c = cyl(.04, .04, .05, MT.rubber, 12); c.rotation.z = Math.PI / 2; c.position.set(x, .04, z); g.add(c); }
+    box(1.02, .6, .7, MT.body, 0, .4, 0, g);
+    for (const y of [.25, .52]) { const d = box(.92, .23, .02, MT.body2, 0, y, .352, g); d.castShadow = false; box(.3, .03, .02, MT.dark, 0, y + .06, .365, g).castShadow = false; box(.07, .045, .006, MT.paper, .36, y - .06, .364, g).castShadow = false; }
+    box(1.03, .012, .71, MT.dark, 0, .705, 0, g).castShadow = false;
+    box(1.02, .22, .7, MT.body, 0, .82, 0, g); box(.6, .075, .04, MT.dark, -.14, .8, .335, g).castShadow = false;
+    const tray = new T3.Group(); tray.position.set(-.14, .765, .35); tray.rotation.x = .2; g.add(tray); box(.58, .016, .34, MT.mid, 0, 0, .17, tray); box(.58, .04, .012, MT.mid, 0, .02, .335, tray); for (let i = 0; i < 4; i++) { const p = box(.3, .003, .21, MT.paper, rnd(-.02, .02), .012 + i * .004, .17 + rnd(-.01, .01), tray); p.rotation.y = rnd(-.05, .05); p.castShadow = false; }
+    box(1.03, .06, .71, MT.body2, 0, .96, 0, g); const gl = box(.62, .006, .44, MT.glass, -.14, .992, .0, g); gl.castShadow = false;
+    const glow = new T3.Mesh(new T3.PlaneGeometry(.6, .42), MT.glow); glow.rotation.x = -Math.PI / 2; glow.position.set(-.14, .998, 0); g.add(glow);
+    const lid = new T3.Group(); lid.position.set(-.14, .995, -.29); lid.rotation.x = -.2; g.add(lid); box(.74, .055, .58, MT.mid, 0, .03, .29, lid); box(.5, .012, .3, MT.body2, 0, .06, .29, lid).castShadow = false; box(.3, .02, .03, MT.dark, 0, .035, .585, lid).castShadow = false;
+    const pan = new T3.Group(); pan.position.set(.36, .99, .13); pan.rotation.x = .42; g.add(pan); box(.27, .03, .36, MT.dark, 0, .015, 0, pan); const lcd = box(.17, .006, .1, MT.lcd, 0, .033, -.09, pan); lcd.castShadow = false;
+    for (let i = 0; i < 12; i++) { const b = cyl(.012, .012, .008, MT.mid, 8); b.position.set(-.075 + (i % 4) * .05, .034, .02 + Math.floor(i / 4) * .045, 0); b.castShadow = false; pan.add(b); }
+    for (let i = 0; i < 5; i++) box(.006, .012, .3, MT.dark, .513, .87 - i * .03, -.1, g).castShadow = false;
+    // 绿钮：正面，大，亮
+    const bz = new T3.Group(); bz.position.set(.3, .82, .352); g.add(bz); const ring = new T3.Mesh(new T3.TorusGeometry(.092, .016, 10, 32), MT.dark); bz.add(ring); const cap = cyl(.08, .086, .05, MT.btn, 28); cap.rotation.x = Math.PI / 2; cap.position.z = .028; bz.add(cap);
+    const halo = new T3.Mesh(new T3.RingGeometry(.1, .135, 32), MT.glow.clone()); halo.material.opacity = .3; halo.position.z = .004; bz.add(halo);
+    // 电线：拖到右墙
+    const pts = [[.3, .12, -.36], [.5, .02, -.6], [1.3, .012, -.9], [2.6, .012, -.7], [3.7, .012, -1.3], [4.55, .02, -1.2], [4.62, .32, -1.2]].map(p => new T3.Vector3(...p)); const cab = new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts), 40, .011, 6), MT.rubber); g.add(cab);
+    const nt = TXT.note; const n = note([[nt[0], .3, .34, '#23211e'], [nt[1], .62, .2, '#8a2f22'], [nt[2], .87, .085, '#6a655c', 'italic 600 #px Georgia,serif']], .6, .4); n.position.set(-.16, 1.34, -.3); n.rotation.x = -.12; n.rotation.z = .03; g.add(n); for (const x of [-.2, .2]) { const st = box(.014, .36, .014, MT.mid, -.16 + x, 1.13, -.31, g); st.castShadow = false; }
+    const hit = new T3.Mesh(new T3.BoxGeometry(1.25, 1.4, .95), MT.hit); hit.position.y = .7; g.add(hit); K.hit(hit, 3.7, () => press(0));
+    S.k = { g, cap, halo, glow, lid, lcd, hit, out: new T3.Vector3(-.14, .84, .42) }; };
+  const lcdSet = s => { const k = S.k; if (!k.lt) { k.lt = X.canvasTex(256, 128, () => {}); k.lcd.material = new T3.MeshBasicMaterial({ map: k.lt }); } const c = k.lt.image.getContext('2d'); c.fillStyle = S.dead ? '#20262a' : '#a8e6cc'; c.fillRect(0, 0, 256, 128); c.fillStyle = S.dead ? '#4a5a55' : '#12352a'; c.font = '700 74px Consolas,monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, 128, 68); k.lt.needsUpdate = true; };
+
+  // ------------------------------------------------ 复印件：一人高的纸，立在走廊里；碰一下就倒
+  const pageTex = (draw, w = 384, h = 544) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); c.fillStyle = '#f5f3ec'; c.fillRect(0, 0, w, h); draw(c, w, h); const t = new T3.CanvasTexture(cv); t.colorSpace = T3.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const toner = (c, w, h, k = 1) => { for (let i = 0; i < 900 * k; i++) { c.fillStyle = 'rgba(30,30,30,' + rnd(.03, .22) + ')'; c.fillRect(rnd(0, w), rnd(0, h), rnd(.6, 1.8), rnd(.6, 1.8)); } for (let i = 0; i < 3; i++) { c.fillStyle = 'rgba(40,40,40,' + rnd(.03, .08) * k + ')'; c.fillRect(rnd(0, w), 0, rnd(1, 3), h); } c.strokeStyle = 'rgba(60,60,60,.25)'; c.lineWidth = 2; c.strokeRect(1, 1, w - 2, h - 2); };
+  const head = (c, w, h, s, a = 1) => { const hh = w * .158, put = (t, y, f) => { c.font = f; const k = Math.min(1, w * .9 / c.measureText(t).width); c.save(); c.translate(w / 2, y); c.scale(k, k); c.fillText(t, 0, 0); c.restore(); }; c.fillStyle = '#f5f3ec'; c.fillRect(0, 0, w, hh + 4); c.fillStyle = `rgba(25,25,25,${a})`; c.textAlign = 'center'; c.textBaseline = 'middle'; put(s[0], w * .062, `700 ${Math.round(w * .074)}px ${HEI}`); put(s[1], w * .124, `italic 600 ${Math.round(w * .037)}px Georgia,serif`); c.fillRect(w * .06, hh, w * .88, Math.max(1.5, w * .005)); };
+  // 把某一样东西真拍下来（只留它自己，背景抠成白纸），变成黑白复印件
+  const lit = o => { let r = false; o.traverse(q => { if (q.isLight) r = true; }); return r; };
+  const snap = (cx, cz, fw, fh, pw = 360) => { const ph = Math.round(pw * fh / fw), R = G.R, SC = G.SC; if (!R || !SC) return null;
+    try { const rt = new T3.WebGLRenderTarget(pw, ph), el = .5, cam = new T3.OrthographicCamera(-fw / 2, fw / 2, fh / 2, -fh / 2, .1, 12); cam.position.set(cx, .95 + 5 * Math.sin(el), cz + 5 * Math.cos(el)); cam.lookAt(cx, .95, cz); cam.updateMatrixWorld(true);
+      const bg = SC.background, fog = SC.fog, keep = new Set(S.props), hid = X.W.children.filter(o => o.visible && !keep.has(o) && !lit(o)); SC.background = new T3.Color(0xffffff); SC.fog = null; hid.forEach(o => { o.visible = false; });
+      const prev = R.getRenderTarget(), buf = new Uint8Array(pw * ph * 4); R.setRenderTarget(rt); R.clear(); R.render(SC, cam); R.readRenderTargetPixels(rt, 0, 0, pw, ph, buf); R.setRenderTarget(prev); SC.background = bg; SC.fog = fog; hid.forEach(o => { o.visible = true; }); rt.dispose();
+      const Y = new Float32Array(pw * ph); for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { const i = ((ph - 1 - y) * pw + x) * 4; Y[y * pw + x] = Math.pow((.299 * buf[i] + .587 * buf[i + 1] + .114 * buf[i + 2]) / 255, 1 / 2.2); } return { Y, pw, ph }; } catch (e) { console.warn('cp snap', e); return null; } };
+  const photo = (sn, title, fade) => pageTex((c, w, h) => { const top = w * .19, bw = w * .92, bh = h - top - w * .05;
+      if (sn) { const { Y, pw, ph } = sn, im = c.createImageData(pw, ph), d = im.data; for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { const i = y * pw + x, v0 = Y[i], gx = Y[y * pw + Math.min(pw - 1, x + 1)] - Y[y * pw + Math.max(0, x - 1)], gy = Y[Math.min(ph - 1, y + 1) * pw + x] - Y[Math.max(0, y - 1) * pw + x];
+          let v = sm(v0, .16, .9) - 3 * Math.hypot(gx, gy) + rnd(-.05, .05); v = cl(v, 0, 1); const q = 255 - (1 - v) * 228 * fade; d[i * 4] = q * .965; d[i * 4 + 1] = q * .955; d[i * 4 + 2] = q * .925; d[i * 4 + 3] = Math.round((1 - v) * 255); }
+        let x0 = pw, x1 = 0, y0 = ph, y1 = 0; for (let y = 0; y < ph; y += 2) for (let x = 0; x < pw; x += 2) if (d[(y * pw + x) * 4 + 3] > 70) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } if (x1 <= x0 || y1 <= y0) { x0 = y0 = 0; x1 = pw; y1 = ph; }
+        { const mx = (x1 - x0) * .1 + 6, my = (y1 - y0) * .1 + 6; x0 = Math.max(0, x0 - mx); x1 = Math.min(pw, x1 + mx); y0 = Math.max(0, y0 - my); y1 = Math.min(ph, y1 + my); } const sw = x1 - x0, sh = y1 - y0;
+        const t = document.createElement('canvas'); t.width = pw; t.height = ph; t.getContext('2d').putImageData(im, 0, 0); const k = Math.min(bw / sw, bh / sh, 2.6), dw = sw * k, dh = sh * k, dx = (w - dw) / 2, dy = top + (bh - dh) / 2;
+        c.save(); if (fade < .9) { c.translate(w / 2, h / 2); c.rotate(rnd(-.07, .07)); c.translate(-w / 2, -h / 2); c.globalAlpha = .5; c.drawImage(t, x0, y0, sw, sh, dx + rnd(5, 10), dy + rnd(-8, 8), dw, dh); c.globalAlpha = 1; } c.drawImage(t, x0, y0, sw, sh, dx, dy, dw, dh); c.restore(); }
+      toner(c, w, h, fade < .9 ? 1.6 : 1); head(c, w, h, title, fade < .9 ? .6 : 1); });
+  const blank = title => pageTex((c, w, h) => { for (let i = 0; i < 5; i++) { c.fillStyle = 'rgba(40,40,40,' + rnd(.012, .04) + ')'; c.fillRect(0, rnd(h * .2, h), w, rnd(2, 12)); } toner(c, w, h, .4); head(c, w, h, title, .42); }, 256, 362);
+  const who = (pose, title, fade) => pageTex((c, w, h) => { const ink = `rgba(28,28,28,${fade})`; c.strokeStyle = c.fillStyle = ink; c.lineCap = c.lineJoin = 'round'; const ln = (p, lw) => { c.lineWidth = lw; c.beginPath(); c.moveTo(p[0][0], p[0][1]); for (const q of p.slice(1)) c.lineTo(q[0], q[1]); c.stroke(); }, oy = pose === 'jump' ? -30 : 0, lean = pose === 'run' ? .16 : 0;
+      c.save(); c.translate(w / 2, h * .57 + oy); c.rotate(lean + (fade < .9 ? rnd(-.06, .06) : 0)); c.scale(1.08, 1.08); c.translate(-128, -262);
+      c.beginPath(); c.arc(128, 96, 31, 0, 7); c.fill(); ln([[128, 126], [128, 150]], 20); c.beginPath(); c.moveTo(88, 150); c.quadraticCurveTo(128, 138, 168, 150); c.lineTo(160, 286); c.quadraticCurveTo(128, 296, 96, 286); c.closePath(); c.fill();
+      if (pose === 'jump') { ln([[94, 158], [66, 112], [58, 62]], 21); ln([[162, 158], [190, 112], [198, 62]], 21); ln([[112, 282], [86, 336], [112, 384]], 26); ln([[144, 282], [170, 336], [146, 384]], 26); }
+      else if (pose === 'run') { ln([[94, 158], [62, 204], [90, 240]], 21); ln([[162, 158], [196, 196], [222, 160]], 21); ln([[114, 282], [84, 352], [42, 408]], 26); ln([[142, 282], [176, 344], [170, 420]], 26); }
+      else { ln([[94, 158], [80, 220], [82, 284]], 21); ln([[162, 158], [176, 220], [174, 284]], 21); ln([[113, 282], [110, 356], [108, 430]], 26); ln([[143, 282], [146, 356], [148, 430]], 26); ln([[108, 432], [94, 436]], 20); ln([[148, 432], [162, 436]], 20); }
+      c.restore(); if (pose === 'jump') { c.fillStyle = `rgba(28,28,28,${.25 * fade})`; c.beginPath(); c.ellipse(w / 2, h * .95, 58, 9, 0, 0, 7); c.fill(); }
+      c.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 3200; i++) { c.fillStyle = 'rgba(0,0,0,' + rnd(.1, .6) + ')'; c.fillRect(rnd(0, w), rnd(h * .1, h), rnd(.6, 2.2), rnd(.6, 2.2)); } c.globalCompositeOperation = 'destination-over'; c.fillStyle = '#f5f3ec'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over'; toner(c, w, h, 1); head(c, w, h, title, fade < .9 ? .6 : 1); });
+  const flat = (tex, w, h, x, z, o = {}) => { const g = new T3.Group(); g.position.set(cl(x, -HX + w / 2 + .1, HX - w / 2 - .1), 0, z); g.rotation.y = o.yaw || 0; const piv = new T3.Group(); g.add(piv); const geo = new T3.PlaneGeometry(w, h, 8, 1), p = geo.attributes.position, cu = o.curl === undefined ? rnd(-.05, .05) : o.curl; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / (w / 2); p.setZ(i, cu * w * u * u); } geo.translate(0, h / 2, 0); geo.computeVertexNormals();
+    const m = new T3.Mesh(geo, new T3.MeshStandardMaterial({ map: tex, roughness: .93, side: T3.DoubleSide })); m.castShadow = true; m.rotation.z = o.skew || 0; piv.add(m); piv.rotation.x = -Math.PI / 2 + .02; X.W.add(g);
+    const f = { g, piv, w, h, up: 0, dn: 0, row: o.row === undefined ? -1 : o.row }; S.flats.push(f); tween(.34, k => { piv.rotation.x = (-Math.PI / 2 + .02) * (1 - k); }, X.bounce, () => { f.up = 1; }); if (!o.mute) { X.noise(2400, .07, .16, 'highpass'); tone(rnd(150, 190), .12, .1, 'sine', 90); } return f; };
+  const fell = (f, dir) => { if (!f.up || f.dn) return; f.dn = 1; X.noise(1500, .2, .13, 'highpass', 500); const a = dir * (Math.PI / 2 - .02 - (f.row >= 0 ? rnd(.01, .05) : 0)); tween(.34, k => { f.piv.rotation.x = a * k; }, x => x * x, () => { tone(rnd(120, 150), .1, .07, 'sine', 80); });
+    if (f.row >= 0) { if (!S.dom) { S.dom = 1; S.ev('dom'); } const nx = S.row[f.row + (dir < 0 ? 1 : -1)]; if (nx) run(function* () { yield .075; fell(nx, dir); }); else S.domEnd = G.T; } };
+
+  // ------------------------------------------------ 扫描：绿光从背后那扇门一路扫到红门，连人带东西
+  // 每样：[代号, 取景中心 x z, 取景宽 高, 头一张复印件立在哪 x z 朝向, 第二张 x z]
+  const SRC = () => { const a = AT; return [['m', 0, a.m - .9, 4.8, 2.5, -3.5, a.m - .5, .22, -2.8, a.m + .45], ['c', a.c[0] + .2, a.c[1] - .5, 2.5, 3.0, a.c[0] + 1.85, a.c[1] - .4, -.3, a.c[0] + 1.15, a.c[1] + .55], ['b', a.b[0] - .1, a.b[1] - .5, 2.5, 3.0, a.b[0] - 1.9, a.b[1] - .4, .3, a.b[0] - 1.2, a.b[1] + .55]]; };
+  const pose = () => me.p.y > .06 ? 'jump' : Math.hypot(me.v.x, me.v.z) > 1.2 ? 'run' : 'stand';
+  const mine = (n, ch) => { const p = pose(), H = X.H, ok = (x, z) => Math.abs(x) < HX - .8 && z > -H.Ln + 1 && z < 4.2 && Math.hypot(x - XK, z - ZK) > 1.15 && !(H.board && Math.hypot(x - H.board.position.x, z - H.board.position.z) < 2.3) && !S.flats.some(f => !f.dn && Math.hypot(f.g.position.x - x, f.g.position.z - z) < 1.15); let x = me.p.x, z = me.p.z - 2.2; const fx = me.p.z > ZK + .9 && Math.abs(me.p.x - XK) < 2.2 ? [[XK + .75, ZK - 1.5], [XK + 3.6, ZK - .6]][n - 1] : null, free = (cx, cz) => !S.flats.some(f => !f.dn && Math.hypot(f.g.position.x - cx, f.g.position.z - cz) < 1);
+    if (fx && free(fx[0], fx[1])) { x = fx[0]; z = fx[1]; } else for (const [a, r] of [[0, 2.2], [.7, 2.6], [-.7, 2.6], [1.2, 2.3], [-1.2, 2.3], [0, 3.4], [1.9, 2.2], [-1.9, 2.2], [3.14, 2.2]]) { const q = me.yaw + a, cx = me.p.x - Math.sin(q) * r, cz = me.p.z - Math.cos(q) * r; if (ok(cx, cz)) { x = cx; z = cz; break; } }
+    S.wr.push(p); flat(who(p, ttl(ch, TXT.w), n === 2 ? .62 : 1), PW, PH, x, z, { yaw: Math.atan2(me.p.x - x, me.p.z - z), skew: n === 2 ? rnd(-.07, .07) : 0 }); FX.pop(); };
+  function* scan(n) { const k = S.k, H = X.H; S.scan = 1; tone(95, 1.5, .1, 'sawtooth', 240); X.noise(900, 1.3, .1, 'bandpass', 2600); tween(.5, q => { k.glow.material.opacity = .85 * q; k.lid.rotation.x = -.2 - .05 * q; }); yield .5;
+    const bm = S.beam; bm.visible = true; let z = 5; const z1 = -H.Ln, v = 30, jobs = []; let ch = S.ch, wdone = n === 3;
+    if (n <= 2) for (const s of SRC()) jobs.push({ z: s[2], s, ch: ++ch }); const wch = n <= 2 ? ++ch : 0; S.ch = ch;
+    const line = () => { if (!S.auto && n === Math.min(3, S.want)) S.q.push('cp' + (n + 1)); };
+    while (z > z1) { yield 0; if (X.H !== H) return; z -= v * Math.min(.05, G.dt || 1 / 60); bm.position.z = z; MT.veil.opacity = .06 + .05 * Math.sin(G.T * 40);
+      if (!wdone && z < me.p.z) { wdone = 1; mine(n, wch); line(); }
+      for (const j of jobs) if (!j.done && z < j.z) { j.done = 1; const s = j.s, g2 = n === 2, t = photo(snap(s[1], s[2], s[3], s[4]), ttl(j.ch, (g2 ? TXT.g2 : TXT.g1)[s[0]]), g2 ? .5 : 1);
+          if (!g2) flat(t, PW, PH, s[5], s[6], { yaw: s[7] }); else flat(t, PW, PH, s[8], s[9], { yaw: s[7] + rnd(-.12, .12), skew: rnd(-.1, .1) * (rnd(0, 1) > .5 ? 1 : .6) }); } }
+    if (!wdone) { mine(n, wch); line(); }
+    bm.visible = false; tween(.5, q => { k.glow.material.opacity = .85 * (1 - q); k.lid.rotation.x = -.25 + .05 * q; });
+    if (n === 3) { const left = Math.max(6, 41 - S.ch); S.row = []; lcdSet('INK 0'); if (S.auto) { if (me.p.z > -H.Ln + 12) S.q.push('cp4c'); else S.told = 1; } else S.q.push('cp4', 'cp4b', 'cp4c'); for (let i = 0; i < left; i++) { const f = flat(blank(ttl(Math.min(41, ++S.ch), TXT.g3)), 1.1, 1.56, rnd(-.04, .04), Z0 - i * DZ, { yaw: rnd(-.05, .05), skew: rnd(-.02, .02), row: i, mute: i % 3 > 0 }); S.row.push(f); yield .045; if (X.H !== H) return; } S.ch = 41; yield .4; }
+    lcdSet(S.ch + '/41'); S.scan = 0; }
+  // ------------------------------------------------ 老板隔着门缝数：数到哪张，哪张上多一个红勾或红叉（只有记号，没有字）
+  const markTex = k => MT['mk' + k] || (MT['mk' + k] = X.canvasTex(128, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#c3261b'; c.lineWidth = 15; c.lineCap = c.lineJoin = 'round'; c.beginPath(); if (k === 'v') { c.moveTo(18, 70); c.lineTo(48, 106); c.lineTo(112, 20); } else { c.moveTo(24, 24); c.lineTo(104, 104); c.moveTo(104, 22); c.lineTo(26, 106); } c.stroke(); }));
+  const markMat = k => new T3.MeshBasicMaterial({ map: markTex(k), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const stamp = (f, k, v) => { if (f.mk) return; f.mk = 1; const sz = Math.min(f.w, f.h) * .5, mt = markMat(k), rz = rnd(-.2, .2); for (const d of [1, -1]) { const m = new T3.Mesh(new T3.PlaneGeometry(sz, sz), mt); m.position.set(d * f.w * .16, f.h * .47, d * .016); if (d < 0) m.rotation.y = Math.PI; m.rotation.z = rz * d; f.piv.add(m); tween(.16, q => { m.scale.setScalar(1.7 - .7 * q); }); } tone(rnd(150, 185), .07, v, 'square', 80); X.noise(900, .05, v, 'bandpass'); };
+  const tally = t0 => run(function* () { const H = X.H, F = S.flats.slice().sort((a, b) => b.g.position.z - a.g.position.z), n = F.length, last = TXT.cnt || [4.75, 5.3, 5.85], ta = 2.0, tb = last[0] - .5;
+    for (let i = 0; i < n; i++) { const tt = i >= n - 3 ? last[i - (n - 3)] : ta + (tb - ta) * i / Math.max(1, n - 4); yield () => G.T - t0 >= tt || X.H !== H; if (X.H !== H) return; const f = F[i]; stamp(f, f.row >= 0 ? 'v' : 'x', i >= n - 3 ? .2 : .05 + .08 * i / n); } });
+  // 他走了：一张打了红勾的白纸从背后飞过来，“啪”地贴在红门上
+  const fling = () => { const H = X.H, leaf = H.door && H.door.leaf; if (!leaf) return; const g = new T3.Group(), m = new T3.Mesh(new T3.PlaneGeometry(.44, .62), new T3.MeshStandardMaterial({ map: blank(ttl(41, TXT.g3)), roughness: .93, side: T3.DoubleSide })); g.add(m); const mk = new T3.Mesh(new T3.PlaneGeometry(.24, .24), markMat('v')); mk.position.set(.02, -.02, .005);   /* 纸比门窄一截：人贴在门上，也看得出是门上贴了张纸，红勾正在眼前 */ g.add(mk);
+    H.door.updateWorldMatrix(true, true); const bx = new T3.Box3().setFromObject(leaf), to = new T3.Vector3((bx.min.x + bx.max.x) / 2 + .03, 1.6, bx.max.z + .014), from = new T3.Vector3(me.p.x + (rnd(0, 1) > .5 ? .7 : -.7), 2.1, Math.min(me.p.z + 7, 4)); g.position.copy(from); X.W.add(g); X.noise(1300, .55, .1, 'bandpass', 3200);
+    tween(.6, k => { const e = k * k; g.position.lerpVectors(from, to, e); g.position.y += Math.sin(k * Math.PI) * .35; g.rotation.set((1 - k) * 2.6, (1 - k) * 1.2, -.05 + (1 - k) * 3); }, x => x, () => { g.position.copy(to); g.rotation.set(0, 0, -.05); leaf.attach(g); FX.slam(.3); X.noise(700, .12, .3, 'lowpass'); me.shake = Math.max(me.shake || 0, .012); }); };
+
+  // ------------------------------------------------ 第四下：卡纸，白纸喷得满走廊
+  const jam = () => { const N = 90, geo = new T3.PlaneGeometry(.21, .297), im = new T3.InstancedMesh(geo, MT.paper, N), o = S.k.g.localToWorld(S.k.out.clone()), P = []; im.castShadow = false; im.frustumCulled = false; X.W.add(im);
+    for (let i = 0; i < N; i++) P.push({ p: o.clone(), v: new T3.Vector3(rnd(-3.2, 2.2), rnd(2.5, 7), rnd(-1.5, 5.5)), r: new T3.Euler(rnd(0, 6), rnd(0, 6), rnd(0, 6)), w: new T3.Vector3(rnd(-7, 7), rnd(-7, 7), rnd(-7, 7)), t: -i * .028, ph: rnd(0, 6), on: 1 });
+    const d = new T3.Object3D(); S.jam = { im, P, d, n: N }; X.noise(1800, .5, .3, 'highpass', 600); FX.slam(.5); for (let i = 0; i < 9; i++) tone(rnd(700, 1300), .05, .07, 'square', rnd(300, 500), i * .07); };
+  const jamTick = dt => { const J = S.jam; if (!J || !J.n) return; let n = 0; for (let i = 0; i < J.P.length; i++) { const q = J.P[i]; if (q.on) { q.t += dt; if (q.t > 0) { n++; q.v.y -= 5.2 * dt; const f = Math.exp(-1.6 * dt); q.v.x *= f; q.v.z *= f; if (q.v.y < -1.1) q.v.y = -1.1; q.p.x += (q.v.x + Math.sin(q.t * 3 + q.ph) * .8) * dt; q.p.y += q.v.y * dt; q.p.z += (q.v.z + Math.cos(q.t * 2.3 + q.ph) * .6) * dt; q.r.x += q.w.x * dt; q.r.y += q.w.y * dt; q.r.z += q.w.z * dt; q.p.x = cl(q.p.x, -HX + .2, HX - .2); q.p.z = Math.min(4.6, q.p.z);
+          if (q.p.y < .006 + i * .0003 && q.v.y < 0) { q.p.y = .006 + i * .0003; q.r.set(-Math.PI / 2, 0, q.r.z); q.on = 0; } } else n++; }
+      J.d.position.copy(q.p); J.d.rotation.copy(q.r); J.d.scale.setScalar(q.t > 0 ? 1 : 0); J.d.updateMatrix(); J.im.setMatrixAt(i, J.d.matrix); } J.im.instanceMatrix.needsUpdate = true; J.n = n; };
+  const smoke = () => { const k = S.k, g = new T3.Group(); g.position.set(-.14, 1.02, -.1); k.g.add(g); const B = []; for (let i = 0; i < 9; i++) { const m = new T3.Mesh(new T3.SphereGeometry(.16, 10, 8), MT.smoke.clone()); g.add(m); B.push({ m, t: -i * .45, x: rnd(-.2, .2), z: rnd(-.15, .15) }); } S.smoke = { B, t: 0 }; k.cap.material = MT.dark; k.halo.visible = false; X.noise(300, .5, .3); tone(240, .7, .18, 'sawtooth', 40); FX.thud(); };
+  const smokeTick = dt => { const s = S.smoke; if (!s) return; s.t += dt; for (const b of s.B) { b.t += dt; if (b.t > 4.2 && s.t < 16) b.t = 0; const k = cl(b.t / 4.2, 0, 1); b.m.visible = b.t > 0 && b.t < 4.2; b.m.position.set(b.x + Math.sin(b.t * 1.3 + b.x * 9) * .12, k * 2.2, b.z); b.m.scale.setScalar(.5 + k * 2.2); b.m.material.opacity = .42 * Math.sin(Math.PI * k) ** .8; } };
+
+  // ------------------------------------------------ 背后那扇门：老板在外头拍
+  const thud = v => { tone(64, .24, .55 * v, 'sine', 38); tone(132, .09, .3 * v, 'triangle', 60); X.noise(210, .13, .5 * v); const d = X.H.back; if (d) { const z0 = S.bz; tween(.16, k => { d.position.z = z0 - .035 * Math.sin(k * Math.PI) * (1 - k * .3); d.rotation.x = .012 * Math.sin(k * Math.PI * 2); }); } if (me.p.z > -6) me.shake = Math.max(me.shake, .012 * v); };
+  function* knocks() { const H = X.H; let t = 0; for (;;) { if (X.H !== H || !S.knock) return; const far = cl(1.12 - (4.9 - me.p.z) / 75, .32, 1), n = S.fury > 0 ? 5 : 3, gap = S.fury > 0 ? .13 : .2; if (S.fury > 0) S.fury--; for (let i = 0; i < n; i++) { if (!S.knock) return; thud(far * (i === n - 1 ? 1 : .8)); yield gap; }
+      t = 0; const wait = S.did >= 3 ? 2.4 : cl(2.6 - (G.T - S.t0) * .05, 1.05, 2.6); while (t < wait && !S.fury) { yield 0; t += G.dt || 1 / 60; if (X.H !== H || !S.knock) return; } } }
+
+  // ------------------------------------------------ 按钮
+  const pushBtn = () => { const c = S.k.cap; tween(.22, k => { c.position.z = .028 - .022 * Math.sin(k * Math.PI); }); FX.tick(); tone(880, .07, .12, 'square', 660); };
+  const press = auto => { if (!S || X.H.cp !== S) return; if (S.dead) { FX.tick(); return; } if (S.want >= 3 && (S.scan || S.did < 3)) { FX.tick(); return; }   // 机器正忙：多按的不算
+    pushBtn(); S.want++; S.tp = G.T; if (!auto) S.mine = (S.mine || 0) + 1;
+    if (S.want === 4) { if (busy() && G.breath) G.breath(.15); S.cutb = 1; S.q = S.q.filter(i => i === 'cp7' || i === 'cpd'); S.q.unshift('cp5'); jam(); lcdSet('JAM'); S.tflip = G.T; }
+    else if (S.want >= 5) { S.dead = 1; S.cutb = 1; smoke(); lcdSet('- -'); if (!S.once.cp6) { S.once.cp6 = 1; S.q.push('cp6'); } } };
+  function* works() { const H = X.H; for (;;) { yield 0; if (X.H !== H) return; if (S.did < Math.min(3, S.want) && !S.scan) { const n = ++S.did; { const v = G.voice && G.voice(); if (v && /^cp[238]$/.test(v.id) && G.breath) G.breath(.25); else if (v && v.id === 'cp1' && n === 1 && G.breath) { const Q = (window.CUE || {}).cp1; G.breath(Q && Q[1] ? Q[1][0] - .36 : 4.9); } } S.q = S.q.filter(i => !/^cp[238]$/.test(i)); yield* scan(n); if (X.H !== H) return; if (n === 3) S.t3 = G.T; } } }
+  const flip = () => { const b = X.H.board; S.tflip = 0; if (!b || S.flipped) return; S.flipped = 1; G.days = 0; if (b.set) b.set('0'); FX.flip(); for (let i = 0; i < 6; i++) tone(rnd(900, 1500), .04, .08, 'square', rnd(400, 700), i * .05); const r0 = b.rotation.z; tween(.6, k => { b.rotation.z = r0 + Math.sin(k * 22) * .05 * (1 - k); }); };
+
+  function* tick() { const W0 = X.W, H = X.H; let t = G.T; for (;;) { yield 0; if (X.W !== W0 || X.H !== H) return; const dt = Math.min(.05, G.T - t); t = G.T; G.dt = dt; jamTick(dt); smokeTick(dt); if (G.route || G.stage !== 'hall') { if (G.route) H.hold = 0; continue; }
+      const k = S.k, x = me.p.x, z = me.p.z; if (!S.dead) k.halo.material.opacity = .28 + .22 * Math.sin(G.T * 5);
+      { const dx = x - XK, dz = z - ZK, q = Math.hypot(dx / (.78 * KS), dz / (.62 * KS)); if (q < 1 && q > .001) { me.p.x = XK + dx / q; me.p.z = ZK + dz / q; } }   // 复印机是实心的
+      for (const f of S.flats) if (f.up && !f.dn) { const dx = x - f.g.position.x, dz = z - f.g.position.z, c = Math.cos(f.g.rotation.y), s = Math.sin(f.g.rotation.y), lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lz) < .32 && Math.abs(lx) < f.w / 2 + .05) fell(f, lz > 0 ? -1 : 1); }
+      if (S.tflip) { const v = G.voice && G.voice(), Q = (window.CUE || {}).cp5; if (v && v.id === 'cp5' && v.t > (Q && Q[1] ? Q[1][0] - .5 : .9) || G.T - S.tflip > 3.5) flip(); }
+      if (H.hold && S.did >= 3 && z < -H.Ln + 2.8) { S.wait += dt; if (S.wait > 45) H.hold = 0; } } }
+  const beam = W => { const g = new T3.Group(); for (const [w, h, x, y] of [[HX * 2, .05, 0, .03], [HX * 2, .05, 0, 4.55], [.05, 4.6, -HX + .03, 2.3], [.05, 4.6, HX - .03, 2.3]]) { const m = new T3.Mesh(new T3.BoxGeometry(w, h, .16), MT.beam); m.position.set(x, y, 0); g.add(m); } const v = new T3.Mesh(new T3.PlaneGeometry(HX * 2, 4.6), MT.veil); v.position.y = 2.3; g.add(v); g.visible = false; W.add(g); S.beam = g; };
+
+  return {
+    need: NEED,
+    len: LEN,
+    ready: () => { const VO = window.VO || {}, T = G.PLAY.tc; return !!(!G.once.cp && G.once.tc && G.tc && T && T.remains && !G.bad && L.cp1 && L.cpz && (TEST || NEED.every(i => VO[i]))); },
+    build: () => { const H = X.H, T = G.tc; mats(); S = H.cp = H.tc = G.cp = { live: 1, want: 0, did: 0, ch: 3, wr: [], flats: [], props: [], row: [], q: [], once: {}, wait: 0, knock: 1, fury: 0, auto: 0, t0: G.T, at: { k: [XK, ZK], door: -LEN, m: AT.m, c: AT.c, b: AT.b, row: Z0 } };
+      S.ev = e => { if (e === 'dom') { if (!S.once.cpd && S.live) { S.once.cpd = 1; if (!busy() && !S.q.length) S.q.push('cpd'); } } else if (e !== 'cb' && !S.once.cp7 && S.live) { S.once.cp7 = 1; const v = G.voice && G.voice(); if (v && /^cp[238d]$/.test(v.id) && G.breath) G.breath(.2); S.q.unshift('cp7'); } };
+      G.once.cp = 1; H.hold = 1; H.urged = 1; if (H.wet) H.wet.said = 1;
+      { const before = new Set(X.W.children); S.rem = G.PLAY.tc.remains({ mt: T.mt, cap: T.cap, bro: T.bro }, AT, S.ev); S.props = X.W.children.filter(c => !before.has(c)); }
+      copier(X.W); beam(X.W); lcdSet('3/41');
+      if (H.board) { const b = H.board, o = b.position.clone(); b.position.set(XK + 2.15, 0, ZK - 1.5); b.rotation.y = -.4; for (const m of [...X.W.children]) if (m.isMesh && m !== b && Math.abs(m.position.x - o.x) < .01 && Math.abs(m.position.z - o.z) < .01 && m.position.y < .05) m.position.set(b.position.x, m.position.y, b.position.z); (X.unhit || K.unhit)(b); }   // 牌子挪到复印机旁；这一圈它只是个摆设，不接别的话
+      if (H.back) { const d = H.back; if (d.leaf) { d.leaf.rotation.y = 0; if (d.syncLeak) d.syncLeak(); } S.bz = d.position.z; const hb = new T3.Mesh(new T3.BoxGeometry(1.5, 2.4, .5), MT.hit); hb.position.set(0, 1.2, 4.7); X.W.add(hb); K.hit(hb, 4.2, () => { S.fury = 2; }); }
+      for (const s of SRC()) snap(s[1], s[2], s[3], s[4], 16);   // 先让显卡把“拍照”要用的着色器编好，免得按第一下时卡一下
+      run(tick()); run(works()); run(knocks()); },
+    open: () => function* () { const H = X.H, off = () => { S.live = 0; S.knock = 0; H.hold = 0; H.intro = 0; }; H.intro = 1; yield 1.3; H.opened = 1; yield* say('cp1', .1); H.intro = 0; G.still = 0; let ti = G.T, nag = 0;
+      for (;;) { if (X.H !== H) return; if (G.route || G.stage !== 'hall') return off(); const e = S.q.shift(); if (e === 'cp4b' && Math.hypot(me.p.x - XK, me.p.z - ZK) > 3.2) continue;   /* 人已经离开复印机了，就不再喊“别再按了” */
+        if (e) { S.cutb = 0; yield* say(e, e === 'cp4c' ? 0 : .1); if (e === 'cp4c' && !S.cutb) S.told = 1; ti = G.T; continue; }
+        if (S.did >= 3 && !S.told && !S.scan && !busy() && G.T - S.tp > 2.4 && G.T - ti > 1.2 && me.p.z > -H.Ln + 10) { if (!S.dead) S.q.push('cp4b'); S.q.push('cp4c'); continue; }   // “快去红门打分”让第四下打断了：等他不按了补上
+        if (S.did >= 3 && !S.scan && !busy() && (me.p.z < -H.Ln + 8 || S.domEnd && G.T - S.domEnd > 1.2 && me.p.z < -H.Ln + 16)) break;
+        if (!S.want && !nag && G.T - ti > 12 && me.p.z > -H.Ln + 8) { nag = 1; yield* say('cp8', .1); ti = G.T; continue; }
+        if (S.want < 3 && !S.auto && me.p.z < -H.Ln + 6) { S.auto = 1; run(function* () { while (S.want < 3) { yield .8; if (X.H !== H) return; press(1); yield .9; } }); yield* say('cp9', .1); ti = G.T; continue; }
+        yield 0; }
+      S.knock = 0; yield 1.1; if (X.H !== H || G.route || G.stage !== 'hall') return off(); const t0 = G.T, Z = (window.CUE || {}).cpz, d = ((window.VO || {}).cpz || {}).d || 9, t2 = Z && Z[1] ? Z[1][0] : d * .32, t3 = Z && Z[2] ? Z[2][0] : d * .84;
+      tally(t0);   // 他数：红勾红叉从背后那头一路打到红门跟前
+      run(function* () { yield () => G.T - t0 > t2 || X.H !== H; if (X.H !== H) return; fling(); yield () => G.T - t0 > t3 - .2 || G.T - t0 > 1 && !busy() || X.H !== H; if (X.H !== H) return; S.keep = G.T + Math.max(2, d - t3 + 3.5); H.hold = 0; S.live = 0; });   // 说到“刻薄鬼”门才开：那句评语是对着门上那张白纸听的
+      yield* say('cpz'); H.hold = 0; if (X.H === H && !G.route && G.stage === 'hall') yield* say('cpzb', 0); S.live = 0; }
+  };
+};

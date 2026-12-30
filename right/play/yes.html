@@ -1,0 +1,87 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><base href="../"><title>您说得对 · 小样</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#111;user-select:none}canvas{display:block}
+#dot{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 0 3px #000;pointer-events:none}#dot.on{width:16px;height:16px;margin:-9px;background:none;border:2px solid #e2382c}
+#x{position:fixed;left:50%;top:50%;width:160px;height:160px;margin:-80px;pointer-events:none;opacity:0}#x:before,#x:after{content:"";position:absolute;left:72px;top:0;width:16px;height:160px;background:#d5281c;border-radius:8px;transform:rotate(45deg)}#x:after{transform:rotate(-45deg)}
+#cap{position:fixed;left:0;right:0;bottom:9vh;text-align:center;font:500 26px "Microsoft YaHei","Noto Sans CJK SC",sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000;pointer-events:none;padding:0 8vw;line-height:1.5}
+#tal{position:fixed;left:22px;top:18px;font:500 17px "Microsoft YaHei","Noto Sans CJK SC",sans-serif;color:#fff;text-shadow:0 1px 4px #000,0 0 2px #000;pointer-events:none;opacity:0;transition:opacity .8s,font-size .5s}#tal b{font-weight:700;color:#ffd75a}#tal i{font-style:normal;color:#ff6a5c;font-weight:700}
+#w{position:fixed;inset:0;background:#f4efe4;opacity:0;pointer-events:none;display:flex;flex-direction:column;gap:5vh;align-items:center;justify-content:center;font:600 9vh "Songti SC","SimSun","Noto Serif CJK SC",serif;color:#26221d;letter-spacing:.2em}#w small{font:400 2.4vh "Microsoft YaHei","Noto Sans CJK SC",sans-serif;letter-spacing:.3em;color:#8a7f70}
+#go{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#14110f;color:#eee;font:500 20px "Microsoft YaHei","Noto Sans CJK SC",sans-serif;cursor:pointer;letter-spacing:.2em}</style></head>
+<body><div id="dot"></div><div id="x"></div><div id="tal"></div><div id="cap"></div><div id="w"></div><div id="go">点一下开始 · WASD 走 · 鼠标看 · 左键</div>
+<script src="three.js"></script>
+<script>
+// 灰盒小样：打完分，桌上升起一枚红叉章。盖谁他都说“您说得对”，当场照办而且改过头；墙上记着“您说得对 × N　不 × 0”。
+const T=THREE,R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.appendChild(R.domElement);
+const S=new T.Scene(),cam=new T.PerspectiveCamera(70,1,.05,300);S.add(cam);
+const fit=()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',fit);fit();
+const $=id=>document.getElementById(id),cv=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t};
+const LC=[24,7,2.6],TI=[1,.08,1.75],RW=[6,2.6,15],RD=[7,3,15];
+const P=window.P={manual:/[?&]test/.test(location.search),on:0,t:0,p:new T.Vector3(0,1.62,-1.2),yaw:0,pit:0,key:{},st:{corr:0,lamp:0,door:0,star:0,room:0,tal:0},c:{L:24,ti:1,rw:6,rd:7,dk:0,wk:0,tb:0,pop:1},anim:0,yes:0,no:0,stamp:0,rated:0,end:0,et:0,sw:0,xf:0,log:[],open:0,said:0,shake:0,tq:[.9,2.2],kinds:{}};
+let W=new T.Group(),solid=[],doorM=null,ZR=-24,talT=null,talK='';S.add(W);
+const mat=(c,keep)=>{const m=new T.MeshBasicMaterial({color:c});if(!keep)m.color.multiplyScalar(P.c.ti);return m};
+const box=(w,h,d,c,x,y,z,k,keep)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat(c,keep));m.position.set(x,y,z);W.add(m);m.userData.k=k||null;solid.push(m);return m};
+const tallyTex=()=>{const k=P.yes+'/'+P.no;if(k===talK&&talT)return talT;talK=k;talT=cv(512,256,(g,w,h)=>{g.fillStyle='#22201d';g.fillRect(0,0,w,h);g.strokeStyle='#8a7a5a';g.lineWidth=6;g.strokeRect(6,6,w-12,h-12);g.textBaseline='middle';g.font='600 46px "Microsoft YaHei","Noto Sans CJK SC",sans-serif';g.fillStyle='#f1ece0';g.fillText('您说得对',36,84);g.fillText('不',36,176);g.textAlign='right';g.fillStyle='#ffd75a';g.fillText('× '+P.yes,w-40,84);g.fillStyle='#ff6a5c';g.fillText('× '+P.no,w-40,176)});return talT};
+const build=()=>{W.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});S.remove(W);W=new T.Group();S.add(W);solid=[];const st=P.st,c=P.c,L=c.L,oz=ZR;ZR=-L;P.p.z+=ZR-oz;
+  const bl=c.ti>1.3;S.background=new T.Color(bl?0xffffff:c.ti<.5?0x020202:0x0d0c0b);S.fog=bl?new T.Fog(0xffffff,2.5,16):null;
+  // 走廊
+  box(3,.1,L,0x6d655b,0,-.05,-L/2,'corr');box(3,.1,L,0x8d877c,0,3.05,-L/2,'corr');box(.1,3,L,0xb9b0a0,-1.55,1.5,-L/2,'corr');box(.1,3,L,0xb9b0a0,1.55,1.5,-L/2,'corr');box(3.2,3.2,.1,0x9a9080,0,1.5,.05,'corr');
+  for(let z=-1.6;z>-L+.4;z-=5)box(.9,.08,.3,c.ti<.5?0x8a8478:0xfff3cf,0,2.96,z,'lamp',c.ti>=.5);
+  // 走廊尽头的墙和门：墙会沉进地里（wk），门板会倒在地上（dk）
+  const ww=Math.max(c.rw,3.2)+.2,wy=-c.wk*3.3;if(c.wk<.98){box((ww-1.1)/2,3,.14,0xa9a090,-(ww+1.1)/4,1.5+wy,ZR,'door');box((ww-1.1)/2,3,.14,0xa9a090,(ww+1.1)/4,1.5+wy,ZR,'door');box(1.1,.8,.14,0xa9a090,0,2.6+wy,ZR,'door')}
+  doorM=null;if(c.dk<.02){doorM=box(1.1,2.2,.07,0xb3261e,P.open*1.1,1.1,ZR+.12,'door',true);const kn=new T.Mesh(new T.BoxGeometry(.08,.08,.06),new T.MeshBasicMaterial({color:0xe7c25a}));kn.position.set(.4,-.05,.06);doorM.add(kn)}
+  else if(c.wk<.98){const a=Math.min(1,c.dk)*Math.PI/2,g=new T.Group();g.position.set(0,.02-c.wk*.2,ZR+.14);g.rotation.x=a;W.add(g);const m=new T.Mesh(new T.BoxGeometry(1.1,2.2,.07),mat(0xb3261e,true));m.position.y=1.1;m.userData.k='door';g.add(m);g.updateMatrixWorld(true);solid.push(m)}
+  // 门后的屋子
+  const rw=c.rw,rd=c.rd,z1=ZR-rd,zc=ZR-rd/2;box(rw,.1,rd,0x5c554c,0,-.05,zc,'room');box(rw,.1,rd,0x7b756b,0,3.05,zc,'room');box(.1,3,rd,0xc8bfae,-rw/2-.05,1.5,zc,'room');box(.1,3,rd,0xc8bfae,rw/2+.05,1.5,zc,'room');box(rw+.2,3.2,.1,0xd2c9b8,0,1.5,z1-.05,'room');
+  const star=(x,y,s,i)=>{const sh=new T.Shape();for(let a=0;a<10;a++){const r=a%2?s*.42:s,an=a*Math.PI/5+Math.PI/2;a?sh.lineTo(Math.cos(an)*r,Math.sin(an)*r):sh.moveTo(Math.cos(an)*r,Math.sin(an)*r)}const lit=i<P.rated,m=new T.Mesh(new T.ShapeGeometry(sh),mat(lit?0xffd23f:0x8f897e,lit));m.position.set(x,y,z1+.03);m.scale.setScalar(.25+.75*c.pop);m.userData.k='star';m.userData.i=i;W.add(m);solid.push(m)};
+  const sw=Math.min(1,(rw-.5)/4.4);if(st.star===0)for(let i=0;i<5;i++)star((-1.6+i*.8)*sw,1.7,.3*sw,i);else if(st.star===1)for(let i=0;i<15;i++)star((-2.1+(i%5)*1.05)*sw,2.45-Math.floor(i/5)*.72,.3*sw,i);else star(0,1.55,Math.min(1.25,rw*.42),0);
+  // 计数牌：右墙；盖过它就越来越大、越来越多
+  const tp=(x,y,z,ry,s)=>{const m=new T.Mesh(new T.PlaneGeometry(1.6*s,.8*s),new T.MeshBasicMaterial({map:tallyTex()}));m.material.color.multiplyScalar(Math.max(.45,Math.min(1,c.ti)));m.rotation.y=ry;m.position.set(x+Math.sin(P.t*47)*P.shake*.03,y+Math.sin(P.t*39)*P.shake*.03,z);m.userData.k='tally';W.add(m);solid.push(m);return m};
+  const ts=st.tal>=1?Math.min(2.6,(rd-.4)/1.6,3/.8*.9):1;P.tl=tp(rw/2-.01,1.6,zc,-Math.PI/2,ts);if(st.tal>=2){tp(-rw/2+.01,1.6,zc,Math.PI/2,ts);tp(0,2.45,z1+.02,0,Math.min(1.4,rw/1.8))}
+  // 升上来的小桌和章
+  if(c.tb>.01&&!P.stamp){const y=-1+c.tb,tx=Math.max(-rw/2+.5,Math.min(rw/2-.5,P.tq[0])),tz=ZR-Math.max(.6,Math.min(rd-.7,P.tq[1]));box(.5,.9,.5,0x4a4038,tx,y-.45+.9,tz,'take');const pul=1+Math.sin(P.t*6)*.08;box(.2*pul,.07,.2*pul,0xd5281c,tx,y+.94,tz,'take',true);box(.1,.2,.1,0x5a3b22,tx,y+1.07,tz,'take',true);P.tb=[tx,y+1,tz]}
+  // 人别卡在墙外
+  const p=P.p;if(p.z>-.4)p.z=-.4;if(p.z<ZR-.3||(c.wk>.5&&p.z<ZR)){p.x=Math.max(-rw/2+.3,Math.min(rw/2-.3,p.x));p.z=Math.max(z1+.3,p.z)}else if(p.z>ZR+.3)p.x=Math.max(-1.25,Math.min(1.25,p.x))};
+// 手里的章
+const hand=new T.Group();hand.position.set(.3,-.3,-.55);hand.rotation.x=.5;cam.add(hand);hand.visible=false;{const a=new T.Mesh(new T.BoxGeometry(.09,.2,.09),new T.MeshBasicMaterial({color:0x5a3b22}));a.position.y=.12;hand.add(a);const b=new T.Mesh(new T.BoxGeometry(.2,.06,.2),new T.MeshBasicMaterial({color:0xd5281c}));hand.add(b)}
+let AC=null;const beep=(f,d,v,ty,to,dl)=>{if(!AC)return;const o=AC.createOscillator(),g=AC.createGain(),t0=AC.currentTime+(dl||0);o.type=ty||'sine';o.frequency.setValueAtTime(f,t0);if(to)o.frequency.exponentialRampToValueAtTime(to,t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.0008,t0+d);o.connect(g).connect(AC.destination);o.start(t0);o.stop(t0+d+.02)};
+// 他的话：开头两句沿用现成的，之后只有“您说得对”和“不”
+let capT=0,capS='',capN=0,capR=16,vo=null;const say=(s,big,src,dur)=>{if(vo){vo.pause();vo=null}if(src&&!P.manual){try{vo=new Audio(src);vo.play().catch(()=>{})}catch(x){}}capR=dur?s.length/(dur*.8):16;capS=s;capN=0;capT=0;$('cap').textContent='';$('cap').style.fontSize=(big?72:26)+'px';P.log.push([+P.t.toFixed(1),s])};
+const YES=['您说得对。','您说得对。','您说得对！','您说得对。','……您说得对。','您说得对，您说得对。','您、说、得、对。','您说得对……','（您说得对。）'];
+const tally=()=>{$('tal').innerHTML='您说得对 <b>× '+P.yes+'</b>　　不 <i>× '+P.no+'</i>';$('tal').style.opacity=P.yes||P.no?1:0;$('tal').style.fontSize=(P.st.tal>=2?34:17)+'px';if(P.st.tal>=2){$('tal').style.left='50%';$('tal').style.transform='translateX(-50%)'}};
+const agree=n=>{P.yes+=n||1;say(YES[Math.min(YES.length-1,P.yes-1)]);beep(520,.12,.08,'triangle',660);tally();P.anim=Math.max(P.anim,.3)};
+const ray=new T.Raycaster();ray.far=14;const aim=()=>{ray.setFromCamera({x:0,y:0},cam);return ray.intersectObjects(solid,false)[0]||null};
+const act=()=>{if(P.end||!P.on)return;const h=aim();if(!h)return;const k=h.object.userData.k,st=P.st;if(!k)return;
+  if(!P.rated){if(k!=='star')return;P.rated=h.object.userData.i+1;{const sy=Math.sin(P.yaw),cy=Math.cos(P.yaw),d=Math.min(1.5,Math.max(.9,(ZR-P.c.rd+.9-P.p.z)/-cy||1.5));P.tq=[P.p.x-sy*d,ZR-(P.p.z-cy*d)]}beep(880,.2,.1,'sine');P.c.pop=.6;P.anim=1.6;agree();return}
+  if(!P.stamp){if(k!=='take')return;P.stamp=1;hand.visible=true;beep(300,.1,.2,'square',180);P.anim=.2;return}
+  if(k==='take')return;P.sw=.24;P.xf=1;beep(120,.12,.25,'square',60);P.anim=1.1;
+  if(k==='tally'){st.tal++;if(st.tal>=3&&Object.keys(P.kinds).length>=4){P.end=1;P.et=0;say('您说——');return}agree(Math.max(1,st.tal-1));return}
+  if(k==='star'){st.star=(st.star+1)%3;P.rated=Math.min(P.rated,st.star===2?1:15);P.c.pop=0}else st[k]=(st[k]+1)%3;P.kinds[k]=1;agree()};
+P.act=act;P.aim=()=>{const h=aim();return h?h.object.userData.k:null};
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('mousedown',e=>{if(!P.on){P.on=1;$('go').style.display='none';try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(x){}if(!P.manual&&R.domElement.requestPointerLock)R.domElement.requestPointerLock();P.t=0;return}if(P.end&&P.et>8.5){location.reload();return}if(!P.manual&&document.pointerLockElement!==R.domElement&&R.domElement.requestPointerLock){R.domElement.requestPointerLock();return}if(e.button===0)act()});
+addEventListener('mousemove',e=>{if(!P.on||P.manual||document.pointerLockElement!==R.domElement)return;P.yaw-=(e.movementX||0)*.0022;P.pit=Math.max(-1.35,Math.min(1.35,P.pit-(e.movementY||0)*.0022))});
+addEventListener('keydown',e=>{P.key[e.code]=1;if(e.code==='KeyR')location.reload()});addEventListener('keyup',e=>{P.key[e.code]=0});
+const inside=(x,z)=>{const c=P.c,pass=P.st.door>0||P.open>.6,gone=c.wk>.5;
+  if(z<=-.4&&z>=(gone?ZR:ZR+.3)&&Math.abs(x)<=1.25)return true;if(z<=(gone?ZR:ZR-.3)&&z>=ZR-c.rd+.3&&Math.abs(x)<=c.rw/2-.3)return true;return !gone&&pass&&z<ZR+.3&&z>ZR-.3&&Math.abs(x)<=.42};
+const step=dt=>{if(!P.on)return;P.t+=dt;const k=P.key,st=P.st,c=P.c;
+  // 状态往目标值挪：这就是“他当场照办”的过程
+  const tg={L:LC[st.corr],ti:TI[st.lamp],rw:RW[st.room],rd:RD[st.room],dk:st.door>=1?1:0,wk:st.door>=2?1:0,tb:P.rated?1:0,pop:1};let mv=0;const orw=c.rw,ord=c.rd;
+  for(const q in tg){const d=tg[q]-c[q];if(Math.abs(d)>.002){c[q]+=d*Math.min(1,dt*(q==='tb'?2.2:5));mv=1}else c[q]=tg[q]}
+  if((c.rw!==orw||c.rd!==ord)&&P.p.z<ZR-.01){P.p.x*=c.rw/orw;P.p.z=ZR-(ZR-P.p.z)*c.rd/ord}
+  if(!P.end){const f=(k.KeyW?1:0)-(k.KeyS?1:0),s=(k.KeyD?1:0)-(k.KeyA?1:0),v=3.4*dt,sy=Math.sin(P.yaw),cy=Math.cos(P.yaw),nx=P.p.x+(-sy*f+cy*s)*v,nz=P.p.z+(-cy*f-sy*s)*v;
+    if(inside(nx,nz)){P.p.x=nx;P.p.z=nz}else if(inside(nx,P.p.z))P.p.x=nx;else if(inside(P.p.x,nz))P.p.z=nz;
+    if(st.door===0){const near=Math.abs(P.p.z-ZR)<3.2&&Math.abs(P.p.x)<1.6?1:0,o=P.open;P.open+=(near-P.open)*Math.min(1,dt*7);if(Math.abs(o-P.open)>.001)mv=1}
+    if(!P.said&&P.t>.6){P.said=1;say('现在，他来到了最后一条走廊。只要走到头，推开那扇红门，这个故事就圆满结束了。',0,'vo/a2_508e2a.mp3',13.78)}
+    if(P.said===1&&P.p.z<ZR-.6){P.said=2;say('故事到这里就讲完了。墙上有五颗星，你看着给就行。最右边那颗也是可以按的。',0,'vo/s0_2c9336.mp3',8.96)}
+  }else{const e0=P.et;P.et+=dt;P.shake=P.et<2.6?Math.min(1,P.et):0;mv=1;if(e0<1.4&&P.et>=1.4)$('cap').textContent='';
+    if(e0<2.6&&P.et>=2.6){P.no=1;say('不。',1);beep(90,1.4,.3,'sine',45);tally()}
+    $('w').style.opacity=Math.max(0,Math.min(1,(P.et-6)/1.6));$('w').innerHTML=P.et>6?'不 × 1'+(P.et>8.5?'<small>点一下再来</small>':''):''}
+  P.anim=Math.max(0,P.anim-dt);if(mv||P.anim>0||(c.tb>.01&&!P.stamp))build();
+  P.sw=Math.max(0,P.sw-dt);const q=Math.sin(P.sw/.24*Math.PI);hand.position.z=-.55-q*.25;hand.position.y=-.3+q*.06;hand.rotation.x=.5-q*1.3;
+  P.xf=Math.max(0,P.xf-dt*2.6);$('x').style.opacity=P.xf;$('x').style.transform='scale('+(.6+P.xf*.9)+') rotate('+(-8)+'deg)';
+  cam.position.copy(P.p);cam.rotation.set(P.pit,P.yaw,0,'YXZ');cam.updateMatrixWorld();
+  const h=aim(),hk=h?h.object.userData.k:null;$('dot').className=hk&&!P.end&&((!P.rated&&hk==='star')||(P.rated&&!P.stamp&&hk==='take')||(P.stamp&&hk!=='take'))?'on':'';
+  capT+=dt;const n=Math.min(capS.length,Math.floor(capT*capR));if(n!==capN){capN=n;$('cap').textContent=capS.slice(0,n)}if(capT>capS.length/capR+3.2&&!P.end)$('cap').textContent=''};
+P.step=step;P.draw=()=>R.render(S,cam);build();tally();
+let last=performance.now();const loop=now=>{requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;if(!P.manual)step(dt);R.render(S,cam)};requestAnimationFrame(loop);
+</script></body></html>

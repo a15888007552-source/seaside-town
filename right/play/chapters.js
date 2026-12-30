@@ -39380,11 +39380,11 @@ window.RP_TXT={"tag": ["新主角", "（请勿折叠）", "NEW PROTAGONIST (Do N
    叫真莱特从背后那扇门回去歇着：别碰它。可纸人没手没劲，滚两三步就不动了，之后哪一步都得求莱特。
    能干的事：推它（走过去顶着它）、拍倒它（点它，三回：折腰、垂头、断成两截）、回头拉开背后那扇门拿老板的红叉图章到处盖、
    把它扔下自己去打分。走廊是上一圈收场时的样子（cp.remains）。
-   台词：Gemini 的 Neon 写，原样（rp1…rp17）；牌子上的字也是它给的。 */
+   台词：Gemini 的 Neon 写，原样（rq…，一件事一串话，按“第几回还这样”往下说）；牌子上的字也是它给的。 */
 window.PLAY_rp = K => {
   const { T3, box, tone, FX, me, run, tween, say, busy, G, X } = K, L = window.LINES, TEST = /[?&]test/.test(location.search);
   const LEN = 47, HX = 6, PW = .78, PH = 1.5, CR = .3, PR = 1.1;
-  const NEED = ['rp1', 'rp1b', 'rp2', 'rp3', 'rp4', 'rp5', 'rp6', 'rp7', 'rp8', 'rp9', 'rp10', 'rp11', 'rp12', 'rp13', 'rp14', 'rp15', 'rp16', 'rp17'];
+  const NEED = 'rq1 rq1c rq1cn rq1b rq2a rq2b rq2bn rq2c rq2d rq3a rq3b rq3c rq3d rq3dn rq3e rq3f rq4a rq4b rq4c rq5a rq5b rq5c rq5d rq5e rq5f rq5x rq5s rq6a rq6b rq6c rq6x rq6y rq7a rq7b rq7c rq8 rq8b'.split(' ');
   const TXT = window.RP_TXT || { tag: ['新主角', '（请勿折叠）', 'NEW PROTAGONIST'] };
   const rnd = (a, b) => a + Math.random() * (b - a), cl = (x, a, b) => Math.min(b, Math.max(a, x));
   const std = (c, o = {}) => new T3.MeshStandardMaterial(Object.assign({ color: c, roughness: .8 }, o));
@@ -39420,8 +39420,8 @@ window.PLAY_rp = K => {
     S.c = { g, tilt, waist, neck, torso, head, legs, tip, str, wh, mk, hb, st: 0, down: 0, yaw: 0, spin: 0, roll: 0, auto: 0, in: 0, x: 0, lean: 0 }; };
   const strTick = () => { const c = S.c, a = new T3.Vector3(), b = new T3.Vector3(); c.tip.getWorldPosition(a); b.set(a.x * .9 + c.g.position.x * .1, 9, a.z - .1); const d = b.clone().sub(a), len = d.length(); c.str.position.copy(a).addScaledVector(d, .5); c.str.scale.set(1, len, 1); c.str.quaternion.setFromUnitVectors(new T3.Vector3(0, 1, 0), d.normalize()); c.str.visible = !c.limp; };
   // 拍倒：往背着莱特的那头倒，再让绳子拎起来，一回比一回惨
-  function slap() { const c = S.c; if (!S || X.H.rp !== S || c.down || c.auto || c.limp) return; if (S.asked && S.door && !X.H.doorOpen) { pushDoor(); return; }   /* 它顶在红门上、他正求人开门：这一下算推门，不算拍它 */ c.down = 1; S.slaps++; S.roll = 0; const n = S.slaps, dir = (me.p.x - c.g.position.x) * Math.sin(c.yaw) + (me.p.z - c.g.position.z) * Math.cos(c.yaw) >= 0 ? -1 : 1; X.noise(1800, .14, .3, 'highpass', 500); FX.thud(); me.shake = Math.max(me.shake || 0, .008);
-    if (n <= 3) { cut(); const v = G.voice && G.voice(); if (v && /^rp[45]$/.test(v.id) && G.breath) G.breath(.2); S.q = S.q.filter(i => !/^rp[456]$/.test(i)); S.q.push('rp' + (3 + n)); }   /* 拍得快：只说最新那一下 */
+  function slap() { const c = S.c; if (!S || X.H.rp !== S || c.down || c.auto || c.limp) return; if (S.asked && S.door && !X.H.doorOpen) { pushDoor(); return; }   /* 它顶在红门上、他正求人开门：这一下算推门，不算拍它 */ c.down = 1; S.slaps++; const n = S.slaps, dir = (me.p.x - c.g.position.x) * Math.sin(c.yaw) + (me.p.z - c.g.position.z) * Math.cos(c.yaw) >= 0 ? -1 : 1; X.noise(1800, .14, .3, 'highpass', 500); FX.thud(); me.shake = Math.max(me.shake || 0, .008);
+    S.q = S.q.filter(i => i !== 'rq2'); if (!S.now || fam(S.now) !== 'rq3') cut(); bout('rq3', 3.5);   /* 他正说着这一回，你又拍：他在换气的地方收住，接下一回 */
     tween(.24, k => { c.tilt.rotation.x = dir * 1.5 * k; }, x => x * x, () => { tone(rnd(110, 140), .1, .12, 'sine', 70); run(function* () { const H = X.H; yield .55; if (X.H !== H) return;
       if (n === 1) c.waist.rotation.z = .8; else if (n === 2) c.neck.rotation.z = -1.3; else if (n === 3) tear();   /* 往旁边折：从正面背面都看得出来 */
       X.noise(2600, .3, .08, 'bandpass', 900); tween(.5, k => { c.tilt.rotation.x = dir * 1.5 * (1 - k); }, X.bounce, () => { c.down = 0; }); }); }); }
@@ -39445,8 +39445,8 @@ window.PLAY_rp = K => {
     const sh = new T3.Mesh(new T3.BoxGeometry(.5, .5, .4), MT.hit); sh.position.set(0, .45, 0); st.add(sh); S.sh = sh; };
   const stampMesh = g => { const b = box(.13, .045, .13, MT.dark, 0, .0225, 0, g); const r = box(.12, .012, .12, MT.red, 0, -.004, 0, g); r.castShadow = false; const hd = cyl(.022, .03, .12, MT.wood, 10); hd.position.y = .1; g.add(hd); const kb = new T3.Mesh(new T3.SphereGeometry(.04, 12, 10), MT.wood); kb.position.y = .18; kb.castShadow = true; g.add(kb); return g; };
   const openBack = () => { const d = X.H.back; if (!d || S.bopen) return; S.bopen = 1; (X.unhit || K.unhit)(S.bh); FX.creak(); const lf = d.leaf, a0 = lf ? lf.rotation.y : 0; for (const c of d.children) if (c.isMesh && c.geometry && c.geometry.type === 'PlaneGeometry' && c.material === K.M.lamp) c.visible = false;
-    tween(.8, k => { if (lf) { lf.rotation.y = a0 + (-1.85 - a0) * k; if (d.syncLeak) d.syncLeak(); } }); const v = G.voice && G.voice(), VO = window.VO || {}; if ((S.said1b || v && v.id === 'rp1b') && L.rp7b && VO.rp7b) { ev('rp7b'); if (v && v.id === 'rp1b') G.breath(.2); else cut(); } else { ev('rp7'); cut(); } K.hit(S.sh, 2.95, take); };
-  const take = () => { if (S.has) return; S.has = 1; (X.unhit || K.unhit)(S.sh); const cam = G.cam; if (cam && !cam.parent && G.SC) G.SC.add(cam); const h = new T3.Group(); stampMesh(h); h.scale.setScalar(.9); h.rotation.set(.3, .35, -.1); h.position.set(.26, -.2, -.48); h.traverse(o => { o.castShadow = false; o.userData.held = 1; }); if (cam) cam.add(h); S.held = h; S.tst = G.T; S.sp.visible = false; FX.pop(); tone(660, .08, .1, 'triangle', 880); ev('rp8'); cut(); G.pick = pick; };
+    tween(.8, k => { if (lf) { lf.rotation.y = a0 + (-1.85 - a0) * k; if (d.syncLeak) d.syncLeak(); } }); S.tOpen = G.T; ev('rq4a'); cut(); K.hit(S.sh, 2.95, take); };
+  const take = () => { if (S.has) return; S.has = 1; (X.unhit || K.unhit)(S.sh); const cam = G.cam; if (cam && !cam.parent && G.SC) G.SC.add(cam); const h = new T3.Group(); stampMesh(h); h.scale.setScalar(.9); h.rotation.set(.3, .35, -.1); h.position.set(.26, -.2, -.48); h.traverse(o => { o.castShadow = false; o.userData.held = 1; }); if (cam) cam.add(h); S.held = h; S.tst = G.T; S.sp.visible = false; FX.pop(); tone(660, .08, .1, 'triangle', 880); S.q = S.q.filter(i => !/^rq4[ab]$/.test(i)); S.once.rq4b = 1; ev('rq4c'); cut(2.5); G.pick = pick; };
   // 盖章：准星对着什么，就往什么上盖一个红叉
   const starFall = (st, m, p) => { const stars = X.H.stars, i = stars.indexOf(st); S.deadStar = i; S.deadSt = st; (X.unhit || K.unhit)(st); st.material = st._onMat = st._offMat = st._offMat || K.M.dim; st.scale.setScalar(1);
     RC.set(V0.set(p.x, p.y, p.z + .6), V1.set(0, 0, -1)); RC.far = 3; const w = RC.intersectObjects(G.SC.children, true).find(q => q.object.isMesh && !under(q.object, st) && !q.object.userData.mark && !q.object.userData.held && q.object !== m); m.position.set(p.x, p.y, (w ? w.point.z : p.z - .08) + .012);
@@ -39456,29 +39456,55 @@ window.PLAY_rp = K => {
   const under = (o, p) => { for (; o; o = o.parent) if (o === p) return true; return false; };
   const pick = () => { if (!S || X.H.rp !== S || !S.has) { G.pick = null; return false; } const cam = G.cam, stars = X.H.stars || []; if (G.T - S.tst < .2) return true;
     cam.updateMatrixWorld(true); cam.getWorldPosition(V0); cam.getWorldDirection(V1); RC.set(V0, V1); RC.far = 3.6; const hs = RC.intersectObjects(G.SC.children, true), h = hs.find(q => { const o = q.object; if (!o.isMesh || !q.face || o.userData.held || o.userData.mark) return false; const m = Array.isArray(o.material) ? o.material[0] : o.material; if (!m || m.visible === false || (m.transparent && m.opacity < .2) || m.blending === T3.AdditiveBlending) return false; for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; });
-    const isStar = !!h && stars.some(s => s !== S.deadSt && under(h.object, s)); if (isStar && S.once.rp17) { const ht = G.hot && G.hot(); if (ht && ht.click) { ht.click(); return true; } }
+    const isStar = !!h && stars.some(s => s !== S.deadSt && under(h.object, s)); if (isStar && S.once.rq5s) { const ht = G.hot && G.hot(); if (ht && ht.click) { ht.click(); return true; } }
     S.tst = G.T; const hd = S.held; tween(.2, k => { const e = Math.sin(k * Math.PI); hd.position.set(.26 - .2 * e, -.2 + .12 * e, -.48 - .3 * e); hd.rotation.x = .3 - 1.5 * e; });
     if (!h) { X.noise(1200, .08, .05, 'highpass'); return true; }
     if (S.asked && !X.H.doorOpen && Math.abs(h.point.x) < 1 && h.point.y < 2.6 && h.point.z < -X.H.Ln + .9) pushDoor();   // 手里拿着章去点红门：盖一下，门也就开了
 
     const o = h.object, n = h.face.normal.clone(), onC = !isStar && (under(o, S.c.tilt) || !!S.c.hang && under(o, S.c.hang)); if (o.isInstancedMesh && h.instanceId != null) { o.getMatrixAt(h.instanceId, M4); M4.premultiply(o.matrixWorld); n.transformDirection(M4); } else n.transformDirection(o.matrixWorld); if (n.dot(V1) > 0) n.negate();
     const m = new T3.Mesh(S.dg, C4.markMat('x')); m.userData.mark = 1; m.castShadow = false; m.renderOrder = 3; X.W.add(m);
-    if (isStar) { const st = stars.find(q => under(o, q)); st.getWorldPosition(V2); m.scale.setScalar(.62); m.rotation.z = rnd(-.15, .15); starFall(st, m, V2.clone()); }   // 正盖在那颗星上：星掉了，叉留在墙上
+    if (isStar) { const st = stars.find(q => under(o, q)); st.getWorldPosition(V2); m.scale.setScalar(.62); m.rotation.z = rnd(-.15, .15); starFall(st, m, V2.clone()); S.mlog.push([m.position.x, m.position.y, m.position.z, 0, 0, 1, .62]); }   // 正盖在那颗星上：星掉了，叉留在墙上
     else if (onC) { const mk = S.c.mk, a = mk[0].getWorldPosition(new T3.Vector3()).distanceTo(V0), b = mk[1].getWorldPosition(new T3.Vector3()).distanceTo(V0), i = a <= b ? 0 : 1; S.c.waist.add(m); m.position.copy(mk[i].position); m.position.z += (i ? -1 : 1) * .005; m.rotation.copy(mk[i].rotation); m.rotateZ(rnd(-.3, .3)); m.scale.setScalar(.25); }
-    else { m.scale.setScalar(cl(.24 + h.distance * .07, .26, .48)); m.position.copy(h.point).addScaledVector(n, .012); m.lookAt(V2.copy(m.position).add(n)); m.rotateZ(rnd(-.35, .35)); if (!o.isInstancedMesh) o.attach(m); }
+    else { m.scale.setScalar(cl(.24 + h.distance * .07, .26, .48)); m.position.copy(h.point).addScaledVector(n, .012); m.lookAt(V2.copy(m.position).add(n)); m.rotateZ(rnd(-.35, .35)); { const q = m.position; if (q.z < 4.9 && (Math.abs(q.x) > HX - .12 || q.y < .05 || q.y > 4.4 || G.stage === 'room')) S.mlog.push([q.x, q.y, q.z, n.x, n.y, n.z, m.scale.x]); } if (!o.isInstancedMesh) o.attach(m); }
     S.marks.push(m); if (S.marks.length > 70) { const o = S.marks.shift(); if (o.parent) o.parent.remove(o); }
     run(function* () { yield .09; tone(rnd(120, 150), .1, .3, 'square', 60); X.noise(700, .09, .3, 'lowpass'); me.shake = Math.max(me.shake || 0, .006); });
     const hot = G.hot && G.hot(); if (hot && S.dh && hot.o === S.dh) hot.click();   // 章盖在红门上，门也算推了
-    if (isStar) { ev('rp17'); } else if (onC) { S.c.x = 1; ev('rp11'); cut(); kill(); } else { S.nst++; if (S.zone === 0 && !S.once.rp9 && (o.isInstancedMesh || Math.abs(n.y) < .6) && G.stage === 'hall') { ev('rp9'); cut(); } else if (S.nst >= 5 && G.stage === 'hall') ev('rp10'); }
+    if (isStar) { ev('rq5s'); cut(1); } else if (onC) { S.c.x = 1; S.q = S.q.filter(i => !/^rq[2367]/.test(i) && i !== 'rq5'); S.pend.rq5 = 0; S.once.rq5f = 1; ev('rq5x'); cut(1); kill(); } else if (S.zone === 0 && G.stage === 'hall') { S.nst++; S.tStamp = G.T; S.tgt = o.isInstancedMesh ? 'page' : Math.abs(n.y) < .6 && Math.abs(h.point.x) > HX - .3 ? 'wall' : 'other'; if (!S.now || fam(S.now) !== 'rq5') cut(); bout('rq5', 4); }
     return true; };
 
-  // ------------------------------------------------ 说话：一件事一句，各说一回
+  // ------------------------------------------------ 说话：莱特翻来覆去干的几样事，每样一串话，按“第几回还这样”往下说
+  // S.q 里放的要么是一串的名字（rq2 求推 rq3 拍 rq5 盖章 rq6 红门口 rq6l 一个人到了门口 rq7 屋里），要么是只说一回的那句的编号
+  const SEQ = { rq2: 'abcd', rq3: 'abcdef', rq6: 'abc', rq6l: 'xy', rq7: 'abc' };
+  const fam = id => !id ? '' : /^rq5[xs]$/.test(id) || /^rq1(b|cn?)$/.test(id) ? id : /^rq6[xy]$/.test(id) ? 'rq6l' : id.slice(0, 3);
+  const has = k => L[k] && (TEST || (window.VO || {})[k]);
+  // 他嘴里提到的旧账，得是莱特真干过的：没干过的那半句有另一条不带它的录音
+  const real = id => { const r = (C4 && C4.S && C4.S.rem) || {}; if (id === 'rq1c' && r.bro !== 'down' && has('rq1cn')) return 'rq1cn'; if (id === 'rq2b' && r.bro !== 'down' && has('rq2bn')) return 'rq2bn'; if (id === 'rq3d' && !(r.mt === 'plow' && r.cap === 2 && r.bro === 'down') && has('rq3dn')) return 'rq3dn'; return id; };
+  const want = f => { if (S && !S.q.includes(f)) S.q.push(f); };
   const ev = id => { if (!S || S.once[id]) return; S.once[id] = 1; S.q.push(id); };
-  // 莱特动了手，他正说着的长话就在下一个换气的地方收住（开场那句至少说到“换了个白纸主角”），先说眼前这件事
-  const cut = () => { const v = G.voice && G.voice(); if (!v || !G.breath) return; if (v.id === 'rp1') G.breath(6.4); else if (v.id === 'rp2') { G.breath(.2); if (v.t < 6) S.once.rp2 = 0; } else if (/^rp(3|19|12|14)$/.test(v.id)) G.breath(.2); };
-  const PRI = { rp12: 0, rp13: 0, rp7: 1, rp7b: 1, rp8: 1, rp17: 1, rp4: 1, rp5: 1, rp6: 1, rp11: 2, rp9: 2, rp10: 2, rp14: 3, rp1b: 3.5, rp3: 4, rp19: 4, rp2: 5 };
-  const nextLine = () => { for (;;) { if (!S.q.length) return null; let b = 0; for (let i = 1; i < S.q.length; i++) if (PRI[S.q[i]] < PRI[S.q[b]]) b = i; const id = S.q.splice(b, 1)[0]; if (id === 'rp2' && !(S.stuck && S.pushed < .25 && !S.c.dead)) continue; if (id === 'rp2' && Math.hypot(me.p.x - S.c.g.position.x, me.p.z - S.c.g.position.z) > 14) { S.once.rp2 = 0; continue; } if (/^rp(3|19)$/.test(id) && (S.c.auto || S.c.dead || G.stage !== 'hall')) continue; if (id === 'rp1b') { if (S.slaps || S.c.x || S.has || S.bopen || S.c.coast || S.c.dead || S.c.auto || S.pushed > .3 || G.stage !== 'hall') continue; S.said1b = 1; ballOut(); } if (/^rp(9|10)$/.test(id) && G.stage !== 'hall') continue; if (id === 'rp14' && (S.c.dead || S.deadStar != null)) continue; return id; } };
-  function* talk(H, end) { for (;;) { if (X.H !== H || end()) return; const e = nextLine(); if (e) { yield* say(e, .1); continue; } yield 0; } }
+  // 同一样事又干了一回：他正说着这一串的话，就在换气的地方收住（至少说够 min 秒），接着说下一回；没在说，就直接说
+  const bout = f => { if (S.now && fam(S.now) === f) S.pend[f] = 1; else want(f); };
+  // 隔一阵再开口：这一串上一句说完还没过 gap 秒，就先不说
+  const again = (f, gap) => { if (S.q.includes(f) || S.now && fam(S.now) === f || S.n[f] >= SEQ[f].length) return; if (S.endT[f] != null && G.T - S.endT[f] < gap) return; want(f); };
+  // 莱特动了手，他正说着的别的话就在下一个换气的地方收住，先说眼前这件事（开场那段至少说到“赌气”那句；收场的话不打断）
+  const cut = (min = 1.2) => { const v = G.voice && G.voice(); if (!v || !G.breath || !/^rq/.test(v.id) || /^rq8/.test(v.id)) return; G.breath(v.id === 'rq1' ? 2.4 : min); };
+  const PRI = { rq5x: 0, rq5s: 0, rq4a: 1, rq4b: 1, rq4c: 1, rq3: 1, rq5: 2, rq6: 2.5, rq6l: 2.5, rq7: 3, rq1c: 3.4, rq1b: 3.5, rq2: 5 };
+  const stamp5 = () => { const o = S.once, n = S.nst; if (o.rq5f) return null; if (S.tgt === 'wall') { if (!o.rq5c) return 'rq5c'; } else { if (!o.rq5a) return 'rq5a'; if (!o.rq5b) return 'rq5b'; } if (!o.rq5d) return n >= 6 ? 'rq5d' : null; if (!o.rq5e) return n >= 9 ? 'rq5e' : null; return n >= 12 ? 'rq5f' : null; };
+  const nextLine = () => { const c = S.c, e = X.H.Ln; for (;;) { if (!S.q.length) return null; let b = 0; for (let i = 1; i < S.q.length; i++) if (PRI[S.q[i]] < PRI[S.q[b]]) b = i; const f = S.q.splice(b, 1)[0], hall = G.stage === 'hall' && !G.route; let id = f;
+      if (f === 'rq2') { if (!(S.stuck && !c.dead && S.said1b && hall) || S.has && G.T - (S.tStamp || -99) < 9 || Math.hypot(me.p.x - c.g.position.x, me.p.z - c.g.position.z) > 14) continue; }
+      else if (f === 'rq3') { if (!hall) continue; }
+      else if (f === 'rq5') { if (!hall || S.zone !== 0) continue; id = stamp5(); if (!id) continue; S.once[id] = 1; }
+      else if (f === 'rq6') { if (!(S.door && !X.H.doorOpen && !c.dead && hall)) continue; }
+      else if (f === 'rq6l') { if (!(hall && !X.H.doorOpen && !c.dead && !S.door && me.p.z < -e + 5)) continue; }
+      else if (f === 'rq7') { if (!(G.stage === 'room' && c.in && !c.dead && !X.H.rated)) continue; }
+      else if (f === 'rq1c') { if (!hall || c.auto || c.dead) continue; }
+      else if (/^rq4[ab]$/.test(f)) { if (S.has) continue; }
+      else if (f === 'rq1b') { if (!hall || c.auto || S.pushed > 1) { S.said1b = 1; S.go = G.T; backOn(); continue; } S.said1b = 1; backOn(); ballOut(); S.go = G.T + Math.max(0, (((window.VO || {}).rq1b || {}).d || 9) - 3.5); }   /* 他嘴上说着“千万别碰它”，纸人已经自己往前滚，话音刚落就卡住 */
+      if (SEQ[f]) { const n = S.n[f] || 0; if (n >= SEQ[f].length) continue; S.n[f] = n + 1; id = (f === 'rq6l' ? 'rq6' : f) + SEQ[f][n]; }
+      id = real(id); if (!has(id)) continue; return id; } };
+  function* talk(H, end) { for (;;) { if (X.H !== H || end()) { S.now = null; return; } const id = nextLine(); if (id) { const f = fam(id); S.now = id; if (id === 'rq1b' && (S.slaps || S.pushed > .2 || S.early)) run(function* () { yield () => { const v = G.voice && G.voice(); return S.now !== 'rq1b' || v && v.id === 'rq1b' && v.t > .3; }; if (S.now === 'rq1b' && G.breath) G.breath(4.8); });   /* 已经拍过、推过它了：只说“你下班了，回去歇着”，后半句“千万别碰它”不念 */
+      yield* say(id, .1); S.now = null; S.endT[f] = G.T; if (id === 'rq1b') S.go = Math.min(S.go || G.T, G.T); if (S.pend[f]) { S.pend[f] = 0; if (X.H === H && !end()) want(f); } continue; } yield 0; } }
+  // 他说完“背后那扇门虚掩着”，那扇门才拉得开
+  const backOn = () => { if (S.bh && !S.bhOn && !S.bopen) { S.bhOn = 1; K.hit(S.bh, 3.3, openBack); } };
   // 他说“从背后那门回去”的当口：背后那扇门吱呀又开了一点，一团揉皱的稿纸从门缝里滚出来，滚到莱特眼前
   const ballOut = () => { if (S.bopen || S.ball) return; S.ball = 1; run(function* () { const W0 = X.W, d = X.H.back; yield 1.7; if (S.bopen || X.W !== W0) return; FX.creak(); const lf = d && d.leaf; if (lf) { const a0 = lf.rotation.y; tween(.6, k => { if (S.bopen) return; lf.rotation.y = a0 - .28 * k; if (d.syncLeak) d.syncLeak(); }); }
     const geo = new T3.IcosahedronGeometry(.12, 1), q = geo.attributes.position; for (let i = 0; i < q.count; i++) { const k = 1 + rnd(-.22, .22); q.setXYZ(i, q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k); } geo.computeVertexNormals(); const b = new T3.Mesh(geo, MT.ball); b.castShadow = true; X.W.add(b);
@@ -39493,50 +39519,54 @@ window.PLAY_rp = K => {
     if (!H.doorOpen) { if (p.z < -e + 5) p.x += (0 - p.x) * Math.min(1, Math.abs(p.z - c.g.position.z) * .7);   /* 快到头了，往门那边收 */ if (p.z < -e + .5) { p.z = -e + .5; if (!S.door && Math.abs(p.x) < 1.3) { S.door = 1; run(bump()); } } } else p.z = Math.max(p.z, -e + .2);
     const dx = p.x - c.g.position.x, dz = p.z - c.g.position.z, d = Math.hypot(dx, dz); c.g.position.x = p.x; c.g.position.z = p.z;
     if (d > .0005) { S.trav += d; c.spin += d; const a = Math.atan2(-dx, -dz); let da = a - c.yaw; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; c.yaw += da * Math.min(1, d * 2.2); c.lean = Math.min(.12, c.lean + d * .5); for (const w of c.wh) w.rotation.x += d * 20; if (c.spin > .34) { c.spin = 0; tone(rnd(300, 380), .03, .05, 'square', 200); if (p.z < C4.at.row + 1) X.noise(2600, .08, .05, 'highpass'); } } return d; };
-  function* bump() { const H = X.H, c = S.c; for (let i = 0; i < 2; i++) { if (X.H !== H || H.doorOpen) break; tween(.3, k => { if (!c.down) c.tilt.rotation.x = -.22 * Math.sin(k * Math.PI); c.hbz = c.hang ? -.05 * Math.cos(k * Math.PI) : 0; }, x => x, () => { c.hbz = 0; });   /* 断了的那半截吊在绳上，也跟着往门上磕 */ yield .12; FX.thud(); tone(90, .12, .2, 'sine', 50); if (H.door) { const z0 = H.door.position.z; tween(.16, k => { H.door.position.z = z0 - .03 * Math.sin(k * Math.PI); }); } yield .55; } if (X.H !== H) return; ev('rp12'); cut(); ask(); }
+  function* bump() { const H = X.H, c = S.c; for (let i = 0; ; i++) { if (X.H !== H || H.doorOpen || c.dead || c.limp) break; if (i === 2) { S.atDoor = G.T; ask(); } tween(.3, k => { if (!c.down) c.tilt.rotation.x = -.22 * Math.sin(k * Math.PI); c.hbz = c.hang ? -.05 * Math.cos(k * Math.PI) : 0; }, x => x, () => { c.hbz = 0; });   /* 断了的那半截吊在绳上，也跟着往门上磕 */ yield .12; FX.thud(); tone(90, .12, .2, 'sine', 50); if (H.door) { const z0 = H.door.position.z; tween(.16, k => { H.door.position.z = z0 - .03 * Math.sin(k * Math.PI); }); } yield i < 2 ? .55 : 2.1; } }
   // 他开口求了：红门这才推得开（点门；站在门口等一会儿也算）
   const ask = () => { const H = X.H; if (S.asked || !H.door) return; S.asked = 1; S.tAsk = G.T; S.keep = G.T + 40; const dh = new T3.Mesh(new T3.BoxGeometry(1.5, 2.4, .5), MT.hit); dh.position.set(0, 1.2, -H.Ln + .1); X.W.add(dh); S.dh = dh; K.hit(dh, 4.6, pushDoor); };
-  const pushDoor = () => { const H = X.H, v = G.voice && G.voice(); if (v && v.id === 'rp12' && G.breath) G.breath(.2); H.hold = 0; if (S.dh) { (X.unhit || K.unhit)(S.dh); S.dh = null; } if (H.door && !H.doorOpen) { H.doorOpen = true; H.door.open(); } };
+  const pushDoor = () => { const H = X.H; if (S.now && /^rq6/.test(S.now) && G.breath) G.breath(.6); S.q = S.q.filter(i => !/^rq6/.test(i)); H.hold = 0; if (S.dh) { (X.unhit || K.unhit)(S.dh); S.dh = null; } if (H.door && !H.doorOpen) { H.doorOpen = true; H.door.open(); } };
   function* glide() { const H = X.H, c = S.c, e = H.Ln, P = [[0, -e + .5], [0, -e - 1.2], [.46, -e - 5.5]];   /* 停在第三、第四颗星当中，脸冲着墙 */ c.auto = 1; c.in = 1; S.keep = G.T + 60; yield .6; if (X.H !== H) return; for (const [x, z] of P) { const x0 = c.g.position.x, z0 = c.g.position.z, d = Math.hypot(x - x0, z - z0); if (d > .05) c.yaw = Math.atan2(-(x - x0), -(z - z0)); yield tween(Math.max(.3, d / 1.9), k => { c.g.position.x = x0 + (x - x0) * k; c.g.position.z = z0 + (z - z0) * k; for (const w of c.wh) w.rotation.x += .3; }, x_ => x_); if (X.H !== H) return; } c.yaw = 0; c.auto = 2; }
   function* tick() { const W0 = X.W, H = X.H, c = S.c; let t = G.T, room = 0, px = me.p.x, pz = me.p.z; for (;;) { yield 0; if (X.W !== W0 || X.H !== H) { drop(); return; } const dt = Math.min(.05, G.T - t); t = G.T; strTick(); hangTick(dt, t); c.g.rotation.y += (c.yaw - c.g.rotation.y) * Math.min(1, dt * 6); c.lean *= Math.exp(-dt * 3); if (!c.down && !c.limp) c.tilt.rotation.x = c.lean + Math.sin(t * 2.3) * .012; c.jz = (c.jz || 0) * Math.exp(-dt * 5); if (!c.limp) c.tilt.rotation.z = Math.sin(t * 1.9) * .015 + (S.stuck ? Math.sin(t * 31) * .014 : 0) + c.jz;
-      if (G.stage === 'room') { if (!room) { room = 1; S.live = 0; S.keep = G.T + 60; S.q = S.q.filter(i => /^rp(11|17)$/.test(i)); run(function* () { if (c.in) { yield () => c.auto === 2 || X.H !== H; if (X.H !== H) return; yield .4; if (!H.rated) ev('rp14'); } yield* talk(H, () => H.rated || X.H !== H); }); } continue; }
+      if (G.stage === 'room') { if (!room) { room = 1; S.live = 0; S.keep = G.T + 60; S.q = S.q.filter(i => /^rq5[xs]$/.test(i)); cut(); run(function* () { if (c.in) run(function* () { yield () => c.auto === 2 || X.H !== H; if (X.H !== H) return; yield .4; while (X.H === H && !H.rated) { again('rq7', 6); yield 0; } }); yield* talk(H, () => H.rated || X.H !== H); }); } continue; }
       if (G.route || G.stage !== 'hall') { if (G.route) H.hold = 0; continue; }
-      const x = me.p.x, z = me.p.z, e = H.Ln; if (z < 4.6) S.zone = 0; if (!S.zone) solid(me.p, .32);
+      { const v = G.voice && G.voice(); if (v && /^rq1cn?$/.test(v.id) && !S.shown && v.t > .4 && !c.down && !S.slaps && !S.pushed) { S.shown = 1; const y0 = c.yaw; c.jz = .12; X.noise(2600, .3, .05, 'highpass'); tween(1.5, k => { c.yaw = y0 + Math.PI * 2 * k; c.g.rotation.y = c.yaw; }, x => x * x * (3 - 2 * x), () => { c.yaw = y0; c.g.rotation.y = y0; }); } }   /* 他夸“这位是我昨晚一剪子一剪子剪出来的”：一抖绳子，让纸人转一圈给莱特看 */
+      const x = me.p.x, z = me.p.z, e = H.Ln; if (z < 4.6) S.zone = 0; if (S.bopen && !S.has && !S.once.rq4b && (S.zone >= 1 || z > 3.4 && G.T - S.tOpen > 7)) { ev('rq4b'); if (S.now === 'rq4a' && G.breath) G.breath(4); }   /* 门开了他还往里凑、盯着板凳看 */ if (!S.zone) solid(me.p, .32);
       for (const f of C4.S.flats) if (f.up && !f.dn) for (const q of [me.p, c.g.position]) { const dx = q.x - f.g.position.x, dz = q.z - f.g.position.z, co = Math.cos(f.g.rotation.y), si = Math.sin(f.g.rotation.y), lx = dx * co - dz * si, lz = dx * si + dz * co; if (Math.abs(lz) < .34 && Math.abs(lx) < f.w / 2 + .05) { C4.fell(f, lz > 0 ? -1 : 1); break; } }
       // 他一抖绳子：自己滚两三步，然后轮子空转
-      if (S.roll === 1 && G.T - S.t0 > S.tr) { if (S.pushed > .2 || c.down) S.roll = 0; else { S.rolled += cmove(c.g.position.x, c.g.position.z - 1.15 * dt); if (S.rolled > 2.7) { S.roll = 0; S.stuck = 1; S.ts = G.T; } } }
-      if (S.stuck) { if (S.pushed > (S.p2 || 0) + .25) S.stuck = 0; else { if (Math.floor(t * 9) !== Math.floor((t - dt) * 9)) tone(rnd(900, 1100), .02, .03, 'square', 500); for (const w of c.wh) w.rotation.x += dt * 18; if (G.T - S.ts > .5) ev('rp2'); } }
+      if (S.roll === 1 && S.go && G.T - S.go > .7 && !c.dead) { if (S.pushed > .2) S.roll = 0; else if (!c.down) { S.rolled += cmove(c.g.position.x, c.g.position.z - 1.15 * dt); if (S.rolled > 2.7) { S.roll = 0; S.stuck = 1; S.ts = G.T; } } }
+      if (S.stuck) { if (S.pushed > (S.p2 || 0) + .25) S.stuck = 0; else { if (Math.floor(t * 9) !== Math.floor((t - dt) * 9)) tone(rnd(900, 1100), .02, .03, 'square', 500); for (const w of c.wh) w.rotation.x += dt * 18; if (G.T - S.ts > (c.c2 ? 4 : .5)) again('rq2', 5.5); } }
       // 推：走过去顶着它，它就在你前头滚（像推购物车，自己会摆正）；顶到墙上、门上顶不动，人也过不去
       if (!c.auto && !c.coast && !c.dead) { const g = c.g.position, dx = g.x - x, dz = g.z - z, d = Math.hypot(dx, dz), mx = x - px, mz = z - pz, mv = Math.hypot(mx, mz);
         if (d < PR && d > .001) { let tx = g.x + dx / d * (PR - d), tz = g.z + dz / d * (PR - d); if (mv > .002 && mx * dx + mz * dz > 0) { const k = Math.min(1, dt * 5); tx += (x + mx / mv * PR - tx) * k; tz += (z + mz / mv * PR - tz) * k; } const moved = cmove(tx, tz); S.pushed += moved;
           const dx2 = g.x - me.p.x, dz2 = g.z - me.p.z, d2 = Math.hypot(dx2, dz2); if (d2 < PR - .03 && d2 > .001) { me.p.x = g.x - dx2 / d2 * (PR - .03); me.p.z = g.z - dz2 / d2 * (PR - .03); }
-          if (S.pushed > (c.c2 ? S.p2 + .45 : 1.0) && !c.down) { if (!S.once.rp2) { S.once.rp2 = 1; } S.q = S.q.filter(i => i !== 'rp2'); if (!S.once.rp3 && !S.once.rp19) ev(c.hang && L.rp19 && (window.VO || {}).rp19 ? 'rp19' : 'rp3'); c.coast = 1; c.cd = 0; c.vx = (g.x > 0 ? -1 : 1) * 1.3; } } }
+          if (S.pushed > (c.c2 ? S.p2 + .45 : 1.0) && !c.down) { S.q = S.q.filter(i => i !== 'rq2'); if (S.now && fam(S.now) === 'rq2' && G.breath) G.breath(1.5); c.coast = 1; c.cd = 0; c.vx = (g.x > 0 ? -1 : 1) * 1.3; } } }
       if (c.coast && !c.auto && !c.down && !c.dead) { const g = c.g.position; if (g.z < -e + 7) c.vx = cl(-g.x * 1.4, -1.6, 1.6); let nx = g.x + c.vx * dt; if (Math.abs(nx) > HX - .52) { nx = cl(nx, -HX + .52, HX - .52); c.jz = (c.vx > 0 ? -1 : 1) * .3; c.vx = -c.vx; FX.bump(); X.noise(1400, .12, .2, 'bandpass', 500); } c.cd += cmove(nx, g.z - 3 * dt); if (S.door) c.coast = 0; else if (!c.c2 && c.cd > 14 && g.z > -e + 13) { c.coast = 0; c.c2 = 1; S.p2 = S.pushed; S.stuck = 1; S.ts = G.T; c.jz = .22; FX.bump(); X.noise(900, .2, .25, 'bandpass', 2500); }
         const dx = x - g.x, dz = z - g.z, d = Math.hypot(dx, dz); if (d < .62 && d > .001) { me.p.x += dx / d * (.62 - d); me.p.z += dz / d * (.62 - d); } }
       if (c.dead) { const g = c.g.position, dx = me.p.x - g.x, dz = me.p.z - g.z, d = Math.hypot(dx, dz); if (d < .55 && d > .001) { me.p.x = g.x + dx / d * .55; me.p.z = g.z + dz / d * .55; } }
       px = me.p.x; pz = me.p.z;
       // 红门口：纸人到了门自己过不去；莱特一个人到了
       if (H.doorOpen && !c.auto && c.g.position.z < -e + 3.4 && !c.down) run(glide());
-      if (S.said1b && !S.once.rp13 && !c.auto && !c.coast && !H.doorOpen && !S.door && z < c.g.position.z - 9) { ev('rp13'); cut(); }
-      if (H.hold && !S.asked && z < -e + 3 && (c.g.position.z > -e + 4.5 || c.dead)) { if (S.said1b) { ev('rp13'); cut(); } ask(); }
-      if (H.hold && S.asked && z < -e + 4 && G.T - S.tAsk > 7) pushDoor();
+      
+      if (S.atDoor && !H.doorOpen && !c.dead && z < -e + 9) again('rq6', 6);
+        if (!S.said1b && !S.early && H.hold && !H.doorOpen && z < -e + 6 && c.g.position.z > -e + 9 && S.q.includes('rq1b')) { S.early = 1; S.q = S.q.filter(i => i !== 'rq1c'); cut(); }
+      if (H.hold && !S.door && !H.doorOpen && z < -e + 3 && (c.g.position.z > -e + 4.5 || c.dead)) { if (!S.asked) { ask(); S.lone = G.T; } if (!c.dead && !c.coast && S.said1b) again('rq6l', 6); }
+      if (H.hold && S.asked && !H.doorOpen && z < -e + 4) { const E = S.endT, w = c.dead ? G.T - S.tAsk > 7 : S.door ? S.n.rq6 >= 3 && !S.now && G.T - E.rq6 > 10 : S.n.rq6l >= 2 && !S.now && G.T - (E.rq6l || S.lone) > 20 || G.T - S.lone > 75; if (w) pushDoor(); }   /* 求也求完了莱特还不动：门自己开，别把人卡在这儿 */
       if (H.hold && !S.asked && z < -e + 2.8) { S.wait += dt; if (S.wait > 9) H.hold = 0; } } }
 
   return {
     need: NEED,
     len: LEN,
-    ready: () => { const VO = window.VO || {}, P = G.PLAY.cp; return !!(!G.once.rp && G.once.cp && G.cp && P && P.remains && G.PLAY.tc && G.PLAY.tc.remains && !G.bad && L.rp1 && L.rp15 && (TEST || NEED.every(i => VO[i]))); },
+    figure: C => { mats(); C4 = C; S = { once: {}, q: [], marks: [], mlog: [], slaps: 0 }; cutout(X.W); const c = S.c; (X.unhit || K.unhit)(c.hb); c.str.visible = false; c.pm = S.pm; return c; },   // 第六圈：把纸人原样再立一个（不带绳子，不接拍打）
+    ready: () => { const VO = window.VO || {}, P = G.PLAY.cp; return !!(!G.once.rp && G.once.cp && G.cp && P && P.remains && G.PLAY.tc && G.PLAY.tc.remains && !G.bad && L.rq1 && L.rq8 && (TEST || NEED.every(i => VO[i]))); },
     build: () => { const H = X.H, Q = (window.CUE || {}).rp1; mats(); C4 = G.PLAY.cp.remains(G.cp || {});
-      S = H.rp = H.tc = G.rp = { live: 1, q: [], once: {}, slaps: 0, pushed: 0, rolled: 0, trav: 0, nst: 0, marks: [], wait: 0, zone: 0, roll: 1, tr: 6.9, t0: G.T, tst: -9, at: { door: -LEN, k: C4.at.k, row: C4.at.row, back: 4.9, stool: [-.15, 6.55] } };
+      S = H.rp = H.tc = G.rp = { live: 1, q: [], once: {}, n: {}, pend: {}, endT: {}, now: null, slaps: 0, pushed: 0, rolled: 0, trav: 0, nst: 0, marks: [], mlog: [], wait: 0, zone: 0, roll: 1, tr: 6.9, t0: G.T, tst: -9, at: { door: -LEN, k: C4.at.k, row: C4.at.row, back: 4.9, stool: [-.15, 6.55] } };
       G.once.rp = 1; H.hold = 1; H.urged = 1; if (H.wet) H.wet.said = 1; S.dg = new T3.PlaneGeometry(1, 1);
       cutout(X.W); landing(X.W);
-      if (H.back) { const bh = new T3.Mesh(new T3.BoxGeometry(1.4, 2.3, .5), MT.hit); bh.position.set(0, 1.15, 4.72); X.W.add(bh); S.bh = bh; K.hit(bh, 3.3, openBack); }
+      if (H.back) { const bh = new T3.Mesh(new T3.BoxGeometry(1.4, 2.3, .5), MT.hit); bh.position.set(0, 1.15, 4.72); X.W.add(bh); S.bh = bh; }
       // 门开了以后，人能穿过门洞走上楼梯间的平台（横杆拦着往下的楼梯）。zone：0 走廊 1 门洞里 2 平台上
       H.bk = p => { if (!S.bopen) return false; if (S.zone === 2) { if (p.z < 5.55) { if (Math.abs(p.x) < .42) S.zone = 1; else p.z = 5.55; } if (S.zone === 2) { p.x = cl(p.x, -1.3, 1.3); p.z = Math.min(p.z, 7.42); const sx = p.x + .15, sz = p.z - 6.55, q = Math.hypot(sx, sz); if (q < .5 && q > .001) { p.x = -.15 + sx / q * .5; p.z = 6.55 + sz / q * .5; } return true; } }
         if (S.zone === 1) { p.x = cl(p.x, -.42, .42); if (p.z >= 5.55) S.zone = 2; return true; } if (Math.abs(p.x) < .42) { S.zone = 1; return true; } return false; };
       // 打完分（三星以上）：纸人瘫了，他认栽；下一圈的开场白接“专门为莱特重新写的”
-      S.rate = function* () { const c = S.c; drop(); G.nb = 'b4'; if (c.in && !c.limp) run(function* () { c.down = 1; yield .25; tween(.3, k => { c.tilt.rotation.x = -.3 * k * k; }, x => x); yield .3; FX.thud(); tone(95, .12, .2, 'sine', 55); yield .3; slump(); }); if (S.deadStar != null && L.rp18 && (window.VO || {}).rp18) yield* say('rp18', .2); if (c.in) yield* say('rp15', .2); else yield* say('rp16', .2); };
+      S.rate = function* () { const c = S.c; drop(); G.nb = 'b4'; G.cp5 = { flats: C4.S.flats, dead: C4.S.dead, wr: (G.cp || {}).wr, rem: { mt: C4.S.rem.mt, cap: C4.S.rem.cap, bro: C4.S.rem.bro } }; if (c.in && !c.limp) run(function* () { c.down = 1; yield .25; tween(.3, k => { c.tilt.rotation.x = -.3 * k * k; }, x => x); yield .3; FX.thud(); tone(95, .12, .2, 'sine', 55); yield .3; slump(); }); S.q.length = 0; if (S.now && G.breath) G.breath(.5); yield* say(c.in ? 'rq8' : 'rq8b', .2); };
       run(tick()); },
-    open: () => function* () { const H = X.H; H.intro = 1; yield .8; H.opened = 1; S.t0 = G.T; S.q.push('rp1b'); yield* say('rp1', .1); H.intro = 0; G.still = 0; yield* talk(H, () => G.route || G.stage !== 'hall'); }
+    open: () => function* () { const H = X.H; H.intro = 1; yield .8; H.opened = 1; S.t0 = G.T; S.q.push('rq1c', 'rq1b'); S.now = 'rq1'; yield* say(S.now, .1); S.now = null; H.intro = 0; G.still = 0; yield* talk(H, () => G.route || G.stage !== 'hall'); }
   };
 };
